@@ -1,0 +1,9 @@
+(version 1)
+# Isolated EZO channel (net classes Iso*) against everything else. Only the DC/DC
+# converter PS101 comes closer, its pins sit on a 2.54 mm grid.
+(rule "isolation barrier"
+	(condition "(A.NetClass == 'IsoSupply' || A.NetClass == 'IsoSignal') && B.NetClass != 'IsoSupply' && B.NetClass != 'IsoSignal' && B.NetName != ''")
+	(constraint clearance (min 5.5mm)))
+(rule "isolation at the DC/DC converter"
+	(condition "(A.NetClass == 'IsoSupply' || A.NetClass == 'IsoSignal') && B.NetClass != 'IsoSupply' && B.NetClass != 'IsoSignal' && B.NetName != '' && (A.memberOfFootprint('PS101') || B.memberOfFootprint('PS101') || (A.Type == 'Track' && A.intersectsArea('DCDC gap')))")
+	(constraint clearance (min 0.5mm)))

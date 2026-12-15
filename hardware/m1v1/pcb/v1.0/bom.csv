@@ -1,0 +1,43 @@
+Item,Reference,Part,Qty,Value,Specification,Footprint (KiCad),Example part number,Note,Qty temperature only
+1,"R1, R2",Resistor,2,100 kΩ,"metal film, 0.25 W, 1 %","R_Axial_DIN0207, 7.62 mm pitch",Yageo MFR-25FBF52-100K,"gate pull-down of the reverse-polarity protection Q1 (R1), supply sense divider (R2)",2
+2,"R3, R4, R13, R15, R16, R17, R103, R104",Resistor,8,10 kΩ,"metal film, 0.25 W, 1 %","R_Axial_DIN0207, 7.62 mm pitch",Yageo MFR-25FBF52-10K,"supply sense divider (R3); pull-ups: Ethernet reset (R4), reset of display and touch (R13), backlight (R15), front buttons (R16, R17); LED driver of the EZO channel (R103, R104)",6
+3,"R5, R6, R7, R11, R12, R102, R106",Resistor,7,4.7 kΩ,"metal film, 0.25 W, 1 %","R_Axial_DIN0207, 7.62 mm pitch",Yageo MFR-25FBF52-4K7,"LED base resistors (R5–R7), I²C pull-ups (R11, R12), outputs of the optocouplers (R102, R106); R106 stays fitted for temperature only",6
+4,"R8, R14, R204, R205, R206, R207",Resistor,6,1 kΩ,"metal film, 0.25 W, 1 %","R_Axial_DIN0207, 7.62 mm pitch",Yageo MFR-25FBF52-1K,"LED red (R8), base of the backlight switch (R14), input filter of the ADS1115 (R204–R207)",6
+5,"R9, R10, R101, R105",Resistor,4,470 Ω,"metal film, 0.25 W, 1 %","R_Axial_DIN0207, 7.62 mm pitch",Yageo MFR-25FBF52-470R,"LED green/blue (R9, R10), LEDs of the optocouplers (R101, R105)",2
+6,R201,Resistor,1,100 Ω,"metal film, 0.25 W, 1 %","R_Axial_DIN0207, 7.62 mm pitch",Yageo MFR-25FBF52-100R,supply filter of the temperature channel,1
+7,R202,Resistor,1,6.8 kΩ,"metal film, 0.25 W, 1 %","R_Axial_DIN0207, 7.62 mm pitch",Yageo MFR-25FBF52-6K8,series resistor of the PT-1000,1
+8,R203,Resistor,1,"1.00 kΩ, 0.1 %","metal film, 0.1 %, at most 25 ppm/K","R_Axial_DIN0207, 7.62 mm pitch","MPR 1,00K (Reichelt)",reference of the temperature measurement; do not swap with the 1 % resistors,1
+9,C1,Electrolytic capacitor,1,100 µF / 63 V,"radial, low ESR, 105 °C, Ø 10 mm",CP_Radial_D10.0mm_P5.00mm,Panasonic FR series 100 µF / 63 V,12–24 V input; mind the polarity,1
+10,"C2, C3, C101, C102, C103, C104, C201",Electrolytic capacitor,7,10 µF / 50 V or 63 V,"radial, 105 °C, Ø 5 mm, 2 mm pitch",CP_Radial_D5.0mm_P2.00mm,Panasonic FR series 10 µF / 50 V,"outputs of the 5 V and 3.3 V regulators (C2, C3), isolated supply (C101–C104), temperature channel (C201); mind the polarity",3
+11,"C4, C5, C6, C7, C8, C10, C12, C13, C105, C106, C107, C202, C205",Ceramic capacitor,13,100 nF,"50 V, X7R, 5 mm pitch",C_Disc_D5.0mm_W2.5mm_P5.00mm,Vishay K104K15X7RF5TL2,"decoupling, supply sense filter (C5), button debounce (C10, C12, C13)",10
+12,"C203, C204",Film capacitor,2,100 nF / 63 V,5 mm pitch,C_Rect_L7.2mm_W2.5mm_P5.00mm,WIMA MKS2C031001A00KSSD,input filter of the ADS1115,2
+13,L101,Inductor,1,10 µH,"radial, 5 mm pitch",L_Radial_D7.5mm_P5.00mm_Fastron_07P,Fastron L-07HCP 10 µH,filter of the isolated supply,0
+14,D1,Zener diode,1,12 V / 1 W,glass or plastic,D_DO-41_SOD81_P10.16mm,1N4742A,gate protection of Q1; mind the cathode,1
+15,D2,TVS diode,1,"30 V, 600 W",unidirectional,D_DO-15_P10.16mm,P6KE30A,overvoltage protection of the input; mind the cathode,1
+16,D3,Schottky diode,1,40 V / 1 A,,D_DO-41_SOD81_P10.16mm,1N5819,5 V to the ESP32; mind the cathode,1
+17,"D201, D202, D203, D204",Signal diode,4,1N4148,,D_DO-35_SOD27_P7.62mm,1N4148,protection of the PT-1000 sockets; mind the cathode,4
+18,Q1,P-channel MOSFET,1,IRF4905,"−55 V, −74 A","TO-220-3, vertical",Infineon IRF4905PBF,"reverse-polarity protection; push it down as far as it goes, at most 18.8 mm high",1
+19,"Q2, Q3, Q4",NPN transistor,3,BC547B,"45 V, 100 mA",TO-92 inline,BC547B,LED drivers red/green/blue,3
+20,"Q5, Q101",PNP transistor,2,BC327-40,"45 V, 800 mA",TO-92 inline,BC327-40,"switch of the display backlight (Q5), LED driver of the EZO channel (Q101)",1
+21,U2,DC/DC regulator,1,5 V / 1 A,input up to 28 V,SIP-3,RECOM R-78E5.0-1.0,supply of the ESP32 board; the R-7850-10 is no replacement (18 V input),1
+22,U3,DC/DC regulator,1,3.3 V / 0.5 A,input up to 28 V,SIP-3,RECOM R-78E3.3-0.5,logic supply,1
+23,"U101, U104",Optocoupler,2,H11L1M,Schmitt trigger output,DIP-6,onsemi H11L1M (LCSC C16587),UART to and from the EZO; mind pin 1,0
+24,U102,Linear regulator,1,3.3 V / 0.1 A,input up to 30 V,TO-92 inline,LP2950CZ-3.3 or LP2950ACZ-3.3,isolated supply of the EZO; no MCP1700 (6 V input),0
+25,PS101,Isolated DC/DC module,1,"5 V → 5 V, 1 W",unregulated,SIP-4,Murata CRE1S0505SC or B0505S-1WR3,"isolated supply; check the pin order: 1 −in, 2 +in, 3 −out, 4 +out",0
+26,F1,Fuse holder,1,TR5,5.08 mm pitch,Fuseholder_TR5_Littelfuse_No560_No460,Littelfuse 560 series (or compatible),,1
+27,F1,Fuse,1,1 A slow-blow (T),TR5,–,Littelfuse 372 series 1 A T,replace only with the same value,1
+28,J1,DC barrel jack,1,5.5 × 2.1 mm,"PCB mount, horizontal, centre positive",BarrelJack_Horizontal,any 5.5 × 2.1 mm PCB barrel jack (DC-005),check the pin layout against the footprint before soldering,1
+29,"J2, J3",Socket strip,2,1 × 6,"2.54 mm pitch, 7 mm high",PinSocket_1x06_P2.54mm_Vertical,"socket strip 1 × 6, 7 mm",Ethernet module USR-ES1 (RJ45 points down),2
+30,J4,Pin header,1,2 × 2,"2.54 mm pitch, straight",PinHeader_2x02_P2.54mm_Vertical,"pin header 2 × 2, 2.54 mm",connection of the Mentor RGB light,1
+31,"J5, J6",JST-XH header,2,4-pin,"2.5 mm pitch, vertical",JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,JST B4B-XH-A(LF)(SN),"RTC cable (J5), I²C extension (J6)",2
+32,J7,JST-XH header,1,15-pin,"2.5 mm pitch, vertical",JST_XH_B15B-XH-A_1x15_P2.50mm_Vertical,JST B15B-XH-A(LF)(SN) (LCSC C158020),display and touch,1
+33,"J9, J10",JST-XH header,2,2-pin,"2.5 mm pitch, vertical",JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,JST B2B-XH-A(LF)(SN),"front buttons: left (J9), right (J10)",2
+34,"J101, J201",SMA socket,2,"50 Ω, angled, long","through-hole, female centre contact (not RP-SMA)",SMA_Amphenol_132203-12_Horizontal,Ziisor SMA-KWE-20 (LCSC C2987685),"probe (J101), PT-1000 (J201); the short type does not reach out of the enclosure",1
+35,J202,"Pluggable terminal, header",1,"2-pin, 5.08 mm",,"PhoenixContact_MSTBA_2,5_2-G-5,08","Phoenix Contact MSTBA 2,5/2-G-5,08","PT-1000 with bare wires, instead of J201",1
+36,J202,"Pluggable terminal, plug",1,"2-pin, 5.08 mm",screw terminals,–,"Phoenix Contact MSTB 2,5/2-ST-5,08",only needed for a PT-1000 with bare wires,1
+37,SW1,Push button,1,Multimec 3FTH9,PCB button without cap,Multimec_3FTH9 (project library),Mec 3FTH9,"setup / factory reset, reachable with the lid off",1
+38,U1 (socket),Socket strip,4,1 × 8,"2.54 mm pitch, 7 mm high",–,"socket strip 1 × 8, 7 mm",ESP32 board: per row 1 × 8 + 1 × 8 + 1 × 6 = 22 pins,4
+39,U1 (socket),Socket strip,2,1 × 6,"2.54 mm pitch, 7 mm high",–,"socket strip 1 × 6, 7 mm","ESP32 board, see above",2
+40,U103 (socket),Socket strip,2,1 × 3,"2.54 mm pitch, 7 mm high",Atlas_EZO_Socket (project library),"socket strip 1 × 3, 7 mm",EZO pH or EZO EC,0
+41,U201 (socket),Socket strip,1,1 × 10,"2.54 mm pitch, 7 mm high",ADS1115_Module_Socket_1x10 (project library),"socket strip 1 × 10, 7 mm",ADS1115 module,1
+42,"U101, U104 (socket)",IC socket,2,DIP-6,"turned contacts, 7.62 mm row spacing",DIP-6_W7.62mm,GS 6P (Reichelt),optocouplers; notch as in the print,0
