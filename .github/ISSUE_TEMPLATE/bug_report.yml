@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Bug report
+description: Something does not work as described (circuit board, enclosure, build, documentation).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security vulnerabilities do not belong here** – please report
+        them confidentially as described in `SECURITY.md`. Never paste passwords, API keys or
+        engineering keys. Reports in English or German are welcome.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you observe? Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Fit the board without modules
+        2. Apply 12 V
+        3. Measure …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Board version
+      description: the folder of the files you used
+      placeholder: "m1v1 v1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: variant
+    attributes:
+      label: Device
+      options:
+        - LGAL Meter pH
+        - LGAL Meter EC
+        - LGAL Meter Temp
+        - don't know
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Circuit board, parts list
+        - Enclosure
+        - pH or conductivity measurement
+        - Temperature measurement
+        - Display, buttons, status light
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmation
+      options:
+        - label: The report contains no passwords, API keys or engineering keys.
+          required: true
+        - label: This is not a security vulnerability (see `SECURITY.md` for those).
+          required: true
