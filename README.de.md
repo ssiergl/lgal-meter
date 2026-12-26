@@ -1,0 +1,113 @@
+<!-- SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+<p align="center"><a href="https://github.com/ssiergl/lgal-brand"><img src="https://raw.githubusercontent.com/ssiergl/lgal-brand/main/logo/lgal-plaque.svg" width="200" alt="LG Aquatic Life"></a></p>
+
+# LGAL Meter
+
+*[English](README.md) · Deutsch*
+
+[![Lizenz](https://img.shields.io/badge/license-GPL--3.0%20%7C%20CC%20BY--NC--SA%204.0-blue)](#lizenz)
+
+Offenes Messgerät für Meerwasseraquarien von **LG Aquatic Life**. Es misst rund um die Uhr und soll
+die Werte an seine Weboberfläche, an Home Assistant und später an den
+[LGAL Doser](https://github.com/ssiergl/lgal-doser) melden. Aus einer Platine entstehen drei Geräte:
+
+- **LGAL Meter pH:** pH und Temperatur, mit einem Atlas Scientific EZO pH
+- **LGAL Meter EC:** Leitfähigkeit / Salinität und Temperatur, mit einem EZO EC
+- **LGAL Meter Temp:** nur Temperatur, ohne EZO und mit weniger Bauteilen
+
+<p align="center"><img src="hardware/m1v1/enclosure/v1.0/enclosure_v1.0.png" width="70%" alt="Gehäuse des LGAL Meter mit abgenommenem Deckel"></p>
+
+> **Wichtig:** Das ist ein Entwurf. Platine und Gehäuse sind gezeichnet, aber nicht gebaut, und eine
+> Firmware gibt es noch nicht. Vor dem Kauf von Teilen den [Projektstand](#projektstand) lesen.
+
+## Funktionen (geplant)
+
+- **pH oder Leitfähigkeit:** Atlas Scientific EZO pH oder EZO EC in einem galvanisch getrennten Kanal,
+  damit Pumpen und Heizstäbe im Wasser die Messung nicht stören. Für eine Laborsonde (SMA, oder BNC mit
+  Adapter) oder eine Industriesonde mit eingebautem PT-1000.
+- **Temperatur** von einem PT-1000, für den Temperaturausgleich und die Anzeige.
+- **3,5"-Anzeige** mit Messwert, Temperatur, 24-h-Kurve und Anleitung beim Kalibrieren; zwei Taster.
+- **Vernetzt:** LAN als Hauptanschluss, WLAN als Ausweich, Uhrzeit per NTP mit Uhrmodul als Rückfall.
+- **Home Assistant / MQTT** und Updates über das Netz, auf der gemeinsamen Firmware-Basis
+  [lgal-core](https://github.com/ssiergl/lgal-core).
+- **Versorgung 12–24 V**, passt an das Netzteil des LGAL Doser.
+- **Zum Selberbauen:** Gelötet werden nur bedrahtete Bauteile, auch für Anfänger geeignet.
+
+## Hardware im Überblick
+
+| Baugruppe | Teil |
+|---|---|
+| Steuerung | Waveshare ESP32-S3-DEV-KIT-N16R8 |
+| Sonde | Atlas Scientific EZO pH oder EZO EC, auf der Platine galvanisch getrennt |
+| Temperatur | PT-1000 an einem ADS1115-Modul |
+| Netzwerk | USR-ES1 (W5500) für LAN, WLAN im ESP32-S3 |
+| Uhr | DS3231 mit Pufferbatterie |
+| Bedienung | 3,5"-IPS-Anzeige, zwei Front-Taster, RGB-Statuslicht, Setup-Taster |
+| Versorgung | 12–24 V extern |
+| Gehäuse | 3D-Druck, für die Hutschiene, alle Buchsen an der Unterseite |
+
+Pinbelegung und Schaltung (englisch): [CLAUDE.md](CLAUDE.md).
+
+## Dokumentation
+
+| Dokument | Für wen |
+|---|---|
+| [Nachbau-Anleitung](docs/de/nachbau.md) | Bastler: Teileliste, elektrische Sicherheit, Löten, Aufbau und Test |
+| [Technische Dokumentation](docs/de/technik.md) | Entwickler: Entwurf von Schaltung und Firmware, API, MQTT, Entscheidungen |
+| [Changelog](CHANGELOG.md) (englisch) | was sich von Version zu Version geändert hat |
+| [Security](SECURITY.md) (englisch) | Lücken vertraulich melden |
+
+Die Bedienungsanleitung kommt mit der Firmware.
+
+## Projektstand
+
+Platine v1.0 (12/2026) und ihr Gehäuse sind entworfen. Die Schaltplan- und Layoutprüfung von KiCad meldet
+keine Fehler, gebaut oder getestet ist aber noch nichts. Eine Firmware gibt es noch nicht.
+
+## Repository
+
+```
+docs/         Dokumentation (englisch), docs/de/ deutsche Fassungen
+hardware/     Gehäuse (STL …) und Platine (Schaltplan, Gerber …), ein Ordner pro Ausführung
+```
+
+Mit der Firmware kommen die übrigen Ordner des LGAL Doser dazu: `components/`, `brand/`, `main/`,
+`tools/` und `tests/`.
+
+## Fehler melden
+
+Fehler bitte als Issue mit der Vorlage „Bug report“ eröffnen, gern auch auf Deutsch.
+Sicherheitslücken nicht öffentlich, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
+
+## Sicherheit und Haftung
+
+**Falsche Messwerte können Tieren schaden**, wenn du oder ein anderes Gerät danach handelt. Eine Sonde,
+die nicht kalibriert, gealtert oder ausgetrocknet ist, zeigt falsche Werte. Deshalb:
+
+- Regelmäßig kalibrieren und mit einer unabhängigen Messung vergleichen.
+- Nie einen einzelnen Messwert allein über das Dosieren entscheiden lassen.
+
+Das Gerät arbeitet mit 12–24 V aus einem externen Netzteil. Nur ein geprüftes Netzteil mit
+Schutzkleinspannung verwenden, Elektronik vor Spritz- und Salzwasser schützen und das Netzteil
+an einer Steckdose mit Fehlerstrom-Schutzschalter (FI) betreiben.
+
+Dieses Projekt wird ohne jede Gewährleistung bereitgestellt (siehe Lizenzen). Nachbau und
+Betrieb erfolgen auf eigene Verantwortung; die Autoren haften nicht für Schäden an Tieren,
+Aquarium, Einrichtung oder anderen Gegenständen.
+
+## Lizenz
+
+- Firmware und Software: **GPL-3.0-or-later**, siehe [LICENSE](LICENSE).
+- Hardware (Gehäuse, Schaltplan, Platine, Gerber): **CC BY-NC-SA 4.0**, siehe
+  [LICENSE-hardware.md](LICENSE-hardware.md). Kommerzielle Nutzung nur mit schriftlicher
+  Erlaubnis.
+- Name und Logo von LG Aquatic Life: Sie fallen nicht unter diese Lizenzen, siehe
+  [TRADEMARKS.md](TRADEMARKS.md) (englisch).
+
+Jede Quell- und Doku-Datei nennt oben in einem SPDX-Header Rechteinhaber und Lizenz. Dateien,
+die keinen Kommentar aufnehmen können (KiCad, Gerber, STL, PDF, JSON), richten sich nach der
+Liste oben.
+
+Copyright © 2026 Lars Greiss / LG Aquatic Life

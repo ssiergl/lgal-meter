@@ -1,0 +1,690 @@
+<!-- SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# LGAL Meter – Technische Dokumentation
+
+*[English](../technical.md) · Deutsch*
+
+Entwurf des Messgeräts von "LG Aquatic Life" für pH, Leitfähigkeit / Salinität oder Temperatur:
+Entscheidungen, Schaltung und der Plan für die Firmware. Projektüberblick:
+[README](../../README.de.md); Pinbelegung und Schaltung in Kurzform (englisch):
+[CLAUDE.md](../../CLAUDE.md).
+
+> **Stand (12/2026):** Platine v1.0 und Gehäuse sind entworfen, nicht gebaut. Eine Firmware gibt es
+> noch nicht; die Abschnitte 7 bis 9 beschreiben, was geplant ist.
+
+Das Dokument nimmt das pH-Gerät als Beispiel. Es misst pH und Temperatur dauerhaft und meldet die
+Werte an Web-UI, Home Assistant und später an den **LGAL Doser**. Es nimmt eine normale Laborsonde
+(BNC, über einen Adapter auf SMA) oder eine Industriesonde zum festen Einbau, z. B. die Atlas
+Scientific Gen 3 Industrial pH Probe mit PT-1000.
+
+**Entschieden:**
+
+- **Platinen:** immer unbestückte Leiterplatten, **von Hand gelötet**, vom ersten Prototyp bis zum
+  fertigen Gerät. **Alles, was gelötet wird, ist bedrahtet.** Module (ESP32, W5500, EZO,
+  A/D-Wandler) kommen fertig bestückt und werden gesteckt.
+- **Galvanische Trennung auf der eigenen Platine**, kein Electrically Isolated EZO Carrier Board von
+  Atlas. Verglichen im Dezember 2026 (Preise grob, ohne Versand und Zoll, EZO pH in allen Varianten
+  gleich):
+
+  | Variante | Teile für pH- und Temperatur-Kanal | Mehrpreis pro Gerät | SMD | Größe |
+  |---|---|---|---|---|
+  | **A – eigene Trennung nur im EZO-Kanal (gewählt)** | ca. 13 $ (davon ca. 6 $ für das ADS1115-Modul) | – | keine | 100 × 100 mm |
+  | B – 2 Carrier Boards ISCCB-2 + EZO RTD | 2 × 32,99 + 35,99 ≈ 102 $ | ≈ +89 $ | keine | Platine oder Gehäuse größer, 2 Koaxkabel |
+  | C – 1 Carrier Board (pH) + EZO RTD | 32,99 + 35,99 ≈ 69 $ | ≈ +56 $ | keine | etwas größer, 1 Koaxkabel |
+
+- **Höchstens ein EZO:** EZO pH oder EZO EC, beim reinen Temperaturgerät keiner (6.9). Die Temperatur
+  misst ein eigener Kanal mit einem **ADS1115-Modul** (kein EZO RTD, kein zweiter EZO-Kanal).
+- **EZO über UART**, nicht über I²C. Jede UART-Leitung läuft nur in eine Richtung, deshalb reicht
+  je ein Optokoppler im DIP-Gehäuse (6.2).
+- **Nur der EZO-Kanal ist galvanisch getrennt.** Der Temperatur-Kanal hängt direkt an der Basis.
+  Atlas schreibt beim EZO RTD ausdrücklich "Electrical Isolation not needed" und kombiniert für
+  die eigene Industriesonde einen isolierten pH-Kanal mit einem nicht isolierten RTD (5.2).
+- **Nachbau auch für Anfänger:** nur bedrahtete Bauteile, der A/D-Wandler ist ein fertiges Modul in
+  einer Buchsenleiste, keine Teilbestückung (6.8).
+- **Drei Geräte aus einer Platine:** pH, Leitfähigkeit / Salinität oder nur Temperatur. Nur das
+  EZO-Modul und die Bestückung unterscheiden sich (6.9). Die Netze im EZO-Kanal sind neutral benannt.
+- **Name: LGAL Meter**, je nach Variante „LGAL Meter pH“, „LGAL Meter EC“ oder „LGAL Meter Temp“.
+  Board-ID `m1v1`.
+- **Betriebsspannung 12–24 V** über die Recom-Regler wie beim Doser (6.1).
+- **Anzeige am Gerät:** IPS-TFT 3,5" (ST7796S, SPI) mit Messwert, Temperatur, Zustand,
+  24-h-Kurve und Anleitung beim Kalibrieren (6.5, 7.6).
+
+---
+
+## 1. Leitlinien
+
+1. **pH galvanisch getrennt messen.** Der EZO-Kanal hat eine eigene isolierte Versorgung und
+   zwei Optokoppler für die Daten. Pumpen, Heizstäbe und andere Sonden im Wasser verfälschen die
+   pH-Messung nicht. Die Temperaturmessung braucht keine Trennung: Der isolierte pH-Kanal
+   schwebt mit dem Wasser, ein nicht isolierter PT-1000 im selben Schaft stört ihn nicht.
+2. **Zwei Sondentypen, eine Buchse.** Eine normale Laborsonde wird eingesteckt, die
+   Industriesonde wird über einen Adapter an dieselbe Buchse angeschlossen.
+3. **Mit Temperatur.** Temperaturausgleich beim Messen und vor allem beim Kalibrieren. Ohne
+   Fühler gibt es einen festen Wert oder einen Wert von außen.
+4. **Ehrliche Werte.** Ein Messwert hat immer einen Zustand: gültig, instabil, Sonde fehlt,
+   Kalibrierung abgelaufen. Ein alter oder unplausibler Wert wird nie als aktuell gemeldet.
+5. **Gleiche Plattform wie Doser und Stirrer.** Gleiches ESP32-S3-Basismodul, `lgal_core` (Netz,
+   OTA, Anmeldung, MQTT, LED, Taster, Setup-WLAN), gleiche Web-UI-Sprache und gleiches Design.
+6. **Von Hand lötbar, bedrahtet wie beim Doser.** Alle Bauteile sind Durchsteckteile, auch die
+   ICs (DIP, TO-92, SIP). SMD kommt nur in Frage, wenn es für eine Aufgabe weder ein bedrahtetes
+   Bauteil noch eine andere bedrahtete Schaltung gibt. Module (ESP32, W5500, EZO, ADS1115)
+   sitzen in Buchsenleisten, die Optokoppler in IC-Sockeln, die Uhr DS3231 hängt am Kabel. Jedes Kabel
+   im Gerät hat auf der Platine einen eigenen JST-XH-Stecker. Die einzige Ausnahme ist die RGB-Leuchte:
+   Sie bringt einen Stecker für eine 2 × 2-Stiftleiste mit.
+
+## 2. Begriffe
+
+| Begriff | Bedeutung |
+|---|---|
+| **EZO pH** | pH-Messschaltung von Atlas Scientific. Wird über UART angesprochen und speichert ihre Kalibrierung selbst. |
+| **EZO-Kanal** | Bereich auf der Platine mit eigener isolierter Versorgung und zwei Optokopplern für den EZO pH (oder EZO EC). Galvanisch getrennt von der übrigen Platine. |
+| **Temperatur-Kanal** | ADS1115-Modul mit Vor- und Referenzwiderstand und PT-1000-Buchsen (SMA und Klemme), direkt an Versorgung und I²C der Basis, ohne Trennung. |
+| **Carrier Board** | Electrically Isolated EZO Carrier Board von Atlas. Macht dasselbe wie der EZO-Kanal, ist hier aber nur Testhilfe am Devkit. |
+| **ADS1115** | 16-Bit-A/D-Wandler von Texas Instruments mit I²C, 2 Differenzkanälen und einstellbarem Messbereich, als fertiges Steckmodul. Misst den PT-1000. |
+| **H11L1M** | Optokoppler mit Schmitt-Trigger-Ausgang, DIP-6. Überträgt eine UART-Leitung ohne leitende Verbindung. |
+| **Sonde** | pH-Elektrode, bei der Industriesonde mit eingebautem PT-1000. |
+| **Temperaturquelle** | Woher der Wert für den Temperaturausgleich kommt: Fühler, fester Wert oder extern (MQTT/HA). |
+| **Steilheit** | Antwort der Elektrode in % des Idealwerts, getrennt für sauer und basisch, dazu der Nullpunkt-Versatz in mV. Maß für den Zustand der Sonde. |
+
+## 3. Systemüberblick
+
+```
+                       ┌──────────────────────────────────────────────┐
+ Home Assistant ◄─MQTT─┤ LGAL Meter                                   │
+                       │ ESP32-S3, W5500, DS3231, TFT, LED, Taster    │
+ LGAL Doser ◄──REST────┤                                              │
+   (später)            │       UART               I²C                 │
+                       │        │                  │                  │
+                       │ ┄┄┄┄┄┄┄┼┄┄ Trennung ┄┄    │                  │
+                       │  ┌─────┴──────────┐ ┌─────┴──────────┐       │
+                       │  │ EZO-Kanal      │ │ Temp.-Kanal    │       │
+                       │  │ DC/DC + 2 Opto │ │ nicht isoliert │       │
+                       │  │ EZO pH         │ │ ADS1115-Modul  │       │
+                       │  └─────┬──────────┘ └─────┬──────────┘       │
+                       └────────┼──────────────────┼──────────────────┘
+                          SMA-Buchse        SMA (Klemme)
+                                │                  │
+                                └──── Sonde ───────┘
+                               pH-Elektrode + PT-1000
+```
+
+## 4. Sonden und Anschluss
+
+### 4.1 Normale Laborsonde
+
+Stecker BNC. Das Gerät hat nur **SMA-Buchsen**, die Laborsonde braucht
+also einen Adapter von BNC auf SMA. Die Buchse ist eine gewinkelte Platinenbuchse (Durchsteck) am Rand des EZO-Kanals und schaut durch die Unterseite des Gehäuses. So gibt es kein
+Koaxkabel im Gerät, und der Weg zum Eingang des EZO bleibt kurz.
+Ohne eigenen Temperaturfühler gilt die Temperaturquelle "fest" oder "extern", siehe 5.3.
+
+### 4.2 Industriesonde (Atlas Gen 3 Industrial, mit PT-1000)
+
+Daten laut Datenblatt (V 5.3):
+
+| Wert | |
+|---|---|
+| Messbereich | pH 0–14 |
+| Auflösung / Genauigkeit | 0,001 / ±0,002 |
+| Ansprechzeit | 95 % in 1 s |
+| Temperaturbereich | −5 bis 99 °C |
+| Druck / Tiefe | max. 100 PSI (≈ 6,9 bar) / 70 m |
+| Bezugselektrode | Doppelstromschlüssel (Double Junction), Ag/AgCl |
+| Temperaturfühler | PT-1000, keine Polung |
+| Kabel / Anschluss | 3 m / SMA oder verzinnte Litzen |
+| Einbaugewinde | 3/4" NPT |
+| Nachkalibrieren | ca. jährlich |
+| Lebensdauer | ca. 4 Jahre im Betrieb, ca. 5 Jahre Lagerung |
+
+- **Anschluss:**
+  - pH: in der SMA-Ausführung direkt an die Buchse PROBE. Mit offenen Litzen braucht sie einen
+    SMA-Stecker.
+  - PT-1000: mit SMA an die Buchse TEMP, das ist der Standard. Für offene Litzen gibt es die Klemme
+    daneben. Ihre Öffnung im Gehäuse ist mit einer kleinen Abdeckung verschlossen, die man bei offenem
+    Deckel herausnimmt (siehe 6.6).
+  - Beide Buchsen sind gleich und lassen sich verwechseln. Deshalb sind sie auf der Platine und am
+    Gehäuse beschriftet.
+- **Gewinde:** 3/4" NPT ist kegelig und passt nicht in metrisches PVC oder BSP-Rohrgewinde.
+  Es braucht einen passenden Adapter. Nicht mit Gewalt eindrehen.
+- **Einbau:** Spitze nach unten. Die Glasmembran darf **nie trocken fallen**. Steht die
+  Förderpumpe und läuft die Leitung leer, liegt die Sonde im Trockenen. Deshalb an einen
+  Tiefpunkt der Leitung oder direkt ins Technikbecken.
+
+## 5. Temperatur
+
+### 5.1 Warum mit Fühler
+
+- **Beim Messen:** Die Steilheit der Elektrode ändert sich um ca. 0,34 % pro °C (59,16 mV/pH bei
+  25 °C). Bei pH 8,2 sind das ca. 0,004 pH pro °C. In einem stabilen Becken ist das wenig.
+- **Beim Kalibrieren:** Hier zählt der Fühler wirklich.
+  - Die Puffer haben oft Raumtemperatur, das Becken 25–26 °C.
+  - Die Puffer ändern ihren Wert selbst mit der Temperatur, typisch pH 10,00 → 10,06 bei 20 °C.
+    Der richtige Wert steht auf der Pufferflasche.
+  - Steckt die Sonde im Puffer, misst der PT-1000 dessen echte Temperatur. Die Firmware gibt sie
+    vor jedem Kalibrierpunkt an den EZO.
+- **Beckentemperatur nebenbei:** ohne zweiten Fühler im Becken.
+- **Grenze:** Der Ausgleich korrigiert nur die Elektrode, nicht die Temperaturabhängigkeit des
+  Wassers selbst. Das gilt für jedes pH-Meter.
+
+### 5.2 PT-1000 auslesen: eigener Kanal mit ADS1115
+
+**Entschieden:** eigene Messung mit einem ADS1115-Modul im Temperatur-Kanal, **ohne galvanische
+Trennung** (Schaltung in 6.4). Verglichen im Dezember 2026:
+
+| Wandler | Gehäuse | Auflösung | Bewertung |
+|---|---|---|---|
+| **ADS1115 (gewählt)** | fertiges Modul, 10 Pins, 2,54 mm | ca. 0,011 °C | steckbar, ca. 6 €, hängt am vorhandenen I²C-Bus |
+| AD7705BNZ | DIP-16 | ca. 0,005 °C | ca. 15–16 €, braucht Quarz und zwei zusätzliche GPIOs, schwer zu bekommen |
+| AD7705/TM7705-Modul | fertiges Modul | 16 Bit | 2,5-V-Referenz passt nur zu 5 V Versorgung, Minus-Eingänge liegen auf dem Modul an GND |
+| MCP3204 | DIP-14 | ca. 0,28 °C, dazu bis ca. 0,55 °C Wandlerfehler | reicht für pH, für die Leitfähigkeit zu grob |
+| MCP3424 | SOIC-14 | ca. 0,004 °C | nur SMD |
+| ADS122C04 | TSSOP-16 | feiner | nur SMD, 0,65 mm Pinabstand |
+
+Der feine Wandler lohnt sich wegen der Leitfähigkeit: Sie ändert sich um rund 2 % pro °C.
+
+- **Großes Signal, geringe Anforderungen:** Der PT-1000 ändert sich um ca. 3,85 Ω pro °C. Für
+  den pH-Ausgleich reichen ±0,5 °C (≈ 0,002 pH bei pH 8,2). Für die Anzeige der Beckentemperatur
+  reichen ±0,1–0,2 °C nach einem Abgleich auf einen Punkt.
+- **Zwei Leiter reichen:** Die 3 m Kabel der Industriesonde haben zusammen deutlich unter 1 Ω.
+  Das sind unter 0,1 °C Fehler, und der Abgleich nimmt sie mit heraus.
+- **Ohne Trennung:** Atlas schreibt beim EZO RTD ausdrücklich "Electrical Isolation not
+  needed". Der PT-1000 ist ein Widerstand mit großem Signal, Ausgleichsströme im Wasser
+  verfälschen ihn nicht. Der pH-Kanal bleibt isoliert und schwebt mit dem Wasser, ein nicht
+  isolierter PT-1000 im selben Schaft stört ihn deshalb nicht. Das spart eine zweite isolierte
+  Versorgung und weitere Optokoppler.
+- **I²C:** Das Modul hängt am I²C-Bus der Basis, Adresse 0x48 (ADDR an GND).
+- **Verhältnismessung:** Ein Messstrom fließt in Reihe durch Vorwiderstand, PT-1000 und
+  Referenzwiderstand. Der Wandler misst die Spannung am PT-1000 und am Referenzwiderstand mit
+  demselben Messbereich. Versorgung, Vorwiderstand, Referenzspannung und Verstärkungsfehler
+  fallen im Verhältnis heraus, es zählt nur der Referenzwiderstand.
+- **Genauigkeit ab Werk:** Ein PT-1000 Klasse B darf bei 0 °C ±0,3 °C abweichen, dazu kommt
+  die Toleranz des Referenzwiderstands (0,1 % ≈ 0,28 °C). Beides fängt der Abgleich in 7.5 ab.
+
+### 5.3 Temperaturquelle
+
+Einstellbar in der Web-UI:
+
+- **Fühler** (PT-1000 am Temperatur-Kanal), Standard wenn einer angeschlossen ist. Ein fehlender
+  oder unterbrochener Fühler zeigt sich als Überlauf am Wandler und wird als "Fühler fehlt"
+  gemeldet.
+- **Fest** (z. B. 25,0 °C)
+- **Extern** über MQTT/HA, später auch vom Doser
+
+Fällt die gewählte Quelle aus, nimmt die Firmware den letzten gültigen Wert für eine begrenzte
+Zeit und dann den festen Wert. Das wird als Warnung gemeldet.
+
+## 6. Hardware
+
+### 6.1 Basis (wie Doser)
+
+| Baugruppe | Teil |
+|---|---|
+| MCU | Waveshare ESP32-S3-DEV-KIT (N16R8 wie Doser, N8R8 reicht), in Buchsenleisten |
+| Ethernet | USR-ES1 (W5500), SPI, in Buchsenleiste |
+| Uhr | DS3231-Modul (mit AT24C32), I²C 0x68 |
+| Status | RGB-Licht, gemeinsame Anode, 3× NPN |
+| Taster | Setup / Werksreset, GPIO 0 |
+| Front-Taster | 2 × APEM ISR3SAD (Schließer, Kunststoff, IP67, wegen Salzwasser kein Edelstahl), nebeneinander im Deckel unter der Anzeige, jeder an einem eigenen Stecker auf der Platine (JST-XH 2-polig, J9 links, J10 rechts: 1 Signal, 2 GND). Links GPIO 21, rechts GPIO 38, je 10 kΩ Pull-up und 100 nF zum Entprellen auf der Platine |
+| Anzeige | IPS-TFT 3,5", ST7796S, SPI, als Modul an eigenem Stecker (6.5) |
+| Versorgung | 12–24 V Gleichspannung, Recom R-78E5.0-1.0 und R-78E3.3-0.5 (Durchsteck) |
+
+**Versorgung 12–24 V:** Die Recom-Regler vertragen bis 28 V am Eingang. Davor sitzen Sicherung,
+Verpolschutz und eine TVS-Diode (P6KE30A) wie beim Doser. Das Gerät passt an ein 12-V-Netzteil ebenso
+wie an das 24-V-Netzteil des Dosers. Der pH-Kanal ist isoliert, eine gemeinsame Masse mit dem Doser
+stört ihn deshalb nicht.
+
+**Einheitliche LGAL-Basis (entschieden):** Ethernet, I²C, LED, Taster und Messung der
+Versorgung liegen auf **denselben GPIOs wie beim Doser d5v1 (Platine v1.1)**. Dann kann
+`lgal_core` die Pins der Basis später selbst mitbringen. Jedes Gerät beschreibt in seinem
+Board-Header nur noch seine eigenen Teile.
+
+**Pinbelegung `m1v1`:** siehe die Tabelle in
+[CLAUDE.md](../../CLAUDE.md#2-esp32-s3-pin-assignment) (englisch). Gründe für die Pins, die vom Doser
+abweichen:
+
+- **4 / 5** UART zum EZO, über die Optokoppler (6.2).
+- **7** Hintergrundlicht über einen PNP als High-Side-Schalter (BC327) mit 10 kΩ Basis-Pull-up, damit
+  das Licht beim Start aus ist.
+- **15–18** SPI3 der Anzeige. Zusammen mit 7 sind das die Pins, die beim Doser frei und keine
+  Strapping-Pins sind. So kann die Anzeige in der ganzen Reihe auf denselben Pins bleiben.
+- **41** Reset von Anzeige und Touch-Controller mit 10 kΩ Pull-up, damit sie beim Start nicht im Reset
+  hängen.
+- **39** MISO der Anzeige, damit die Firmware sie zurücklesen kann (7.6).
+- **21, 38** Front-Taster.
+- **2, 42, 1** Touch SDA, SCL, INT. Der Touch-Controller braucht einen eigenen I²C-Bus (6.5).
+- **40** frei.
+
+### 6.2 Trennung des EZO-Kanals
+
+Nur der EZO-Kanal ist galvanisch getrennt. Er hängt über zwei Optokoppler am UART und über ein
+DC/DC-Modul an der 5-V-Versorgung der Basis:
+
+```
+ Basis-Seite (GND, 5 V, 3,3 V) ┆   isolierte Seite (GND_ISO)
+                               ┆
+ 5 V ──► DC/DC 5 V → 5 V, 1 W ─┼─► LC-Filter ─► LDO 3,3 V ─► VCC EZO
+                               ┆
+ GPIO 4 (TX) ──► H11L1M ───────┼─► RX  EZO pH bzw. EZO EC
+ GPIO 5 (RX) ◄── H11L1M ◄──────┼── BC327 ◄── TX  EZO
+                               ┆
+```
+
+| Aufgabe | Teil | Gehäuse |
+|---|---|---|
+| Datentrennung | 2 × H11L1M (Optokoppler mit Schmitt-Trigger, 3–15 V, offener Kollektor) | DIP-6, im IC-Sockel |
+| LED-Treiber auf der EZO-Seite | PNP BC327 | TO-92 |
+| Isolierte Versorgung | 1-W-Modul 5 V → 5 V, B0505S-1W oder CRE1S0505SC (ungeregelt) | SIP-4 |
+| Filter / Regler | LC-Filter, LDO 3,3 V LP2950 (EZO pH und EZO EC sind für 3,3–5 V spezifiziert) | Durchsteck, LDO im TO-92 |
+
+- **Warum der LDO:** Ungeregelte 1-W-Module halten ihre Ausgangsspannung nur ab etwa 10 % Last.
+  Der EZO zieht deutlich weniger, die Spannung kann dann spürbar über 5 V steigen. Ein LDO auf
+  3,3 V macht den Kanal unabhängig davon. Kein MCP1700: Der verträgt nur 6 V am Eingang.
+- **Trennung im Layout:** Zwischen Basis-Seite und EZO-Kanal verläuft ein Streifen ohne Kupfer
+  auf allen Lagen. Nur die beiden Optokoppler und das DC/DC-Modul überbrücken ihn.
+- **Warum UART statt I²C:** Bei I²C läuft SDA in beide Richtungen, ein Optokoppler nur in eine.
+  Bedrahtet ginge das mit 2 × P82B96P und 3 Optokopplern für ca. 14 $, mit knappem Low-Pegel am
+  ESP32 (0,67–0,79 V bei einer Schwelle von 0,825 V). UART braucht 2 Optokoppler für ca. 1 $.
+- **Logik:** LED an = Ausgang low. Im Ruhezustand (UART high) sind beide LEDs aus, die Leitung
+  wird nicht invertiert. Beide Ausgänge haben 4,7 kΩ Pull-up auf der Empfängerseite.
+- **LED-Strom:** 470 Ω ergeben 3,4–4,0 mA. Der H11L1M braucht höchstens 1,6 mA, Atlas gibt für
+  den TX-Pin des EZO keinen zulässigen Strom an. Deshalb schaltet ein BC327 die LED, TX muss nur
+  ca. 0,3 mA aufnehmen.
+- **Geschwindigkeit:** Die Schaltzeiten des H11L1M (höchstens 4 µs) verzerren ein Bit bei
+  38400 Baud um bis zu 15 %, bei 9600 Baud um 4 %. Betrieben wird der EZO mit 9600 Baud.
+- **Sauberkeit:** Nach dem Löten Flussmittelreste auf der isolierten Seite gründlich entfernen.
+  Sie bilden Leckpfade, am pH-Eingang ebenso wie über den Trennstreifen.
+- **Vergleich mit dem Carrier Board von Atlas:** Es trennt laut Datenblatt (V 1.6) mit einem ADM3260,
+  der Versorgung und I²C-/UART-Leitungen über kleine Übertrager überbrückt, und versorgt den EZO mit
+  3,9 V. Unsere Schaltung macht dasselbe mit bedrahteten Teilen und 3,3 V. Die Messung selbst macht in
+  beiden Fällen der EZO. Vom Prinzip ist sie gleichwertig, aber noch nicht gebaut und gemessen. Bei der
+  Inbetriebnahme deshalb gegeneinander testen: gleicher EZO, gleiche Sonde, Puffer pH 7 und pH 4,
+  jeweils Rauschen und Drift über einige Stunden, danach im Becken mit laufenden Pumpen.
+- Testpunkte im EZO-Kanal, auf der Platine aufgedruckt: VCC_ISO, GND_ISO, TX und RX des EZO.
+
+### 6.3 EZO-Kanal
+
+| Teil | Typ | Montage |
+|---|---|---|
+| EZO pH oder EZO EC | in Buchsenleiste 2,54 mm, Belegung laut Atlas-Datenblatt (bei beiden gleich) | gesteckt |
+| Sondenbuchse | SMA gewinkelt für Platinenmontage, gleiches Teil wie beim PT-1000 | Durchsteck |
+
+- **Neutrale Netznamen:** `EZO_PRB`, `EZO_PGND`, `EZO_TX`, `EZO_RX`, nicht `PH_IN`.
+  Silkscreen ebenso ("EZO", "PROBE").
+- Die Leitung von der SMA-Buchse zum EZO ist kurz, liegt nicht neben schnellen Signalen und hat
+  unter sich die Massefläche des Kanals (GND_ISO). Das ist die strengere Anforderung des
+  pH-Eingangs. Für den EZO EC reicht sie erst recht: Die Leitfähigkeit wird mit Wechselspannung
+  an einer niederohmigen Messzelle gemessen.
+- **Leitfähigkeitssonden** gibt es mit BNC oder SMA. BNC braucht einen Adapter auf SMA.
+- **pH und Leitfähigkeit im selben Becken:** Die Leitfähigkeitsmessung schickt einen Messstrom ins
+  Wasser und stört eine nicht isolierte pH-Messung deutlich. Weil beide Geräte isolierte Kanäle
+  haben, laufen sie problemlos nebeneinander.
+- Der EZO kommt im **UART-Modus**. Ein gebrauchter EZO, der auf I²C umgestellt wurde, muss vorher zurück
+  auf UART (Atlas-Datenblatt, "Manual switching to UART mode": beim Einschalten PGND mit TX
+  verbinden).
+
+### 6.4 Temperatur-Kanal
+
+Zweileiter-Messung nach dem Verhältnisprinzip, Messstrom über einen Vorwiderstand. Ohne
+galvanische Trennung, direkt an 3,3 V, GND und I²C der Basis:
+
+```
+ 3,3 V der Basis (R-78E3.3) ── RC-Filter (100 Ω + 10 µF)
+    │
+   R_V   6,8 kΩ, 1 % (Wert fällt im Verhältnis heraus)
+    │
+    ├──── RC ──► A0   ADS1115-Modul
+ PT-1000 (Buchse)
+    ├──── RC ──► A1
+    ├──── RC ──► A2
+   R_REF 1,00 kΩ, 0,1 %, ≤ 25 ppm/K
+    ├──── RC ──► A3
+    │
+ GND
+
+ R_PT = R_REF × U(A0−A1) / U(A2−A3)
+```
+
+| Teil | Typ | Montage |
+|---|---|---|
+| A/D-Wandler | ADS1115-Modul (16 Bit, I²C, 2 Differenzkanäle, 2,0–5,5 V). Pinfolge VDD, GND, SCL, SDA, ADDR, ALRT, A0–A3, ca. 28,3 × 18 mm | 1 × 10 Buchsenleiste, 2,54 mm |
+| Referenzwiderstand | 1,00 kΩ, 0,1 %, ≤ 25 ppm/K, Metallfilm axial | Durchsteck |
+| Vorwiderstand | 6,8 kΩ, 1 %, Metallfilm axial | Durchsteck |
+| Eingangsfilter, Schutz | 1 kΩ in Reihe an allen vier Eingängen und 100 nF Folie zwischen den Eingängen, dicht am Modul | Durchsteck |
+| Fühlerbuchsen | **SMA-Buchse** (Platinenmontage, gewinkelt) und **steckbare Schraubklemme 2-polig, 5,08 mm**, parallel am selben Eingang. Benutzt wird nur eine: SMA für Fühler mit SMA-Stecker, Klemme für Fühler mit Litzen | Durchsteck |
+
+**Werte** (nachgerechnet mit dem Datenblatt ADS1115 Rev. E, für 3,2–3,4 V Versorgung):
+
+- Messstrom ca. 0,35–0,38 mA, Eigenerwärmung des Fühlers unter 0,2 mW, vernachlässigbar.
+- Spannung am PT-1000 bei −5 bis 99 °C ca. 0,35–0,51 V, am Referenzwiderstand ca. 0,35–0,39 V.
+  Beide Kanäle im Messbereich **±0,512 V**.
+- 16 Bit: ca. 0,011 °C pro Stufe, Empfindlichkeit ca. 1,4 mV pro °C.
+- **Belastung durch den Wandler:** Der Eingang hat in diesem Bereich typisch 710 kΩ. Beide Kanäle
+  sind fast gleich belastet, im Verhältnis bleiben ca. 0,04 °C bei 25 °C und 0,08 °C bei 50 °C.
+  Das rechnet die Firmware heraus oder der Abgleich nimmt es mit.
+- **Nullpunktfehler des Wandlers** (bis ca. 0,2 mV, entspricht gut 0,1 °C) nimmt der Abgleich mit.
+- Kein Fühler gesteckt: Kanal 1 läuft über, Kanal 2 ist nahe 0. Kurzschluss: Kanal 1 nahe 0.
+- `ALRT` ist nicht angeschlossen. Das Modul hat eigene I²C-Pull-ups (10 kΩ), sie liegen parallel
+  zu denen der Basis und stören nicht.
+
+**Weil der Kanal nicht getrennt ist:**
+
+- **Schutz an den Fühlerbuchsen:** Sie führen nach außen und hängen an der Masse der Basis.
+  Klemmdioden an beiden Leitungen, einmal für beide Buchsen, zwischen Buchsen und Filter.
+- **Nie zwei Fühler gleichzeitig:** SMA und Klemme liegen parallel. Steckt an beiden ein Fühler,
+  misst das Gerät die Parallelschaltung (ca. 550 Ω, also weit unter 0 °C) und meldet "Fühler
+  unplausibel".
+- **Ruhige Versorgung:** Der Teiler hängt am Schaltregler R-78E3.3. Langsame Schwankungen fallen
+  im Verhältnis heraus, das RC-Filter vor dem Teiler hält die Schaltfrequenz fern. 50 Hz
+  dämpft der ADS1115 bei 8 Messungen/s nur teilweise, deshalb mittelt die Firmware mehrere Werte.
+- **Layout:** ADS1115-Modul, Teiler und Filter mit eigener ruhiger Massefläche, abseits der
+  Recom-Regler, des ESP32-Moduls und der Leitungen zur Anzeige.
+
+### 6.5 Anzeige
+
+| Punkt | Wahl |
+|---|---|
+| Modul | Waveshare 3.5inch Capacitive Touch LCD: IPS, 320×480, ST7796S, Platine 92,44 × 61 mm, sichtbar 73,44 × 48,96 mm. Quer eingebaut |
+| Front | das Deckglas des Moduls, ohne zusätzliche Scheibe. Weiches Dichtband rund um das Fenster, siehe 6.6 |
+| Bedienung | zwei Front-Taster, ihre Beschriftung steht im Bild darüber (7.6) |
+| Touch | vollständig verdrahtet, ob er genutzt wird, entscheidet die Firmware. Die Bedienung hängt nicht davon ab: Nasse Finger und Spritzer lösen Fehleingaben aus |
+| Anschluss | ein JST-XH-Stecker, 15-polig, für Anzeige und Touch (J7), mit den Pin-Nummern der Buchse am Modul: 1 VCC (3,3 V), 3 GND, 4 MISO, 5 MOSI, 6 SCLK, 8 LCD_CS, 9 LCD_DC, 10 LCD_RST, 11 LCD_BL, 12 TP_SDA, 13 TP_SCL, 14 TP_INT, 15 TP_RST. Die Platine nutzt 2 (3V3) und 7 (SD_CS, Kartenhalter) nicht. Diese Buchse (GH1.25, 15-polig) gibt es nur als SMD-Teil, deshalb hat die Platine einen JST-XH-Stecker wie für die anderen Kabel. Verdrahtung in der [Nachbau-Anleitung](nachbau.md#kabel-zum-deckel) |
+| Bus | SPI3, getrennt vom W5500 |
+| Hintergrundlicht | PNP BC327 (TO-92) schaltet 3,3 V auf den BL-Pin des Moduls. PWM für die Helligkeit, GPIO 7 low = an |
+| Versorgung | 3,3 V aus dem R-78E3.3 (laut Hersteller typisch 63 mA) |
+
+**Touch-Controller:** Der FT6336U (0x38) braucht einen **eigenen I²C-Bus** auf GPIO 2 / 42: Das Modul hat einen
+Pegelwandler mit eigenen Pull-ups, der sich nicht mit den 4,7 kΩ des Gerätebusses verträgt. Auf der Platine sind
+deshalb keine Pull-ups an diesen Leitungen. RST und TP_RST sind auf der Platine verbunden, GPIO 41 setzt beide
+zurück: mindestens 5 ms low, etwa 300 ms danach meldet sich der Touch-Controller.
+
+**Dauerbetrieb:** Das Gerät läuft 24/7. Der Reset hängt an einem GPIO, damit die Firmware die Anzeige
+nach einer Störung ohne Ziehen des Netzteils neu starten kann.
+
+### 6.6 Gehäuse
+
+**Alle Anschlüsse sitzen an der Unterseite**. Von vorne gesehen von links
+nach rechts: pH-Sonde (SMA), PT-1000 (SMA, daneben die Klemme), Netzwerk (RJ45), Versorgung. Alle Buchsen sitzen
+auf der Platine. Die Kabel hängen nach unten, so läuft kein Wasser am Kabel entlang ins Gerät.
+
+Erster Entwurf: [hardware/m1v1/enclosure](../../hardware/m1v1/enclosure/README.md) (englisch).
+
+- flaches Gehäuse aus dem 3D-Drucker, 109 × 122,5 × 43 mm, nicht gegen Spritzwasser abgedichtet
+- Anzeige, darunter zwei Front-Taster, jeder unter seiner Hälfte des Bildes, und mittig darunter die
+  Statusleuchte, alles im abnehmbaren Deckel; vier Schrauben von den Seiten
+- Das Glas der Anzeige liegt von innen am Deckel an. Dichtband (EPDM, 5 × 1 mm) in einer Stufe rund um
+  das Fenster hält Spritzer vom Spalt ab.
+- Beschriftung (PROBE, TEMP, LAN, 12–24 V) auf der Unterseite an den Buchsen, nicht auf der Front
+- Die Öffnung der PT-1000-Klemme ist normalerweise durch eine kleine Abdeckung verschlossen. Laschen des
+  Deckels halten sie links, rechts und vorn, unabhängig von der Platine; nach hinten versperrt das Unterteil
+  den Weg. Sie hat 0,6 mm Spiel, weil Druckdienste für jedes Teil ±0,3 mm angeben. Beim LGAL Meter Temp
+  verschließt eine zweite Abdeckung der gleichen Art die Öffnung PROBE, so gibt es nur einen Deckel für alle
+  Geräte.
+- Hutschiene 35 mm: ein Halter in der Mitte der Rückwand, das gleiche Teil wie beim Doser
+- Uhrenmodul über der Platine
+- Die Module stecken in Buchsenleisten von 7 mm Höhe, wie beim Doser. Die Öffnung für die RJ45-Buchse
+  passt nur für diese Höhe.
+- Der Setup-Taster (SW1) sitzt hinter der Anzeige und ist nur bei offenem Deckel erreichbar. Das Setup-WLAN
+  lässt sich deshalb auch mit den Front-Tastern starten (7.6), der Werksreset absichtlich nur innen.
+- Das Typenschild (Gerätepasswort, Name des Setup-WLANs) klebt hinten neben dem Hutschienenhalter. Lesen
+  kann man es nur, wenn das Gerät von der Schiene genommen ist.
+- Unter dem Gerät etwa 60 mm Platz für Stecker und Kabel.
+
+### 6.7 Aufbau des Schaltplans
+
+KiCad mit hierarchischen Blättern, damit Blöcke in anderen LGAL-Geräten wiederverwendet werden:
+
+| Blatt | Inhalt | Wiederverwendung |
+|---|---|---|
+| `base` | ESP32-Modul, W5500, DS3231, RGB-Licht, Taster, Versorgung 12–24 V, Stecker für Anzeige und Front-Taster | alle LGAL-Geräte mit dieser Basis |
+| `iso_ezo` | DC/DC, zwei Optokoppler für UART, LDO, Buchsenleiste EZO, SMA-Buchse | Geräte mit EZO |
+| `rtd` | ADS1115-Modul, Vor- und Referenzwiderstand, Filter, Schutz, PT-1000-Buchsen (ohne Trennung) | jedes Gerät mit Temperaturmessung |
+
+**Größe: 100 × 100 mm, 4 Lagen** ([Bild](../../hardware/m1v1/pcb/v1.0/m1v1-top.png)). Alle Bauteile und
+vier M3-Löcher passen ohne Überlappung, die Bauteile belegen rund 60 % der Fläche.
+
+| Bereich | Inhalt |
+|---|---|
+| oben links | Stecker für Uhr, Erweiterung und Status-LED, LED-Treiber, Setup-Taster |
+| oben rechts | Stecker der Anzeige, darunter das ESP32-Modul mit der Antenne an der rechten Kante |
+| unten links | EZO-Kanal, weit weg von der Antenne; SMA-Buchse an der Unterkante, der EZO direkt darüber |
+| Mitte | ADS1115-Modul und Temperatur-Kanal, SMA-Buchse und Klemme an der Unterkante |
+| unten rechts | USR-ES1 mit RJ45 und Hohlbuchse an der Unterkante, darüber Sicherung, Verpolschutz, Recom-Regler und die Stecker der Front-Taster |
+
+| Lage | Basis | EZO-Kanal |
+|---|---|---|
+| oben, unten | Leiterbahnen, Rest GND | Leiterbahnen, Rest GND_ISO, um die Sondenleitung PGND |
+| innen 1 | durchgehend GND | durchgehend GND_ISO |
+| innen 2 | durchgehend 3,3 V | durchgehend GND_ISO |
+
+- Leiterbahnen: Eingang 12–24 V 1,2 mm, 5 V 0,8 mm (stellenweise schmaler), Signale 0,3 mm.
+- Die Leitung von der SMA-Buchse zum EZO ist 8,5 mm lang, liegt nur oben und ist oben und unten
+  von PGND umgeben, der Bezugsleitung der Sonde.
+- Die SPI-Leitungen zum USR-ES1 sind bis zu 10 cm lang, weil Modul und ESP32 an entgegengesetzten Kanten
+  sitzen. Mit niedrigem SPI-Takt anfangen.
+- Unter der Antenne des ESP32 liegt kein Kupfer außer zwei kurzen Stücken an den Pins.
+- Der Trennstreifen ist 6 mm breit und als Sperrfläche angelegt. Eine Regel in `m1v1.kicad_dru` prüft den
+  Abstand. Nur am DC/DC-Modul ist er schmaler: Dessen Pins liegen im Raster 2,54 mm, zwischen den
+  Lötaugen beider Seiten bleibt ca. 1 mm. Für die Kleinspannungen hier reicht das, es ist keine
+  Schutztrennung gegen Netzspannung.
+
+### 6.8 Nachbau und Bestückung
+
+Die Platine kommt unbestückt und wird komplett von Hand gelötet, **nur bedrahtete Teile**. Deshalb
+braucht auch ein Anfänger weder Teilbestückung noch feine Lötarbeit.
+
+- Der A/D-Wandler ist ein fertiges ADS1115-Modul in einer Buchsenleiste. Die Pinfolge des Moduls ist
+  Vorgabe: Nachbauten mit anderer Folge passen nicht.
+- Pinabstand und Maße des Moduls nachmessen, bevor die Platine gefertigt wird, der Shop nennt nur
+  Circa-Maße.
+- Fehlt später ein bedrahtetes Teil am Markt, zuerst nach einer anderen bedrahteten Schaltung
+  suchen, erst dann nach einem SMD-Teil.
+- Teile und Bezugsquellen: [Nachbau-Anleitung](nachbau.md#1-teileliste).
+
+### 6.9 Drei Gerätevarianten
+
+Platine, Schaltplan, Fertigungsdaten und Gehäuse sind für alle drei gleich. Nur die Abdeckungen der
+unbenutzten Öffnungen unterscheiden sich.
+
+| Variante | EZO | Bestückung | Sonde | Abdeckungen |
+|---|---|---|---|---|
+| **LGAL Meter pH** | EZO pH | alles | pH-Sonde an PROBE, PT-1000 an TEMP | `cover_terminal` |
+| **LGAL Meter EC** (Leitfähigkeit / Salinität) | EZO EC | alles | Leitfähigkeitssonde an PROBE, PT-1000 an TEMP | `cover_terminal` |
+| **LGAL Meter Temp** (nur Temperatur) | keins | ohne EZO-Kanal | PT-1000 an TEMP | `cover_terminal`, dazu `cover_probe` in der Öffnung PROBE |
+
+- **Bei „nur Temperatur“ entfallende Teile:** siehe [Nachbau-Anleitung](nachbau.md#nur-temperatur). **R106
+  bleibt bestückt.** Er hält GPIO 5 auf 3,3 V, sonst wäre der Eingang offen.
+- Umbau von pH auf Leitfähigkeit: EZO und Sonde tauschen, neu kalibrieren. Ein Temperaturgerät lässt sich
+  zum pH- oder Leitfähigkeitsgerät erweitern: Teile nachlöten und die Abdeckung der Öffnung PROBE
+  herausnehmen.
+
+## 7. Firmware (geplant)
+
+### 7.1 Messen
+
+- **Variante (6.9):** Beim Start fragt die Firmware mit `i`, ob ein EZO pH oder ein EZO EC steckt. „Nur Temperatur“
+  wird in der Web-UI fest eingestellt und nicht aus einer fehlenden Antwort geschlossen, sonst sähe ein
+  defekter EZO genauso aus wie ein fehlender. Antwortet keiner und ist nichts eingestellt, meldet das Gerät einen Fehler.
+- **Verbindung:** UART über die Optokoppler. Je nach EZO-Firmware ist die Baudrate ab Werk 38400
+  oder 9600. Die Firmware probiert beide, stellt auf 9600 (`Serial,9600`) und schaltet die
+  Dauerausgabe ab (`C,0`).
+- **Lesen:** EZO pH per `R` (ca. 900 ms Messzeit), Temperatur vorher per `T,<°C>` setzen.
+  Neuere EZO-Firmware kann beides in einem Befehl (`RT,<°C>`).
+- **Takt:** Rohwert alle 2 s, geglättet über einen gleitenden Median. Veröffentlicht wird z. B.
+  alle 10–60 s (einstellbar) und sofort bei einer Grenzwertverletzung.
+- **Zustand je Wert:** gültig / instabil / Sonde fehlt (Wert außerhalb plausibler Grenzen oder
+  EZO-Fehler) / Kalibrierung abgelaufen.
+
+### 7.2 Kalibrieren (Assistent in der Web-UI)
+
+1. Kalibrierart wählen: 1, 2 oder 3 Punkte.
+2. **Immer zuerst Mitte (pH 7):** `Cal,mid,<Wert>`. Das löscht die übrigen Punkte.
+3. Dann `Cal,low,<Wert>` (pH 4) und `Cal,high,<Wert>` (pH 10).
+4. Je Punkt:
+   - Temperatur setzen.
+   - Pufferwert vorschlagen (Nennwert), auf Wunsch den Wert von der Flasche eingeben.
+   - Warten, bis der Wert stabil ist (z. B. < 0,01 pH Änderung über 30 s).
+   - Erst dann den Kalibrierbefehl schicken, nach Bestätigung in der Web-UI oder mit dem
+     rechten Front-Taster am Gerät.
+5. Danach Steilheit lesen (`Slope,?`) und das Ergebnis mit Datum speichern.
+
+Die Kalibrierung liegt im EZO selbst. Die Firmware speichert dazu nur Datum, Punkte und
+Steilheit.
+
+### 7.3 Zustand der Sonde
+
+- Steilheit sauer/basisch in % und Nullpunkt-Versatz in mV aus `Slope,?`, mit Verlauf über
+  mehrere Kalibrierungen.
+- Warnung, wenn die Steilheit unter einen einstellbaren Wert fällt.
+- Erinnerung zum Kalibrieren, Intervall einstellbar. Die Vorgabe hängt vom Sondentyp ab:
+  Industriesonde ca. 12 Monate, Laborsonde kürzer.
+
+### 7.4 Alarme und Verlauf
+
+- Ober- und Untergrenze für pH und Temperatur, mit Hysterese. Melden über LED, MQTT/HA und Web-UI.
+- Verlauf im Flash (z. B. 1-Minuten-Werte für 30 Tage), Export als CSV.
+
+### 7.5 Temperatur
+
+- **Treiber ADS1115:** I²C 0x48, Messbereich ±0,512 V, 8 Messungen/s, Einzelmessung. Abwechselnd
+  Kanal 1 (A0−A1, PT-1000) und Kanal 2 (A2−A3, Referenzwiderstand), R_PT = R_REF × U1 / U2. Ein
+  Paar dauert ca. 0,25 s, mehrere Paare werden gemittelt.
+- **Umrechnung** Widerstand → °C nach Callendar-Van Dusen (IEC 60751, R₀ = 1000 Ω).
+- **Abgleich in der Web-UI:** Offset gegen ein Referenzthermometer (1 Punkt), optional
+  2 Punkte (Offset und Steigung). Gespeichert in den Einstellungen des Geräts.
+- **Fühler fehlt:** Überlauf oder Widerstand außerhalb ca. 800–1400 Ω → Zustand "Fühler fehlt",
+  Temperaturquelle fällt zurück (5.3).
+- Gelesen wird direkt vor jeder pH-Messung, der Wert geht per `T,<°C>` an den EZO pH.
+
+### 7.6 Anzeige
+
+- **Treiber:** ST7796S über `esp_lcd` (ESP-IDF, Treiber als eigene Komponente), Oberfläche mit LVGL. Die Anzeige gehört vorerst
+  zum Gerät, nicht zu `lgal_core`.
+- **Hauptbild:** pH-Wert groß, darunter Temperatur. Zustand als Farbe und Text (gültig,
+  instabil, Sonde fehlt, Kalibrierung fällig, Grenzwert verletzt). Kleine Kurve der letzten 24 h.
+- **Kalibrieren:** Läuft der Assistent (7.2), zeigt die Anzeige den aktuellen Schritt: "Sonde in
+  pH 7 – warte – stabil – gespeichert", mit Live-Wert und Temperatur des Puffers.
+- **Info:** Hostname, IP-Adresse, Firmware-Version, Setup-WLAN aktiv.
+- **Zwei Front-Taster**: Was sie gerade tun, steht unten im Bild über dem jeweiligen Taster.
+
+  | Bild | links | rechts |
+  |---|---|---|
+  | Messwerte | Ansicht wechseln | Menü |
+  | Menü | Weiter | OK |
+  | Kalibrieren | Abbrechen | Punkt speichern (erst bei stabilem Wert) |
+  | Alarm | Details | Quittieren |
+
+  Kalibrieren (Auswahl 1/2/3 Punkte im Menü) und Setup-WLAN lassen sich so auch am Gerät starten. Damit das
+  nicht aus Versehen passiert, muss OK dafür etwa 3 s gehalten werden. Das Setup-WLAN gehört hierher, weil der
+  Taster SW1 innen sitzt; sein Passwort steht auf dem Typenschild. Alle weiteren Einstellungen bleiben in der
+  Web-UI.
+- **Taster an GPIO 0 (SW1):** nur Setup-WLAN (3 s) und Werksreset (10 s) wie beim Doser. Der Werksreset steht
+  nicht im Menü, damit ihn niemand von außen auslöst.
+- **Dauerbetrieb (24/7):** Normal läuft das Hintergrundlicht gedimmt (Startwert 25 %), hell wird es für kurze Zeit nach
+  einem Tastendruck und bei Alarm. Das schont die LEDs, die als Erstes altern.
+- **Neustart der Anzeige:** Reset über GPIO 41 beim Start, einmal täglich und wenn beide
+  Front-Taster zusammen 5 s gehalten werden. Über MISO (GPIO 39) kann die
+  Firmware außerdem den Zustand der Anzeige zurücklesen und sie neu starten, wenn sie hängt; ob das zuverlässig
+  klappt, muss sich an der gebauten Platine zeigen. Messung und Netzwerk laufen dabei weiter.
+- **Helligkeit:** einstellbar, nachts gedimmt oder aus (Zeiten über RTC/NTP). Bei Alarm wird
+  die Anzeige wieder hell.
+- Bei einem gesteckten EZO EC zeigt das Hauptbild Leitfähigkeit bzw. Salinität statt pH, in der Variante
+  „nur Temperatur“ die Temperatur groß. Das Kalibrieren für pH und Leitfähigkeit fehlt dort im Menü.
+
+## 8. Schnittstellen (geplant)
+
+### REST (Skizze, gleiche Anmeldung wie beim Doser)
+
+| Methode | Pfad | Inhalt |
+|---|---|---|
+| GET | `/api/v1/meter/state` | aktuelle Werte mit Zustand, Temperaturquelle |
+| GET | `/api/v1/meter/history` | Verlauf |
+| GET/PUT | `/api/v1/meter/config` | Messtakt, Temperaturquelle, Grenzen, Kalibrier-Intervall |
+| POST | `/api/v1/meter/temp/cal` | Abgleich der Temperatur (Offset, optional Steigung) |
+| POST | `/api/v1/meter/cal` | Kalibrierschritt (start / point / abort) |
+| GET | `/api/v1/meter/probe` | Steilheit, Kalibrier-Historie |
+
+### WebSocket `/api/v1/ws`
+
+Live-Werte und Fortschritt des Kalibrier-Assistenten.
+
+### MQTT / Home Assistant
+
+- Wie beim Doser: Sensoren für pH, Temperatur, Steilheit, Tage seit der Kalibrierung und
+  Alarmzustand.
+- In `lgal_ha` kommt ein eigenes Gerätemodul dazu, neben `doser.py` und `doser_entities.py`.
+
+## 9. Web-UI (geplant)
+
+- **Startseite:** großer pH-Wert, Temperatur, Zustand, Kurve der letzten 24 h.
+- **Kalibrieren:** Assistent aus 7.2.
+- **Sonde:** Steilheit, Historie, Erinnerung.
+- **Einstellungen:** Temperaturquelle, Temperatur-Abgleich, Grenzen, Messtakt, Helligkeit und
+  Nachtzeiten der Anzeige.
+- Netzwerk, Update und System kommen aus `lgal_core`.
+
+## 10. Gemeinsame Basis: `lgal-core`
+
+[lgal-core](https://github.com/ssiergl/lgal-core) ist ein eigenes Repo und wird wie beim Doser als
+Git-Submodul `components/lgal_core` eingebunden, ebenso `brand/`
+([lgal-brand](https://github.com/ssiergl/lgal-brand)). Weitere gemeinsame Teile kommen erst in den Core,
+wenn das Meter sie wirklich braucht:
+
+1. allgemeine Tools aus `lgal_doser/tools`: `provision.py`, `make_manifest.py`, `ota_upload.py`,
+   `release.sh`, `sbom.py`, `third_party_notices.py`
+2. CI- und Release-Workflows als wiederverwendbare GitHub-Workflows (`workflow_call`)
+3. Rahmen der Web-UI: Login, Setup, Stil, Sprachen
+4. Pins der LGAL-Basis (6.1) als Header, später eine KiCad-Bibliothek der Basis
+
+## 11. Zusammenspiel mit dem Doser (später)
+
+- Der Doser kann den pH-Wert als Bedingung nutzen, z. B. Kalkwasser oder Karbonathärte-Dosis
+  aussetzen über einer Grenze.
+- Die Bedingung prüft der Doser. Fehlt der Wert oder ist er ungültig, gilt eine einstellbare
+  Regel (dosieren und warnen oder aussetzen).
+- Das Meter bleibt ein reines Messgerät und steuert nichts selbst.
+
+## 12. Projektstruktur (geplant)
+
+```
+lgal_meter/
+├─ CMakeLists.txt         wie lgal_doser (BOARD, VARIANT)
+├─ boards/                Board-IDs, z. B. m1v1
+├─ components/
+│  ├─ lgal_core/          Submodul lgal-core
+│  ├─ meter_hal/          Board-Header, Treiber für EZO (UART, Befehle, Antworten) und ADS1115
+│  ├─ meter_app/          Messung, Kalibrierung, Alarme, Verlauf, REST, MQTT
+│  ├─ meter_display/      ST7796S, LVGL, Bilder der Anzeige
+│  └─ webui/
+├─ brand/                 Submodul lgal-brand
+├─ main/                  Start der Firmware
+├─ tools/                 Provisionieren, Update-Upload, Release-Build, Geräte-Mock
+├─ hardware/              KiCad, Gehäuse
+├─ tests/                 Host-Tests (EZO-Antworten, Kalibrier-Ablauf, Callendar-Van Dusen), Fuzzer
+└─ docs/
+```
+
+## 13. Meilensteine
+
+| Phase | Inhalt | Ergebnis |
+|---|---|---|
+| **0 – Erste Platine** | Schaltplan und Layout `m1v1` mit Basis, EZO-Kanal und Temperatur-Kanal, von Hand gelötet. Parallel: EZO-Treiber am Devkit mit einem Carrier Board | bestückte Platine, EZO-Treiber läuft |
+| **1 – `lgal-core`** | erledigt, siehe 10 | Core als eigenes Repo |
+| **2 – Inbetriebnahme** | Basis zuerst, dann der EZO-Kanal: isolierte Spannung messen, Trennung prüfen (kein Durchgang zwischen GND und GND_ISO, auch nicht mit gestecktem PT-1000), dann EZO stecken. Temperatur erst mit Festwiderständen, dann mit dem PT-1000 gegen ein Referenzthermometer. Messung im Becken mit Laborsonde, dann Industriesonde, mit laufenden Pumpen und Heizstab | Rauschen, Stabilität, Kalibrierung und Temperatur-Abgleich geprüft |
+| **3 – Firmware** | Messung, Kalibrier-Assistent, REST, Web-UI, Anzeige | Messen und Kalibrieren über Web-UI und Anzeige |
+| **4 – Home Assistant** | MQTT, Gerätemodul in `lgal_ha` | Werte und Alarme in HA |
+| **5 – Gehäuse und Platinenrevision** | Korrekturen aus Phase 2 in einer neuen Platinenversion | fertiges Gerät |
+| **6 – Dauertest** | Wochen im Betrieb, Vergleich mit einer Referenzmessung, Netzwerk- und Stromausfälle | Freigabe |
+
+## 14. Offene Entscheidungen
+
+1. **Gerätetyp** für Hostname und MQTT (`ph` / `ec` / `temp`): heute ein fester Kconfig-Wert in
+   `lgal_core` (`LGAL_DEVICE_TYPE`), er müsste zur Laufzeit gesetzt werden, weil eine Firmware für alle
+   drei Geräte da ist.
+2. **Einbauort der Industriesonde:** Technikbecken, Rohrleitung (mit Tiefpunkt) oder Ablauf eines
+   Kalkreaktors?
+3. **EZO-Firmware:** Welche Versionen können `RT`? Mit `i` prüfen.
+
+## Lizenz
+
+GPL-3.0-or-later, siehe [LICENSE](../../LICENSE); Hardware CC BY-NC-SA 4.0, siehe
+[LICENSE-hardware.md](../../LICENSE-hardware.md).
