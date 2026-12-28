@@ -15,6 +15,9 @@ All notable changes to the LGAL Meter. The format follows
   fallback, setup Wi-Fi with wizard, sign-in, maintenance page, updates over the network, time via NTP
   with the clock module, supply voltage, status light and button. For board m1v1 with 16 MB or 8 MB of
   flash. It does not measure yet.
+- Tools as in the Doser: `tools/provision.py` gives a device its secret and prints the values for the
+  rating plate, `tools/ap_password.py` computes them again, `tools/ota_upload.py` installs a build over
+  the network.
 - Circuit board m1v1 v1.0: KiCad project, bill of materials, schematic PDF, Gerber and drill files.
   Designed, not built.
 - Enclosure for board v1.0: OpenSCAD source and STL files. Designed, not printed.

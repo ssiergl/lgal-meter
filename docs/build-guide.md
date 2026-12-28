@@ -243,10 +243,53 @@ Before plugging in, check with the multimeter that 3.3 V and GND of the display 
 
 ## 5. Flashing and provisioning the firmware
 
-The firmware is flashed over USB before the ESP board is plugged in, as described in the
-[build guide of the LGAL Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/build-guide.md#5-flashing-and-provisioning-the-firmware).
-Provisioning also gives the device password and the name of the setup Wi-Fi: write both on the
-**rating plate**.
+The first firmware is flashed over USB **before the ESP board is plugged in**. After that all updates run over
+the network. It needs the ESP-IDF environment, see the
+[technical documentation](technical.md#12-project-structure-and-building).
+
+Every device needs its own secret, from which it derives the device password and the engineering key. There are
+two ways:
+
+**A – with your own manufacturer master (recommended if you build several devices):**
+
+1. Once, create a file `factory.secret` with a long random line in the project folder and keep it safe. A master
+   that you already use for other LGAL devices works too: copy the file.
+
+   ```bash
+   python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret
+   ```
+
+2. Build and flash the firmware:
+
+   ```bash
+   idf.py -p /dev/cu.usbmodem* flash
+   ```
+
+3. Provision. This writes the device secret and shows the values for the rating plate:
+
+   ```bash
+   python3 tools/provision.py -p /dev/cu.usbmodem*
+   ```
+
+   The values can be computed again from the MAC address at any time (`tools/ap_password.py <MAC> --engineering`).
+
+**B – without a master (single device):** at the first start the device creates a random secret itself and shows
+**device password and engineering key exactly once** on the serial console. So that this output is not lost, the
+board must not start right after flashing, but only when the monitor is open. Build, then flash without a restart:
+
+```bash
+idf.py build && (cd build && python -m esptool --chip esp32s3 --after no-reset write-flash "@flash_args")
+```
+
+```bash
+idf.py -p /dev/cu.usbmodem* monitor
+```
+
+The monitor restarts the board, the values appear at the first start. Write both down at once: nobody can compute
+them again. Provisioning by way A replaces them later.
+
+Afterwards write the device password and the name of the setup Wi-Fi (`LG-Aquatic-Life-Setup-XXXX`) on the
+**rating plate**. Keep the engineering key separately; it does not belong on the rating plate.
 
 ## 6. Assembly
 

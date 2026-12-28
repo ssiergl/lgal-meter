@@ -80,6 +80,7 @@ button. It builds, but has not run on a device. Measuring, web UI and display fo
 components/   firmware (ESP-IDF components); lgal_core/ is the shared core (submodule lgal-core)
 brand/        logo and shared web design (submodule lgal-brand)
 main/         firmware start-up
+tools/        provisioning, update upload
 tests/        checks of the firmware sources
 docs/         documentation, German versions in docs/de/
 hardware/     enclosure (STL …) and circuit board (schematic, Gerber …), one folder per version

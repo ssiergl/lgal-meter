@@ -678,6 +678,7 @@ lgal_meter/
 │  └─ webui/              planned
 ├─ brand/                 submodule lgal-brand: logo and shared web design
 ├─ main/                  firmware start-up
+├─ tools/                 provisioning and update upload: they start the tools of the core
 ├─ hardware/              KiCad, enclosure
 ├─ tests/                 lint/ (cppcheck); planned: host tests (EZO answers, calibration, Callendar-Van Dusen), fuzzers
 └─ docs/
@@ -713,6 +714,12 @@ After changes to `sdkconfig.defaults`, `sdkconfig` must be regenerated (`rm sdkc
   | `N16R8` (default) | 16 MB | `partitions.csv` | 2 × 5 MB | 5.75 MB |
   | `N8R8` | 8 MB | `partitions_8mb.csv` | 2 × 3 MB | 1.75 MB |
 
+- **First start-up:** flash over USB, then give the device its secret with `tools/provision.py`, see the
+  [build guide](build-guide.md#5-flashing-and-provisioning-the-firmware). `--board-rev 1.1` also stores the revision
+  of the circuit board (1.0 without it). `tools/ap_password.py` computes the values of the rating plate again from the
+  MAC address.
+- **Update over the network:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key lgal_...` (or `--password`)
+  installs the last build of the folder `build/`; another image: `--bin`.
 - **Checks**, also run by the CI: `tests/lint/cppcheck.sh` (static analysis, needs cppcheck) and
   `python3 components/lgal_core/tools/check_image_size.py <build directory>` (the image fills at most 85 % of its OTA
   slot). The core tests its own parts in its repository.
