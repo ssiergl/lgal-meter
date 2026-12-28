@@ -22,7 +22,7 @@ die Werte an seine Weboberfläche, an Home Assistant und später an den
 <p align="center"><img src="hardware/m1v1/enclosure/v1.0/enclosure_v1.0.png" width="70%" alt="Gehäuse des LGAL Meter mit abgenommenem Deckel"></p>
 
 > **Wichtig:** Das ist ein Entwurf. Platine und Gehäuse sind gezeichnet, aber nicht gebaut, und die
-> Firmware misst noch nicht. Vor dem Kauf von Teilen den [Projektstand](#projektstand) lesen.
+> Firmware ist nicht fertig. Vor dem Kauf von Teilen den [Projektstand](#projektstand) lesen.
 
 ## Funktionen (geplant)
 
@@ -70,8 +70,8 @@ keine Fehler, gebaut oder getestet ist aber noch nichts.
 
 Die Basis der Firmware ist da: LAN mit WLAN als Ausweich, Setup-WLAN mit Einrichtungsassistent,
 Anmeldung, Wartungsseite, Updates über das Netz, Uhrzeit per NTP mit Uhrenmodul, Messung der
-Versorgung, Statuslicht und Taster. Sie lässt sich bauen, lief aber noch auf keinem Gerät. Messen,
-Weboberfläche und Anzeige folgen.
+Versorgung, Statuslicht und Taster. Sie misst pH oder Leitfähigkeit und die Temperatur. Sie lässt sich
+bauen, lief aber noch auf keinem Gerät. Kalibrieren, Weboberfläche und Anzeige folgen.
 
 ## Repository
 
@@ -80,7 +80,7 @@ components/   Firmware (ESP-IDF-Komponenten); lgal_core/ ist der gemeinsame Core
 brand/        Logo und gemeinsames Web-Design (Submodul lgal-brand)
 main/         Start der Firmware
 tools/        Provisionieren, Update-Upload, Release-Build
-tests/        Prüfungen der Firmware-Quellen
+tests/        Host-Tests und Prüfungen der Firmware-Quellen
 docs/         Dokumentation (englisch), docs/de/ deutsche Fassungen
 hardware/     Gehäuse (STL …) und Platine (Schaltplan, Gerber …), ein Ordner pro Ausführung
 ```

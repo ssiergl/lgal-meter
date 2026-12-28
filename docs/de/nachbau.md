@@ -10,7 +10,7 @@ Löten, Zusammenbau und Test. Sie richtet sich an Bastler, die löten und mit ei
 können. Alle Teile, die gelötet werden, sind bedrahtet.
 
 > **Stand:** Platine v1.0 (12/2026) und Gehäuse sind entworfen, aber noch niemand hat sie gebaut, und
-> die Firmware misst noch nicht. Bis dahin ist diese Anleitung ein Plan, der sich ändern kann.
+> die Firmware ist nicht fertig. Bis dahin ist diese Anleitung ein Plan, der sich ändern kann.
 > KiCad-Projekt, Stückliste, Gerber-Daten und Gehäuse (OpenSCAD-Quelle und STL-Dateien) liegen in
 > [`hardware/`](../../hardware/).
 
@@ -316,15 +316,19 @@ Engineering-Schlüssel getrennt aufbewahren, er gehört nicht aufs Typenschild.
 
 ## 7. Inbetriebnahme und Test
 
-Die Schritte 1, 3 und 4 brauchen Teile der Firmware, die es noch nicht gibt. Geplante Reihenfolge:
+Die Schritte 1, 4 und 5 brauchen Teile der Firmware, die es noch nicht gibt. Geplante Reihenfolge:
 
-1. **Temperatur:** erst mit Festwiderständen statt des PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25,7 °C, 0,1 %), dann
-   mit dem PT-1000 gegen ein Referenzthermometer.
-2. **Trennung:** Auch mit gestecktem PT-1000 kein Durchgang zwischen GND und GND_ISO.
-3. **pH oder Leitfähigkeit:** mit frischen Puffern oder Standards kalibrieren, dann Rauschen und Drift über
+1. **Was angeschlossen ist:** Bei einem LGAL Meter Temp „nur Temperatur“ einstellen, bei einem Gerät ohne PT-1000 eine
+   feste Temperatur. Sonst meldet das Meter das fehlende Teil als Fehler, und das Licht bleibt gelb. Bisher geht das
+   nur über die API ([Einstellungen](technik.md#8-schnittstellen)), später in der Web-UI.
+2. **Temperatur:** erst mit Festwiderständen statt des PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25,7 °C, 0,1 %), dann
+   mit dem PT-1000 gegen ein Referenzthermometer. Den Wert zeigt nach der Anmeldung
+   `http://<Gerät>/api/v1/meter/state`.
+3. **Trennung:** Auch mit gestecktem PT-1000 kein Durchgang zwischen GND und GND_ISO.
+4. **pH oder Leitfähigkeit:** mit frischen Puffern oder Standards kalibrieren, dann Rauschen und Drift über
    einige Stunden prüfen.
-4. **Anzeige und Taster:** Jeder Taster macht das, was die Anzeige über ihm zeigt.
-5. **LAN, WLAN, Uhr:** wie beim LGAL Doser.
+5. **Anzeige und Taster:** Jeder Taster macht das, was die Anzeige über ihm zeigt.
+6. **LAN, WLAN, Uhr:** wie beim LGAL Doser.
 
 ## 8. Probelauf gegen eine Referenz
 

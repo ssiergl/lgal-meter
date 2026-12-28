@@ -11,7 +11,8 @@ Entscheidungen, Schaltung und der Plan für die Firmware. Projektüberblick:
 [CLAUDE.md](../../CLAUDE.md).
 
 > **Stand (12/2026):** Platine v1.0 und Gehäuse sind entworfen, nicht gebaut. Die Firmware hat ihre
-> Basis (7.7) und misst noch nicht; die Abschnitte 7.1 bis 7.6, 8 und 9 beschreiben, was geplant ist.
+> Basis (7.7) und misst pH oder Leitfähigkeit (7.1) und die Temperatur (7.5); der Rest der Abschnitte 7, 8
+> und 9 beschreibt, was geplant ist.
 
 Das Dokument nimmt das pH-Gerät als Beispiel. Es misst pH und Temperatur dauerhaft und meldet die
 Werte an Web-UI, Home Assistant und später an den **LGAL Doser**. Es nimmt eine normale Laborsonde
@@ -202,16 +203,16 @@ Der feine Wandler lohnt sich wegen der Leitfähigkeit: Sie ändert sich um rund 
 
 ### 5.3 Temperaturquelle
 
-Einstellbar in der Web-UI:
+Der EZO bekommt vor jeder Messung die Temperatur des Wassers:
 
-- **Fühler** (PT-1000 am Temperatur-Kanal), Standard wenn einer angeschlossen ist. Ein fehlender
-  oder unterbrochener Fühler zeigt sich als Überlauf am Wandler und wird als "Fühler fehlt"
-  gemeldet.
-- **Fest** (z. B. 25,0 °C)
-- **Extern** über MQTT/HA, später auch vom Doser
+- **Fühler** (PT-1000 am Temperatur-Kanal), wenn einer angeschlossen ist.
+- **Letzter Wert:** Fällt der Fühler aus, gilt sein letzter Wert noch 15 Minuten. Wasser ändert sich langsam.
+- **Fester Wert** danach, oder wenn es seit dem Start noch keinen Wert gab: 25 °C, wenn nichts anderes eingestellt
+  ist. Diesen Wert nimmt der EZO auch von sich aus an.
 
-Fällt die gewählte Quelle aus, nimmt die Firmware den letzten gültigen Wert für eine begrenzte
-Zeit und dann den festen Wert. Das wird als Warnung gemeldet.
+Das Meter meldet, was davon es gerade nimmt, und ein ausgefallener Fühler ist eine Warnung (7.5). Bei einem Gerät
+ohne PT-1000 lässt sich der feste Wert als einzige Quelle einstellen (`temperature_source`, Abschnitt 8), dann ist ein
+fehlender Fühler kein Fehler. Geplant: eine externe Quelle über MQTT/HA, später auch vom Doser.
 
 ## 6. Hardware
 
@@ -492,29 +493,53 @@ unbenutzten Öffnungen unterscheiden sich.
 | **LGAL Meter Temp** (nur Temperatur) | keins | ohne EZO-Kanal | PT-1000 an TEMP | `cover_terminal`, dazu `cover_probe` in der Öffnung PROBE |
 
 - **Bei „nur Temperatur“ entfallende Teile:** siehe [Nachbau-Anleitung](nachbau.md#nur-temperatur). **R106
-  bleibt bestückt.** Er hält GPIO 5 auf 3,3 V, sonst wäre der Eingang offen.
+  bleibt bestückt.** Er hält GPIO 5 auf 3,3 V, sonst wäre der Eingang offen. Die Firmware ist dieselbe, die
+  Einstellung `temperature_only` (Abschnitt 8) sagt ihr, dass es keinen EZO gibt.
 - Umbau von pH auf Leitfähigkeit: EZO und Sonde tauschen, neu kalibrieren. Ein Temperaturgerät lässt sich
   zum pH- oder Leitfähigkeitsgerät erweitern: Teile nachlöten und die Abdeckung der Öffnung PROBE
   herausnehmen.
 
 ## 7. Firmware
 
-Die Basis (7.7) ist da, 7.1 bis 7.6 sind geplant.
+Die Basis (7.7) ist da, pH oder Leitfähigkeit (7.1) und die Temperatur (7.5) werden gemessen. 7.2 bis 7.4 und 7.6
+sind geplant.
 
 ### 7.1 Messen
 
-- **Variante (6.9):** Beim Start fragt die Firmware mit `i`, ob ein EZO pH oder ein EZO EC steckt. „Nur Temperatur“
-  wird in der Web-UI fest eingestellt und nicht aus einer fehlenden Antwort geschlossen, sonst sähe ein
-  defekter EZO genauso aus wie ein fehlender. Antwortet keiner und ist nichts eingestellt, meldet das Gerät einen Fehler.
-- **Verbindung:** UART über die Optokoppler. Je nach EZO-Firmware ist die Baudrate ab Werk 38400
-  oder 9600. Die Firmware probiert beide, stellt auf 9600 (`Serial,9600`) und schaltet die
-  Dauerausgabe ab (`C,0`).
-- **Lesen:** EZO pH per `R` (ca. 900 ms Messzeit), Temperatur vorher per `T,<°C>` setzen.
-  Neuere EZO-Firmware kann beides in einem Befehl (`RT,<°C>`).
-- **Takt:** Rohwert alle 2 s, geglättet über einen gleitenden Median. Veröffentlicht wird z. B.
-  alle 10–60 s (einstellbar) und sofort bei einer Grenzwertverletzung.
-- **Zustand je Wert:** gültig / instabil / Sonde fehlt (Wert außerhalb plausibler Grenzen oder
-  EZO-Fehler) / Kalibrierung abgelaufen.
+- **Variante (6.9):** Die Firmware fragt mit `i`, ob ein EZO pH oder ein EZO EC steckt. Antwortet keiner, meldet sie
+  einen Fehler und sucht weiter. Bei einem LGAL Meter Temp schaltet die Einstellung `temperature_only` (Abschnitt 8)
+  das ab. Aus einer fehlenden Antwort wird es nicht geschlossen, sonst sähe ein defekter EZO genauso aus wie ein
+  fehlender.
+- **Verbindung:** UART über die Optokoppler. Ab Werk hat ein EZO 9600 Baud, vor seiner Firmware 1.5 (2014) waren es
+  38400. Die Firmware probiert beide und stellt auf 9600 (`Baud,9600`, in alten Versionen `Serial,9600`). Dann schaltet
+  sie die Messwerte ab, die der EZO von sich aus jede Sekunde schickt (`C,0`), und ein EZO EC gibt nur noch
+  Leitfähigkeit und Salinität aus (`O,EC,1`, `O,S,1`). Der EZO merkt sich diese Einstellungen, geschrieben wird deshalb
+  nur, was abweicht.
+- **Lesen** alle 2 s: erst die Temperatur (5.3) mit `T,<°C>`, dann `R` (600 ms bis 1 s). `RT,<°C>` macht beides in einem
+  Befehl, geht aber erst ab Firmware 2.12 (EZO pH) oder 2.13 (EZO EC). Das Meter nutzt es nicht: `T` und `R` gehen mit
+  jeder Version.
+- **Antworten** sind Textzeilen ohne Prüfsumme. Neue EZO schicken den Wert vor dem `*OK`, alte danach. Eine Zeile mit
+  einem Zeichen, das kein Text ist, oder mit einer anderen Zahl von Werten wird verworfen. Eine einzelne falsche
+  Ziffer kann durchrutschen. Bei Messwerten fängt die Mittelung sie ab. Was länger gilt, etwa der Typ des EZO und die
+  Zahl der kalibrierten Punkte, wird so oft gefragt, bis zwei Antworten gleich sind.
+- **Mittelung** wie bei der Temperatur (7.5): Mittelwert der letzten 8 Messungen ohne die zwei niedrigsten und die zwei
+  höchsten. Der erste Wert ist nach 4 Messungen da, also nach etwa 8 s. Eine echte Änderung ist nach 16 s ganz im Wert
+  angekommen.
+- **Zustände:** Ein Fehler zählt erst nach 3 Messungen in Folge. Alle Zustände ab `uncalibrated` machen das Licht gelb,
+  und nur `ok` und `uncalibrated` haben einen Wert.
+
+  | Zustand | Bedeutung |
+  |---|---|
+  | `ok` | |
+  | `starting` | noch kein Wert |
+  | `uncalibrated` | Es gibt einen Wert, aber der EZO ist nicht kalibriert: nicht darauf verlassen |
+  | `implausible` | pH unter 2 oder über 12, oder Leitfähigkeit 0: Sonde nicht angeschlossen, trocken oder defekt. Der Eingang eines EZO pH ohne Sonde ist offen und kann auch einen gewöhnlichen Wert zeigen, so wird also nicht jede fehlende Sonde erkannt |
+  | `wrong_ezo` | Der EZO ist für etwas anderes gemacht, z. B. Redox |
+  | `no_ezo` | Kein EZO antwortet |
+  | `off` | nicht gemessen: keine 12–24-V-Versorgung, oder `temperature_only` ist eingestellt |
+
+- **Geplant:** ein Hinweis, solange der Wert noch wandert, und einer, wenn die Kalibrierung zu alt ist (7.3).
+  Veröffentlicht wird z. B. alle 10–60 s (einstellbar) und sofort bei einer Grenzwertverletzung.
 
 ### 7.2 Kalibrieren (Assistent in der Web-UI)
 
@@ -548,14 +573,24 @@ Steilheit.
 ### 7.5 Temperatur
 
 - **Treiber ADS1115:** I²C 0x48, Messbereich ±0,512 V, 8 Messungen/s, Einzelmessung. Abwechselnd
-  Kanal 1 (A0−A1, PT-1000) und Kanal 2 (A2−A3, Referenzwiderstand), R_PT = R_REF × U1 / U2. Ein
-  Paar dauert ca. 0,25 s, mehrere Paare werden gemittelt.
+  Kanal 1 (A0−A1, PT-1000) und Kanal 2 (A2−A3, Referenzwiderstand), R_PT = R_REF × U1 / U2, ohne die
+  Belastung durch den Wandler (6.4). Ein Paar dauert ca. 0,3 s, gemessen wird ständig.
 - **Umrechnung** Widerstand → °C nach Callendar-Van Dusen (IEC 60751, R₀ = 1000 Ω).
-- **Abgleich in der Web-UI:** Offset gegen ein Referenzthermometer (1 Punkt), optional
-  2 Punkte (Offset und Steigung). Gespeichert in den Einstellungen des Geräts.
-- **Fühler fehlt:** Überlauf oder Widerstand außerhalb ca. 800–1400 Ω → Zustand "Fühler fehlt",
-  Temperaturquelle fällt zurück (5.3).
-- Gelesen wird direkt vor jeder pH-Messung, der Wert geht per `T,<°C>` an den EZO pH.
+- **Mittelung:** Mittelwert der letzten 8 Paare ohne die zwei niedrigsten und die zwei höchsten, damit eine einzelne
+  gestörte Messung nicht auffällt. Der erste Wert ist nach 4 Paaren da, einer echten Änderung folgt er in etwa 2,5 s.
+- **Zustände:** Ein Fehler zählt erst nach 3 Paaren in Folge. Dann gibt es keinen Wert, und das Licht wird gelb.
+
+  | Zustand | Bedeutung |
+  |---|---|
+  | `ok` | |
+  | `starting` | noch kein Wert |
+  | `no_sensor` | nichts angeschlossen oder eine Ader unterbrochen: Kanal 1 über seinem Bereich, kein Strom durch Kanal 2 |
+  | `implausible` | unter 800 Ω (−51 °C) oder über 1400 Ω (104 °C): Kurzschluss, zwei Fühler gleichzeitig, anderer Fühlertyp |
+  | `no_converter` | Der ADS1115 antwortet nicht |
+  | `off` | nicht gemessen: keine 12–24-V-Versorgung, oder eine feste Temperatur ist eingestellt (5.3) |
+
+- **Geplant:** Abgleich in der Web-UI, ein Offset gegen ein Referenzthermometer (1 Punkt), optional 2 Punkte (Offset
+  und Steigung). Ohne Fühler fällt die Temperaturquelle zurück (5.3).
 
 ### 7.6 Anzeige
 
@@ -610,7 +645,7 @@ Beim Meter gilt:
   |---|---|---|
   | `ok` | ab 10 V | |
   | `low` | 7 bis 10 V | Warnung. So tief fällt ein 12-V-Netzteil im normalen Betrieb nie |
-  | `missing` | unter 7 V | Nur Strom über USB: Der 5-V-Regler braucht 8 V. Die 3,3-V-Schiene bekommt dann nur noch Strom über die Pins des ESP32, deshalb bleiben LAN und Uhrenmodul aus. Ist die Einrichtung abgeschlossen, öffnet das Gerät für 30 Minuten das Setup-WLAN, damit es auch ohne LAN erreichbar ist. Kommt die Versorgung zurück, startet es neu |
+  | `missing` | unter 7 V | Nur Strom über USB: Der 5-V-Regler braucht 8 V. Die 3,3-V-Schiene bekommt dann nur noch Strom über die Pins des ESP32, deshalb bleiben LAN, Uhrenmodul und Messung aus. Ist die Einrichtung abgeschlossen, öffnet das Gerät für 30 Minuten das Setup-WLAN, damit es auch ohne LAN erreichbar ist. Kommt die Versorgung zurück, startet es neu |
 
   Bei einem ESP-Board ohne die Schaltung des Meters gelten 3,3 V an GPIO 6 als vorhandene Versorgung.
 - **Statuslicht**, höchste Priorität zuerst:
@@ -620,7 +655,7 @@ Beim Meter gilt:
   | Rot, schnell blinkend | keine 12–24-V-Versorgung |
   | Weiß, schnell blinkend | Firmware-Update läuft |
   | Weiß, langsam pulsierend | Setup-WLAN an |
-  | Gelb, langsam blinkend | Warnung: Versorgung unter 10 V, keine gültige Uhrzeit, Uhrenmodul antwortet nicht, kein Netz |
+  | Gelb, langsam blinkend | Warnung: Versorgung unter 10 V, keine gültige Uhrzeit, Uhrenmodul antwortet nicht, kein Netz, ein Fehler der Sonde (7.1) oder der Temperatur (7.5) |
   | Grün | bereit, per LAN oder WLAN verbunden |
   | Weiß aufblendend | Start |
 
@@ -628,24 +663,56 @@ Beim Meter gilt:
   gehalten setzt er das Gerät auf Werkseinstellungen zurück (Licht rot). Beim Einschalten gedrückt =
   ESP-Download-Modus.
 
-## 8. Schnittstellen (geplant)
+## 8. Schnittstellen
 
-### REST (Skizze, gleiche Anmeldung wie beim Doser)
+### REST (gleiche Anmeldung wie beim Doser)
+
+`GET /api/v1/meter/state` liefert die aktuellen Messwerte. Ein Wert, der nicht bekannt ist, ist `null`:
+
+```json
+{
+  "probe": {
+    "state": "ok", "kind": "ph", "ph": 8.213, "calibrated_points": 3,
+    "compensation": {"celsius": 25.43, "source": "sensor"}, "firmware": "2.17"
+  },
+  "temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}
+}
+```
+
+- `state`: siehe 7.1 und 7.5
+- `kind`: `ph`, `ec` oder `other` (`wrong_ezo`). Bis ein EZO gefunden ist, steht hier `null`, und der Rest fehlt.
+- `ph`: Mit einem EZO EC stehen hier stattdessen `us_cm` (Leitfähigkeit in µS/cm) und `psu` (Salinität).
+- `compensation`: die Temperatur, mit der der EZO rechnet, und ihre Herkunft `source`: `sensor`, `last` oder `fixed`
+  (5.3)
+- `firmware`: Version des EZO
+- `ohms`: Widerstand des PT-1000. Er steht auch bei `implausible` da, um die Ursache zu finden.
+
+`GET /api/v1/meter/config` liefert die Einstellungen. `PUT` ändert die, die in der Anfrage stehen, und gibt alle zurück:
+
+```json
+{"temperature_only": false, "temperature_source": "sensor", "fixed_celsius": 25.00}
+```
+
+- `temperature_only`: `true` bei einem LGAL Meter Temp, dann sucht es keinen EZO.
+- `temperature_source`: woher der EZO die Temperatur des Wassers bekommt, `sensor` (PT-1000) oder `fixed` (5.3). Mit
+  `temperature_only` wird immer der Fühler benutzt.
+- `fixed_celsius`: 0 bis 50 °C
+
+Geplant:
 
 | Methode | Pfad | Inhalt |
 |---|---|---|
-| GET | `/api/v1/meter/state` | aktuelle Werte mit Zustand, Temperaturquelle |
 | GET | `/api/v1/meter/history` | Verlauf |
-| GET/PUT | `/api/v1/meter/config` | Messtakt, Temperaturquelle, Grenzen, Kalibrier-Intervall |
+| GET/PUT | `/api/v1/meter/config` | weitere Einstellungen: Messtakt, Grenzen, Kalibrier-Intervall |
 | POST | `/api/v1/meter/temp/cal` | Abgleich der Temperatur (Offset, optional Steigung) |
 | POST | `/api/v1/meter/cal` | Kalibrierschritt (start / point / abort) |
 | GET | `/api/v1/meter/probe` | Steilheit, Kalibrier-Historie |
 
-### WebSocket `/api/v1/ws`
+### WebSocket `/api/v1/ws` (geplant)
 
 Live-Werte und Fortschritt des Kalibrier-Assistenten.
 
-### MQTT / Home Assistant
+### MQTT / Home Assistant (geplant)
 
 - Wie beim Doser: Sensoren für pH, Temperatur, Steilheit, Tage seit der Kalibrierung und
   Alarmzustand.
@@ -694,15 +761,15 @@ lgal_meter/
 ├─ partitions*.csv        Partitionstabelle je Flash-Größe (nur per USB änderbar)
 ├─ components/
 │  ├─ lgal_core/          Submodul lgal-core
-│  ├─ meter_hal/          Pins je Board; geplant: Treiber für EZO (UART, Befehle, Antworten) und ADS1115
-│  ├─ meter_app/          geplant: Messung, Kalibrierung, Alarme, Verlauf, REST, MQTT
+│  ├─ meter_hal/          Pins je Board, Treiber: ADS1115, PT-1000, EZO
+│  ├─ meter_app/          pH und Leitfähigkeit, Temperatur, Einstellungen, REST; geplant: Kalibrierung, Alarme, Verlauf, MQTT
 │  ├─ meter_display/      geplant: Bilder der Anzeige mit Messwerten
 │  └─ webui/              geplant
 ├─ brand/                 Submodul lgal-brand: Logo und gemeinsames Web-Design
 ├─ main/                  Start der Firmware
 ├─ tools/                 Provisionieren, Update-Upload, Release-Build: starten die Tools des Core
 ├─ hardware/              KiCad, Gehäuse
-├─ tests/                 lint/ (cppcheck); geplant: Host-Tests (EZO-Antworten, Kalibrieren, Callendar-Van Dusen), Fuzzer
+├─ tests/                 host/ (Tests ohne Gerät, Chips und EZO werden simuliert), fuzz/, lint/ (cppcheck)
 └─ docs/
 ```
 
@@ -751,7 +818,9 @@ Nach Änderungen an `sdkconfig.defaults` muss `sdkconfig` neu erzeugt werden (`r
 - **Lizenzen fremder Software:** `tools/third_party_notices.py` schreibt
   [THIRD-PARTY-NOTICES.txt](../../THIRD-PARTY-NOTICES.txt) aus den Lizenzdateien von ESP-IDF und den Komponenten. Nach
   einem Update von ESP-IDF oder einer Komponente ausführen; bei einer Komponente, deren Lizenz es nicht kennt, bricht es ab.
-- **Prüfungen**, auch in der CI: `tests/lint/cppcheck.sh` (statische Analyse, braucht cppcheck) und
+- **Prüfungen**, auch in der CI: `tests/host/run.sh` (Host-Tests, brauchen nur einen C++-Compiler; mit `SAN=1` unter
+  AddressSanitizer und UndefinedBehaviorSanitizer), `tests/fuzz/run.sh [Runden] [Startwert]` (Fuzzer der Parser, die
+  Eingaben von außerhalb des Geräts sehen), `tests/lint/cppcheck.sh` (statische Analyse, braucht cppcheck) und
   `python3 components/lgal_core/tools/check_image_size.py <Build-Verzeichnis>` (das Image füllt höchstens 85 % seines
   OTA-Slots). Der Core prüft seine eigenen Teile in seinem Repository.
 
@@ -774,7 +843,6 @@ Nach Änderungen an `sdkconfig.defaults` muss `sdkconfig` neu erzeugt werden (`r
    eine Firmware für alle drei da ist.
 2. **Einbauort der Industriesonde:** Technikbecken, Rohrleitung (mit Tiefpunkt) oder Ablauf eines
    Kalkreaktors?
-3. **EZO-Firmware:** Welche Versionen können `RT`? Mit `i` prüfen.
 
 ## Lizenz
 
