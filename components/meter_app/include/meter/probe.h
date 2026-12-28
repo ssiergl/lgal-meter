@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+// pH or conductivity from the EZO: a task looks for it and takes a reading every 2 s, compensated
+// with the temperature of temperature.h.
+
+#include "meter/ezo.h"
+#include "meter/probe_core.h"
+
+namespace meter::probe {
+
+struct Status {
+    State state = State::Off;
+    ezo::Info ezo;       // the last one found
+    int points = 0;      // calibrated
+    ezo::Reading value;  // only with has_value(state)
+    float compensation = Compensation::kFixed;
+    Compensation::Source source = Compensation::Source::Fixed;
+};
+
+void start();
+Status status();  // any task
+
+}  // namespace meter::probe

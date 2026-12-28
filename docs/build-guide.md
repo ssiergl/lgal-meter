@@ -10,8 +10,8 @@ and test. It is meant for makers who can solder and measure with a multimeter. A
 are through-hole.
 
 > **Status:** circuit board v1.0 (12/2026) and the enclosure are designed, but nobody has built them
-> yet, and the firmware only measures the temperature so far. Until then this guide is a plan: expect changes. KiCad
-> project, bill of materials, Gerber files and enclosure (OpenSCAD source and STL files) are in
+> yet, and the firmware is not complete. Until then this guide is a plan: expect changes. KiCad project,
+> bill of materials, Gerber files and enclosure (OpenSCAD source and STL files) are in
 > [`hardware/`](../hardware/).
 
 > **Wrong readings can harm animals.** Test a self-built device against an independent measurement

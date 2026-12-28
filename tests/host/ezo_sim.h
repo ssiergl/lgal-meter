@@ -38,6 +38,7 @@ struct Circuit {
     float temperature = 25;  // forgotten when it restarts
     bool asleep = false;
     double cut_at = 0;         // its supply fails for a moment at this time, 0 = not
+    int readings = 0;          // asked for
     int written = 0;           // settings stored
     std::string last_command;  // understood or not
 
@@ -144,7 +145,10 @@ private:
             done();
         };
         if (is("i") && arg.empty()) return done(old ? "?I,PH,1.0" : "?i," + type + "," + firmware);
-        if (is("R") && arg.empty()) return done(reading(), g_now + (type == "EC" ? 600 : old ? 1000 : 800));
+        if (is("R") && arg.empty()) {
+            ++readings;
+            return done(reading(), g_now + (type == "EC" ? 600 : old ? 1000 : 800));
+        }
         if (is("C")) return flag(&continuous);
         if (is(old ? "Response" : "*OK")) return flag(&ok);
         if (is("T")) {

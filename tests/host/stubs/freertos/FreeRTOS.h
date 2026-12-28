@@ -12,3 +12,4 @@ typedef struct {} portMUX_TYPE;
 #define portEXIT_CRITICAL(mux) ((void)(mux))
 #define pdPASS 1
 #define pdMS_TO_TICKS(ms) (ms)
+#define portTICK_PERIOD_MS 1

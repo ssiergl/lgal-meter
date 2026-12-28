@@ -33,6 +33,9 @@ suite() {
 }
 
 suite pt1000 meter_hal/src/pt1000.cpp
-suite temperature meter_app/src/temperature_core.cpp meter_app/src/state_json.cpp lgal_core/src/json.cpp
+suite temperature meter_app/src/temperature_core.cpp meter_app/src/state_json.cpp meter_app/src/probe_core.cpp \
+    meter_hal/src/ezo_core.cpp lgal_core/src/json.cpp
 suite ads1115 meter_hal/src/ads1115.cpp meter_hal/src/pt1000.cpp meter_app/src/temperature.cpp meter_app/src/temperature_core.cpp
 suite ezo meter_hal/src/ezo.cpp meter_hal/src/ezo_core.cpp
+suite probe meter_app/src/probe.cpp meter_app/src/probe_core.cpp meter_app/src/state_json.cpp \
+    meter_app/src/temperature_core.cpp meter_hal/src/ezo.cpp meter_hal/src/ezo_core.cpp lgal_core/src/json.cpp

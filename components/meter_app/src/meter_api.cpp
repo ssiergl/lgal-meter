@@ -5,6 +5,7 @@
 
 #include "lgal/http.h"
 #include "lgal/json.h"
+#include "meter/probe.h"
 #include "meter/state_json.h"
 #include "meter/temperature.h"
 
@@ -17,6 +18,7 @@ esp_err_t get_state(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     lgal::Json j;
     j.obj();
+    write_probe(j, probe::status());
     write_temperature(j, temperature::status());
     j.end();
     return http::send_json(req, j.c_str());

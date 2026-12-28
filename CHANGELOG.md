@@ -11,6 +11,8 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- pH, or conductivity and salinity, from an EZO pH or EZO EC, compensated with the temperature of the
+  water. A state says when the EZO is missing or not calibrated or the probe not connected.
 - Temperature from the PT-1000, with a state when the sensor is missing, broken or of another type:
   `GET /api/v1/meter/state`.
 - Firmware base on the shared core [lgal-core](https://github.com/ssiergl/lgal-core): LAN with Wi-Fi as

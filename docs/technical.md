@@ -10,7 +10,8 @@ circuit and the plan for the firmware. Project overview: [README](../README.md);
 circuit in short: [CLAUDE.md](../CLAUDE.md).
 
 > **Status (12/2026):** circuit board v1.0 and enclosure are designed, not built. The firmware has its
-> base (7.7) and measures the temperature (7.5); the rest of sections 7, 8 and 9 describes what is planned.
+> base (7.7) and measures pH or conductivity (7.1) and the temperature (7.5); the rest of sections 7, 8 and 9
+> describes what is planned.
 
 The document takes the pH device as its example. It measures pH and temperature all the time and
 reports the values to its web UI, Home Assistant and later to the **LGAL Doser**. It takes a normal lab
@@ -194,15 +195,14 @@ The fine converter pays off because of the conductivity: it changes by about 2 %
 
 ### 5.3 Temperature source
 
-Set in the web UI:
+The EZO gets the temperature of the water before each reading:
 
-- **Sensor** (PT-1000 at the temperature channel), standard if one is connected. A missing or broken
-  sensor shows as an overflow of the converter and is reported as "sensor missing".
-- **Fixed** (e.g. 25.0 °C)
-- **External** through MQTT/HA, later from the Doser too
+- **Sensor** (PT-1000 at the temperature channel), if one is connected.
+- **Last value:** if the sensor fails, its last value holds for 15 minutes. Water changes slowly.
+- **Fixed:** then, or without a sensor from the start, 25.0 °C. The EZO assumes the same by itself.
 
-If the chosen source fails, the firmware uses the last valid value for a limited time and then the
-fixed value, and reports it as a warning.
+The meter reports which of them it uses, and a failed sensor is a warning (7.5). Planned as settings: another fixed
+value, and an external source through MQTT/HA, later from the Doser too.
 
 ## 6. Hardware
 
@@ -482,27 +482,42 @@ openings differ.
 
 ## 7. Firmware
 
-The base (7.7) is there and the temperature is measured (7.5). 7.1 to 7.4 and 7.6 are planned.
+The base (7.7) is there, pH or conductivity (7.1) and the temperature (7.5) are measured. 7.2 to 7.4 and 7.6 are
+planned.
 
 ### 7.1 Measuring
 
-- **Variant (6.9):** at start the firmware asks with `i` whether an EZO pH or an EZO EC is plugged in.
-  "Temperature only" is set in the web UI and not concluded from a missing answer, otherwise a defective
-  EZO would look like a missing one. If none answers and nothing is set, the device reports an error.
+- **Variant (6.9):** the firmware asks with `i` whether an EZO pH or an EZO EC is plugged in. If none answers, it
+  reports a fault and goes on looking. "Temperature only" will be a setting: it is not concluded from a missing
+  answer, otherwise a defective EZO would look like a missing one.
 - **Connection:** UART through the optocouplers. An EZO is delivered with 9600 baud, before its firmware 1.5
   (2014) with 38400. The firmware tries both and sets 9600 (`Baud,9600`, in old versions `Serial,9600`). Then it
   switches off the readings that the EZO sends every second by itself (`C,0`), and an EZO EC gives conductivity and
   salinity (`O,EC,1`, `O,S,1`) but nothing else. The EZO keeps these settings, so only what differs is written.
-- **Reading:** first the temperature with `T,<°C>`, then `R` (600 ms to 1 s). `RT,<°C>` does both in one command, but
-  only from firmware 2.12 (EZO pH) or 2.13 (EZO EC) on. The meter does not use it: `T` and `R` work with every version.
+- **Reading** every 2 s: first the temperature (5.3) with `T,<°C>`, then `R` (600 ms to 1 s). `RT,<°C>` does both in
+  one command, but only from firmware 2.12 (EZO pH) or 2.13 (EZO EC) on. The meter does not use it: `T` and `R` work
+  with every version.
 - **Answers** are lines of text without a checksum. New circuits send the value before `*OK`, old ones after it. A line
   with a character that is not text or with another number of values is dropped. A single wrong digit can get through.
   In readings the averaging catches it. What stays in use, such as the type of the EZO and its number of calibrated
   points, is asked until two answers are the same.
-- **Rate:** raw value every 2 s, smoothed with a moving median. Published e.g. every 10–60 s (adjustable)
-  and at once when a limit is violated.
-- **State per value:** valid / unstable / probe missing (value outside plausible limits or EZO error) /
-  calibration expired.
+- **Averaging** as for the temperature (7.5): mean of the last 8 readings without the two lowest and the two highest.
+  The first value is there after 4 readings, about 8 s, a real change is followed completely after 16 s.
+- **States:** a fault only counts after 3 readings in a row. Every state from `uncalibrated` on turns the light
+  yellow, and only `ok` and `uncalibrated` have a value.
+
+  | State | Meaning |
+  |---|---|
+  | `ok` | |
+  | `starting` | no value yet |
+  | `uncalibrated` | there is a value, but the EZO has not been calibrated: do not rely on it |
+  | `implausible` | pH below 2 or above 12, or conductivity 0: probe not connected, dry or broken. The input of an EZO pH without a probe is open and can also show an ordinary value, so this does not find every missing probe |
+  | `wrong_ezo` | the EZO is made for something else, such as ORP |
+  | `no_ezo` | no EZO answers |
+  | `off` | no 12–24 V supply, nothing is measured |
+
+- **Planned:** a hint while the value still moves, and one when the calibration is too old (7.3). Published e.g. every
+  10–60 s (adjustable) and at once when a limit is violated.
 
 ### 7.2 Calibrating (wizard in the web UI)
 
@@ -552,7 +567,6 @@ The calibration itself is stored in the EZO. The firmware only stores date, poin
 
 - **Planned:** adjustment in the web UI, an offset against a reference thermometer (1 point), optionally 2 points
   (offset and slope). Without a sensor the temperature source falls back (5.3).
-- **Planned:** it is read right before each pH measurement, the value goes to the EZO pH with `T,<°C>`.
 
 ### 7.6 Display
 
@@ -616,7 +630,7 @@ In the meter:
   | red, fast blinking | no 12–24 V supply |
   | white, fast blinking | firmware update running |
   | white, slowly pulsing | setup Wi-Fi on |
-  | yellow, slow blinking | warning: supply below 10 V, no valid time, clock module not answering, no network, no temperature (7.5) |
+  | yellow, slow blinking | warning: supply below 10 V, no valid time, clock module not answering, no network, a fault of the probe (7.1) or of the temperature (7.5) |
   | green | ready, connected via LAN or Wi-Fi |
   | white fading in | start |
 
@@ -630,10 +644,20 @@ In the meter:
 `GET /api/v1/meter/state` gives the current readings. A value that is not known is `null`:
 
 ```json
-{"temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}}
+{
+  "probe": {
+    "state": "ok", "kind": "ph", "ph": 8.213, "calibrated_points": 3,
+    "compensation": {"celsius": 25.43, "source": "sensor"}, "firmware": "2.17"
+  },
+  "temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}
+}
 ```
 
-- `state`: see 7.5
+- `state`: see 7.1 and 7.5
+- `kind`: `ph`, `ec` or `other` (`wrong_ezo`). It is `null` until an EZO has been found, then the rest is missing.
+- `ph`: with an EZO EC `us_cm` (conductivity in µS/cm) and `psu` (salinity) are there instead.
+- `compensation`: the temperature that the EZO works with, and its `source`: `sensor`, `last` or `fixed` (5.3)
+- `firmware`: version of the EZO
 - `ohms`: resistance of the PT-1000. It is also there with `implausible`, to find the cause.
 
 Planned:
@@ -699,7 +723,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          submodule lgal-core
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          temperature, REST; planned: pH and conductivity, calibration, alarms, history, MQTT
+│  ├─ meter_app/          pH and conductivity, temperature, REST; planned: calibration, alarms, history, MQTT
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              planned
 ├─ brand/                 submodule lgal-brand: logo and shared web design

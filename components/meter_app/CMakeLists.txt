@@ -3,6 +3,8 @@
 
 idf_component_register(
     SRCS
+        "src/probe_core.cpp"
+        "src/probe.cpp"
         "src/temperature_core.cpp"
         "src/temperature.cpp"
         "src/state_json.cpp"

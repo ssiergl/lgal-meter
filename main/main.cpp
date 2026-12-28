@@ -37,6 +37,7 @@
 #include "lgal/webfiles.h"
 #include "meter/meter_api.h"
 #include "meter/pins.h"
+#include "meter/probe.h"
 #include "meter/temperature.h"
 #include "sdkconfig.h"
 
@@ -108,9 +109,10 @@ void update_status_led() {
     const bool offline = ns.active == lgal::net::Iface::None && !ns.ap_active;
     lgal::led::set(State::Critical, missing);
     lgal::led::set(State::SetupAp, ns.ap_active);
-    // without the supply the clock module is off, not faulty; the temperature then is as well
-    const bool sensor = meter::temperature::is_fault(meter::temperature::status().state);
-    lgal::led::set(State::Warning, supply == lgal::supply::State::Low || !ts.valid || (!ts.rtc_ok && !missing) || offline || sensor);
+    // without the supply the clock module is off, not faulty; measuring then is as well
+    const bool reading = meter::temperature::is_fault(meter::temperature::status().state) ||
+                         meter::probe::is_fault(meter::probe::status().state);
+    lgal::led::set(State::Warning, supply == lgal::supply::State::Low || !ts.valid || (!ts.rtc_ok && !missing) || offline || reading);
     lgal::led::set(State::IdleLan, ns.active == lgal::net::Iface::Lan);
     lgal::led::set(State::IdleWlan, ns.active == lgal::net::Iface::Wlan);
 
@@ -148,6 +150,7 @@ extern "C" void app_main(void) {
     if (powered) {
         init_i2c();
         meter::temperature::start();
+        meter::probe::start();
     }
 
     // 4. Network and time
