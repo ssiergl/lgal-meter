@@ -65,6 +65,8 @@ struct Reading {
     float value = 0;     // pH, or conductivity in µS/cm
     float salinity = 0;  // only EC: practical salinity (PSU)
 };
+// Decimals of a conductivity: the EZO gives at most four digits that count
+constexpr int decimals(float us_cm) { return us_cm < 100 ? 2 : us_cm < 1000 ? 1 : 0; }
 
 // Points of a calibration. EZO pH: Mid first, it deletes the others; Low and High are for the sides
 // below and above pH 7. EZO EC: Dry first, then Single, or Low and High.

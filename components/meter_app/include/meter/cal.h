@@ -17,7 +17,8 @@ bool running();                   // any task
 // For the task of probe.cpp
 void init();
 // The next step of a running calibration, up to a few seconds. kind: of the EZO, None when it does
-// not answer. false: it does not answer now.
-bool step(Kind kind);
+// not answer; water: temperature of the tank in °C, for the probe when it is back in it.
+// false: the EZO does not answer now.
+bool step(Kind kind, float water);
 
 }  // namespace meter::cal

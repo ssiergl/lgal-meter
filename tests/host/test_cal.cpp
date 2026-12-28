@@ -53,8 +53,9 @@ struct Bench {
         }
     }
     // Started, and the calibration of the EZO is saved
-    static Bench waiting(uint8_t which = 0, bool can_restore = true) {
+    static Bench waiting(uint8_t which = 0, bool can_restore = true, Kind kind = Kind::Ph) {
         Bench b;
+        b.kind = kind;
         b.points = 2;
         CHECK(b.start(which) == Error::None && b.run.state() == State::Preparing);
         b.run.prepared(can_restore);
@@ -91,7 +92,7 @@ static void test_names() {
         CHECK((t.code == std::string("invalid_param")) == is_invalid(static_cast<Error>(e)));
         codes.insert(t.code);
     }
-    CHECK(codes.size() == static_cast<size_t>(Error::WrongSolution) - 1);  // both invalid ones have the same
+    CHECK(codes.size() == static_cast<size_t>(Error::WrongSolution) - 2);  // the three invalid ones have the same
 }
 
 static void test_steady() {
@@ -116,8 +117,10 @@ static void test_steady() {
 
 static void test_start() {
     std::printf("Calibrating: points\n");
-    const auto points = [](Request r, int calibrated = 0) {
+    Kind kind = Kind::Ph;
+    const auto points = [&](Request r, int calibrated = 0) {
         Bench b;
+        b.kind = kind;
         b.points = calibrated;
         const Error e = b.ask(r);
         CHECK((e == Error::None) == (b.run.state() == State::Preparing));
@@ -133,6 +136,23 @@ static void test_start() {
     CHECK(points({.points = low | high}, 2) == "low 4.00, high 10.00");
     for (Point p : {Point::Dry, Point::Single})
         CHECK(points({.points = static_cast<uint8_t>(mid | bit(p))}, 2) == "invalid_param points");
+    CHECK(points({.k = 1}) == "invalid_param k");
+
+    // conductivity
+    kind = Kind::Ec;
+    constexpr uint8_t dry = bit(Point::Dry), single = bit(Point::Single);
+    CHECK(points({}) == "dry 0.00, single 53000.00");
+    CHECK(points({.water = Water::Fresh, .k = 0.1f}) == "dry 0.00, single 1413.00");
+    CHECK(points({.points = high | low | dry, .k = 10}) == "dry 0.00, low 12880.00, high 80000.00");
+    CHECK(points({.points = dry | low | high, .water = Water::Fresh}) == "dry 0.00, low 84.00, high 1413.00");
+    // without the dry probe only when it is calibrated, and then with the same cell constant
+    CHECK(points({.points = single}) == "invalid_param points" && points({.points = single}, 1) == "single 53000.00");
+    CHECK(points({.points = low | high}) == "invalid_param points");
+    CHECK(points({.points = low | high}, 1) == "low 12880.00, high 80000.00");
+    CHECK(points({.points = single, .k = 1}, 1) == "invalid_param k");
+    // one solution or two, and none of those for pH
+    for (int p : {+dry, +low, +high, dry | low, dry | high, low | single, dry | low | high | single, +mid, mid | high, mid | dry | single})
+        CHECK(points({.points = static_cast<uint8_t>(p)}, 2) == "invalid_param points");
 
     Bench b;
     for (Kind k : {Kind::None, Kind::Other}) {
@@ -254,6 +274,83 @@ static void test_solutions() {
     CHECK(b.run.confirms(10.25f) && b.run.confirms(9.75f) && !b.run.confirms(10.35f) && !b.run.confirms(NAN));
 }
 
+static void test_conductivity() {
+    std::printf("Calibrating: conductivity\n");
+    // with the temperature: the tables on bottles of 1413 and 12,880 µS/cm (Atlas Scientific), and sea
+    // water with 35 PSU, for which 42.914 mS/cm at 15 °C are part of the definition of its salinity
+    const float kBottles[][3] = {{15, 1147, 10480}, {20, 1278, 11670}, {25, 1413, 12880}, {30, 1548, 14120}, {35, 1711, 15550}};
+    for (const auto& b : kBottles) {
+        CHECK(near(at_celsius(1413, b[0]) / b[1], 1, 0.01) && near(at_celsius(12880, b[0]) / b[2], 1, 0.01));
+    }
+    CHECK(near(at_celsius(53065, 15), 42914, 5) && near(at_celsius(53000, 22), 49896, 5));
+
+    // dry: the temperature does not matter, and there is none
+    Bench b = Bench::waiting(0, true, Kind::Ec);
+    b.has_sensor = false;
+    b.read(40, 10);
+    b.read(4, 20);
+    CHECK(b.run.fits() && b.run.steady_percent() < 50 && b.ask(Action::Store) == Error::NotSteady);
+    b.read(4, 60);
+    CHECK(b.store(5) == Error::InvalidValue && b.ask(Action::Store) == Error::None && near(b.run.expected(), 0));
+    CHECK(b.run.confirms(0) && b.run.confirms(50) && !b.run.confirms(51));
+    b.run.stored(true);
+
+    // the EZO shows what the solution has now, not what it would have at 25 °C
+    b.read(58000, 60);
+    CHECK(b.ask(Action::Store) == Error::NoTemperature);
+    CHECK(b.ask({.action = Action::Set, .source = Celsius::Typed, .celsius = 22}) == Error::None);
+    CHECK(near(b.run.compensation(), 25) && near(b.run.celsius(), 22) && near(b.run.expected(), 49896, 5));
+    b.read(58200, 20);  // 0.34 % more: still steady
+    CHECK(b.run.steady_percent() == 100);
+    b.read(58600, 20);
+    CHECK(b.run.steady_percent() < 100);
+    b.read(58600, 60);
+    CHECK(b.store(9.99f) == Error::InvalidValue && b.store(500000.5f) == Error::InvalidValue);
+    CHECK(b.ask({.action = Action::Set, .has_value = true, .value = 53000}) == Error::None);
+    CHECK(b.ask(Action::Store) == Error::None);
+    CHECK(b.run.confirms(49896 * 1.049f) && b.run.confirms(49896 * 0.951f) && !b.run.confirms(53000) && !b.run.confirms(47000));
+    b.run.stored(true);
+    CHECK(b.run.state() == State::Done && steps(b.run) == "dry 0.00*, single 53000.00*");
+
+    // up to 50 % off before it is calibrated, but no other solution and not in the air
+    const struct {
+        float value, reading;
+        bool fits;
+    } kCases[] = {{53000, 78000, true}, {53000, 27000, true}, {53000, 12880, false}, {53000, 3, false},
+                  {1413, 1990, true},   {1413, 850, true},    {1413, 12880, false},  {12880, 53000, false},
+                  {53000, 5300, false} /* another cell constant */};
+    for (const auto& c : kCases) {
+        b = Bench::waiting(bit(Point::Single), true, Kind::Ec);
+        b.celsius = 25;
+        CHECK(b.ask({.action = Action::Set, .has_value = true, .value = c.value}) == Error::None);
+        b.read(c.reading, 60);
+        CHECK(b.run.fits() == c.fits && b.ask(Action::Store) == (c.fits ? Error::None : Error::WrongSolution));
+    }
+    b = Bench::waiting(0, true, Kind::Ec);
+    b.read(100, 60);
+    CHECK(b.run.fits());
+    b.read(150, 60);
+    CHECK(!b.run.fits() && b.ask(Action::Store) == Error::WrongSolution);  // it is wet
+
+    // two solutions: only the second one changes what the EZO shows. The probe shows 40 % too much
+    // in both, then it is the right one also without knowing that.
+    b = Bench::waiting(bit(Point::Low) | bit(Point::High), true, Kind::Ec);
+    b.celsius = 25;
+    b.read(18000, 60);
+    CHECK(b.store(12880) == Error::None && b.run.confirms(18000));
+    b.run.stored(true);
+    CHECK(b.store(25000) == Error::InvalidValue);  // less than twice as much as the first one
+    CHECK(b.ask({.action = Action::Set, .has_value = true, .value = 25760}) == Error::None);
+    b.read(18000, 60);
+    CHECK(!b.run.fits() && b.ask(Action::Store) == Error::WrongSolution);  // still in the first one
+    b.read(36000, 60);
+    CHECK(b.run.fits() && b.store(80000) == Error::WrongSolution);
+    b.read(111000, 60);
+    CHECK(b.store(80000) == Error::None && b.run.confirms(80500) && !b.run.confirms(111000));
+    b.run.stored(true);
+    CHECK(b.run.state() == State::Done && steps(b.run) == "low 12880.00*, high 80000.00*");
+}
+
 static void test_giving_up() {
     std::printf("Calibrating: giving up\n");
     const auto store = [](Bench& b, float reading) {
@@ -373,11 +470,11 @@ static void test_json() {
     b.run.prepared(false);
     CHECK(json(b.run) ==
           R"({"state":"waiting","failure":null,"kind":"ph","can_restore":false,"steps":[{"point":"mid","value":7.00,"stored":false},)"
-          R"({"point":"high","value":10.00,"stored":false}],"step":0,"reading":null,"steady":0,"fits":null,)"
+          R"({"point":"high","value":10.00,"stored":false}],"step":0,"expected":7.00,"reading":null,"steady":0,"fits":null,)"
           R"("solution":{"celsius":null,"source":null}})");
     CHECK(b.ask({.action = Action::Set, .source = Celsius::Typed, .celsius = 21.5f}) == Error::None);
     b.read(7.1234f, 26);
-    CHECK(json(b.run).find(R"("step":0,"reading":7.123,"steady":60,"fits":true,"solution":{"celsius":21.50,"source":"typed"}})") !=
+    CHECK(json(b.run).find(R"("reading":7.123,"steady":60,"fits":true,"solution":{"celsius":21.50,"source":"typed"}})") !=
           std::string::npos);
     b.read(7.1234f, 12);
     CHECK(b.ask(Action::Store) == Error::None);
@@ -391,9 +488,22 @@ static void test_json() {
     b.read(8.2f, 20);
     CHECK(json(b.run) ==
           R"({"state":"done","failure":null,"kind":"ph","can_restore":true,"steps":[{"point":"mid","value":7.00,"stored":true}],)"
-          R"("step":null,"reading":8.200,"steady":null,"fits":null,"solution":{"celsius":21.00,"source":"sensor"}})");
+          R"("step":null,"expected":null,"reading":8.200,"steady":null,"fits":null,"solution":{"celsius":21.00,"source":"sensor"}})");
     b.run.resume();
     CHECK(json(b.run).find(R"({"state":"restoring","failure":"interrupted","kind":null,"can_restore":true,"steps":[],"step":null,)") == 0);
+
+    // conductivity with as many digits as the EZO gives, and none for the dry probe
+    b = Bench::waiting(0, true, Kind::Ec);
+    b.celsius = 22;
+    b.read(4.2f, 60);
+    CHECK(json(b.run).find(R"("step":0,"expected":null,"reading":4.20,"steady":100,"fits":true,)") != std::string::npos);
+    CHECK(b.ask(Action::Store) == Error::None);
+    b.run.stored(true);
+    b.read(58012.3f, 20);
+    CHECK(json(b.run) ==
+          R"({"state":"waiting","failure":null,"kind":"ec","can_restore":true,"steps":[{"point":"dry","value":null,"stored":true},)"
+          R"({"point":"single","value":53000,"stored":false}],"step":1,"expected":49896,"reading":58012,"steady":40,"fits":true,)"
+          R"("solution":{"celsius":22.00,"source":"sensor"}})");
 }
 
 // The request, or the member that is refused
@@ -413,7 +523,7 @@ static std::string request(const char* body) {
     std::snprintf(text, sizeof(text), "%d points %02x %s value %s%.2f celsius %d %.2f%s", static_cast<int>(r.action), r.points,
                   r.water == Water::Sea ? "sea" : "fresh", r.has_value ? "" : "none ", static_cast<double>(r.value),
                   static_cast<int>(r.source), static_cast<double>(r.celsius), r.force ? " force" : "");
-    return text;
+    return r.k > 0 ? text + std::string(" k ") + std::to_string(r.k).substr(0, 4) : text;
 }
 
 static void test_requests() {
@@ -422,6 +532,8 @@ static void test_requests() {
     CHECK(request(R"({"action":"start","water":"sea","points":["high","mid","mid"]})") ==
           "0 points 05 sea value none 0.00 celsius 0 0.00");
     CHECK(request(R"({"action":"start","points":["low","dry","single"]})") == "0 points 1a sea value none 0.00 celsius 0 0.00");
+    CHECK(request(R"({"action":"start","k":0.1})") == "0 points 00 sea value none 0.00 celsius 0 0.00 k 0.10");
+    CHECK(request(R"({"action":"start","k":10})") == "0 points 00 sea value none 0.00 celsius 0 0.00 k 10.0");
     CHECK(request(R"({"action":"set","value":10.055,"celsius":0})") == "1 points 00 sea value 10.06 celsius 2 0.00");
     CHECK(request(R"({"action":"store","value":7,"celsius":21.5,"force":true})") == "2 points 00 sea value 7.00 celsius 2 21.50 force");
     CHECK(request(R"({"action":"set","celsius":null,"force":false})") == "1 points 00 sea value none 0.00 celsius 1 0.00");
@@ -434,6 +546,8 @@ static void test_requests() {
         CHECK(request((std::string(R"({"action":"start","points":)") + v + "}").c_str()) == "points");
     for (const char* v : {"\"tap\"", "1", "null"})
         CHECK(request((std::string(R"({"action":"start","water":)") + v + "}").c_str()) == "water");
+    for (const char* v : {"0", "0.09", "10.01", "-1", "\"1\"", "null"})
+        CHECK(request((std::string(R"({"action":"start","k":)") + v + "}").c_str()) == "k");
     for (const char* v : {"\"7\"", "null", "1e1", "true"})
         CHECK(request((std::string(R"({"action":"store","value":)") + v + "}").c_str()) == "value");
     for (const char* v : {"-0.01", "50.01", "\"21\"", "false"})
@@ -449,6 +563,7 @@ int main() {
     test_course();
     test_temperature();
     test_solutions();
+    test_conductivity();
     test_giving_up();
     test_clear();
     test_json();

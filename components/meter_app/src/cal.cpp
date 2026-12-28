@@ -25,6 +25,7 @@ constexpr int kRestores = 5;
 struct Before {
     bool pending;  // the new calibration is not complete: the EZO has to get this one back
     Kind kind;
+    float k;             // cell constant, only with an EZO EC
     ezo::Backup backup;  // empty: it was not calibrated
 };
 
@@ -63,16 +64,24 @@ bool read(float celsius, float* value) {
 }
 
 void prepare(Kind kind) {
-    s_before = {false, kind, {}};
+    s_before = {false, kind, 0, {}};
     s_failed = 0;
     esp_err_t err = ESP_FAIL;
     for (int i = 0; i < kTries && err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED; ++i) {
         int points = 0;
         err = ezo::calibration(&points);
+        if (err == ESP_OK && kind == Kind::Ec) err = ezo::cell_constant(&s_before.k);
         if (err == ESP_OK && points) err = ezo::back_up(&s_before.backup);
     }
     if (err != ESP_OK) ESP_LOGW(TAG, "the old calibration cannot be saved: %s", esp_err_to_name(err));
     change([&](Run& r) { r.prepared(err == ESP_OK); });
+}
+
+// The dry probe is the beginning of a new calibration: nothing of the old one may be left
+bool start_again(float k) {
+    if (ezo::clear_calibration() != ESP_OK) return false;
+    if (k <= 0) k = s_before.k;
+    return k <= 0 || ezo::set_cell_constant(k) == ESP_OK;
 }
 
 // The EZO calibrates with the temperature of the last reading, and the probe has to be in the
@@ -83,13 +92,14 @@ bool store(const Run& run) {
     bool answers = read(run.compensation(), &before), ok = false;
     if (answers && run.fits(before)) {
         if (run.can_restore()) set_pending(true);
-        ok = ezo::calibrate(s.point, s.value) == ESP_OK;
+        ok = s.point != Point::Dry || start_again(run.k());
+        ok = ok && ezo::calibrate(s.point, run.expected()) == ESP_OK;
         answers = read(run.compensation(), &after);
         ok = ok && answers && run.confirms(after);
     }
-    ESP_LOGI(TAG, "%s %.2f at %.1f °C: %.3f before, %.3f now%s", ezo::point_name(s.point), static_cast<double>(s.value),
-             static_cast<double>(run.compensation()), static_cast<double>(before), static_cast<double>(after),
-             ok ? "" : ", not stored");
+    ESP_LOGI(TAG, "%s %.2f at %.1f °C: %.3f before, %.3f now%s", ezo::point_name(s.point),
+             static_cast<double>(run.expected()), static_cast<double>(run.celsius()), static_cast<double>(before),
+             static_cast<double>(after), ok ? "" : ", not stored");
     if (change([&](Run& r) { r.stored(ok); }).state() == State::Done) set_pending(false);
     return answers;
 }
@@ -98,7 +108,8 @@ bool store(const Run& run) {
 bool restore(Kind kind) {
     bool ok = false;
     if (kind == s_before.kind) {
-        ok = (s_before.backup.count ? ezo::restore(s_before.backup) : ezo::clear_calibration()) == ESP_OK;
+        ok = (s_before.backup.count ? ezo::restore(s_before.backup) : ezo::clear_calibration()) == ESP_OK &&
+             (kind != Kind::Ec || ezo::set_cell_constant(s_before.k) == ESP_OK);
         if (!ok && ++s_failed < kRestores) return false;
     }
     set_pending(false);
@@ -126,7 +137,7 @@ Run status() {
 
 bool running() { return status().state() != State::Idle; }
 
-bool step(Kind kind) {
+bool step(Kind kind, float water) {
     const uint32_t now = now_ms();
     const temperature::Status t = temperature::status();
     const Run run = change([&](Run& r) {
@@ -142,7 +153,8 @@ bool step(Kind kind) {
         case State::Waiting:
         case State::Done: {
             ezo::Reading reading;
-            const bool ok = there && ezo::read(run.compensation(), &reading) == ESP_OK;
+            const float celsius = run.state() == State::Done ? water : run.compensation();
+            const bool ok = there && ezo::read(celsius, &reading) == ESP_OK;
             change([&](Run& r) { ok ? r.add(reading.value, now_ms()) : r.no_reading(); });
             return ok;
         }

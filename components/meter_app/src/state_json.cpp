@@ -29,9 +29,7 @@ void write_probe(lgal::Json& j, const probe::Status& s) {
     };
     if (s.ezo.kind == ezo::Kind::Ph) value("ph", s.value.value, 3);
     if (s.ezo.kind == ezo::Kind::Ec) {
-        // the EZO gives at most four digits that count
-        const float v = s.value.value;
-        value("us_cm", v, v < 100 ? 2 : v < 1000 ? 1 : 0);
+        value("us_cm", s.value.value, ezo::decimals(s.value.value));
         value("psu", s.value.salinity, 2);
     }
     if (s.ezo.kind != ezo::Kind::Other) {

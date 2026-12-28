@@ -57,6 +57,8 @@ bool parse(const lgal::JsonValue& v, Request* out, const char** field) {
         else if (water.equals("fresh")) r.water = Water::Fresh;
         else return false;
     }
+    *field = "k";
+    if (const auto k = v["k"]; k.valid() && (!parse_number(k, &r.k) || r.k < 0.1f || r.k > 10)) return false;
     *field = "value";
     if (const auto value = v["value"]; value.valid()) {
         if (!parse_number(value, &r.value)) return false;
@@ -78,6 +80,7 @@ bool parse(const lgal::JsonValue& v, Request* out, const char** field) {
 }
 
 void write(lgal::Json& j, const Run& r) {
+    const bool ec = r.kind() == Kind::Ec;
     const auto text = [&](const char* key, const char* v) { v ? j.kv(key, v) : j.null(key); };
     const auto number = [&](const char* key, bool known, float v, int decimals) {
         if (known) j.kv(key, static_cast<double>(v), decimals);
@@ -91,13 +94,16 @@ void write(lgal::Json& j, const Run& r) {
     j.arr("steps");
     for (int i = 0; i < r.count(); ++i) {
         const Step& s = r.step(i);
-        j.obj().kv("point", ezo::point_name(s.point)).kv("value", static_cast<double>(s.value), 2).kv("stored", s.stored).end();
+        j.obj().kv("point", ezo::point_name(s.point));
+        number("value", s.point != Point::Dry, s.value, ec ? ezo::decimals(s.value) : 2);
+        j.kv("stored", s.stored).end();
     }
     j.end();
     const bool waiting = r.state() == State::Waiting;
     if (waiting) j.kv("step", r.at());
     else j.null("step");
-    number("reading", r.has_reading(), r.reading(), 3);
+    number("expected", waiting && r.current().point != Point::Dry, r.expected(), ec ? ezo::decimals(r.expected()) : 2);
+    number("reading", r.has_reading(), r.reading(), ec ? ezo::decimals(r.reading()) : 3);
     if (waiting) j.kv("steady", r.steady_percent());
     else j.null("steady");
     if (waiting && r.has_reading()) j.kv("fits", r.fits());

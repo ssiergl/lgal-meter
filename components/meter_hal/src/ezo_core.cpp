@@ -118,10 +118,9 @@ Command calibrate_command(Kind kind, Point p, float value) {
         std::snprintf(c.text, sizeof(c.text), "Cal,dry");
         return c;
     }
-    const int decimals = kind == Kind::Ph || value < 100 ? 2 : value < 1000 ? 1 : 0;
     const bool named = p != Point::Single;
-    std::snprintf(c.text, sizeof(c.text), "Cal,%s%s%.*f", named ? point_name(p) : "", named ? "," : "", decimals,
-                  static_cast<double>(value));
+    std::snprintf(c.text, sizeof(c.text), "Cal,%s%s%.*f", named ? point_name(p) : "", named ? "," : "",
+                  kind == Kind::Ph ? 2 : decimals(value), static_cast<double>(value));
     return c;
 }
 

@@ -392,7 +392,7 @@ static cal::Error store(float value, bool force = false) {
 static bool is(CalState s, cal::Failure f = cal::Failure::None) { return cal::status().state() == s && cal::status().failure() == f; }
 static bool pending() {  // in the flash
     const auto it = flashsim::g_flash.find("cal_before");
-    return it != flashsim::g_flash.end() && it->second.at(2);
+    return it != flashsim::g_flash.end() && it->second.at(4);  // behind the version
 }
 
 // An EZO pH with a probe that has been in the tank for long. Its calibration is old, it shows 8.29
@@ -703,6 +703,109 @@ static void test_calibrating() {
     CHECK(flashsim::g_open == 0);
 }
 
+// The same with an EZO EC in sea water of 53.06 mS/cm at 25 °C: with a cell constant of k it shows
+// 58 mS/cm there.
+static void in_the_tank_ec(double k) {
+    in_the_tank();
+    auto& ec = ezosim::g_ezo;
+    ec.type = "EC";
+    ec.firmware = "2.16";
+    ec.probe.dip(53060, 25, 0.01);
+    ec.probe.factor = 1.2 / k;
+    ec.cal = {.dry = 3 * k, .high_at = 1.1 * 53000, .high = 53000, .k = k};
+    ec.points = 1;
+}
+
+static void test_calibrating_ec() {
+    std::printf("Probe: calibrating conductivity\n");
+    using cal::Error;
+    using cal::Failure;
+    constexpr uint8_t dry = cal::bit(ezo::Point::Dry), low = cal::bit(ezo::Point::Low), high = cal::bit(ezo::Point::High);
+    auto& ec = ezosim::g_ezo;
+    // the actual conductivity of a solution that has this one at 25 °C
+    const auto solution = [](float us_cm, float celsius) { dip(static_cast<double>(cal::at_celsius(us_cm, celsius)), celsius); };
+
+    // dry, then one solution at 22 °C; back in the tank it has 26 °C. The cell constant stays the
+    // same, also when the EZO forgets it with the old calibration.
+    for (bool forgets : {false, true}) {
+        in_the_tank_ec(10);
+        ec.clear_forgets_k = forgets;
+        play({
+            {20, [&] {
+                 CHECK(status().state == State::Ok && near(status().value.value, 57884, 5));
+                 CHECK(start_cal(0) == Error::None);
+             }},
+            {8, [&] {
+                 CHECK(is(CalState::Waiting) && cal::status().can_restore() && cal::status().kind() == Kind::Ec);
+                 CHECK(status().state == State::Calibrating && json(status()).find(R"("us_cm":null)") != std::string::npos);
+                 CHECK(!cal::status().fits() && ask(Action::Store) == Error::NotSteady);  // still in the tank
+                 dip(0, 22);
+             }},
+            {90, [&] { CHECK(cal::status().fits() && ask(Action::Store) == Error::None); }},
+            {8, [&] {
+                 CHECK(is(CalState::Waiting) && cal::status().at() == 1 && pending() && ec.points == 0);
+                 CHECK(ec.points_stored == "clear, dry 0.00 in 0.00, " && near(static_cast<float>(ec.cal.k), 10));
+                 solution(53000, 22);
+             }},
+            {90, [&] {
+                 CHECK(near(ec.temperature, 25) && near(cal::status().reading(), 59875, 10));
+                 CHECK(store(53000) == Error::None);
+             }},
+            {8, [&] {
+                 CHECK(is(CalState::Done) && !pending() && ec.points == 1);
+                 CHECK(ec.points_stored.find("clear, dry 0.00 in 0.00, single 49896.00 in 49895.") == 0);
+                 solution(53060, 26);
+             }},
+            {45, [&] {
+                 CHECK(near(ec.temperature, 26) && near(cal::status().reading(), 53060, 60));
+                 CHECK(ask(Action::Finish) == Error::None);
+             }},
+            {20, [&] { CHECK(status().state == State::Ok && near(status().value.value, 53060, 60) && status().points == 1); }},
+        });
+    }
+
+    // two solutions and another probe, first with the wrong cell constant: no solution fits
+    in_the_tank_ec(1);
+    ec.probe.factor = 0.12;
+    ec.export_without_k = true;
+    play({
+        {20, [&] {
+             CHECK(cal::request({.action = Action::Start, .points = dry | low | high, .k = 1}) == Error::None);
+         }},
+        {8, [&] { dip(0, 25); }},
+        {90, [&] { CHECK(ask(Action::Store) == Error::None); }},
+        {8, [&] { solution(12880, 25); }},
+        {90, [&] { CHECK(near(cal::status().reading(), 1546, 1) && store(12880) == Error::WrongSolution); }},
+        {1, [&] { CHECK(ask(Action::Cancel) == Error::None); }},
+        {15, [&] {
+             CHECK(is(CalState::Idle) && ec.points == 1 && near(static_cast<float>(ec.cal.high), 53000));
+             CHECK(cal::request({.action = Action::Start, .points = dry | low | high, .k = 10}) == Error::None);
+             dip(0, 25);
+         }},
+        {90, [&] { CHECK(ask(Action::Store) == Error::None); }},
+        {8, [&] {
+             CHECK(near(static_cast<float>(ec.cal.k), 10));
+             solution(12880, 21);
+         }},
+        {90, [&] { CHECK(store(12880) == Error::None); }},
+        {8, [&] {
+             CHECK(is(CalState::Waiting) && cal::status().at() == 2 && ec.points == 0);
+             solution(80000, 21);
+         }},
+        {90, [&] { CHECK(store(80000) == Error::None); }},
+        {8, [&] {
+             CHECK(is(CalState::Done) && ec.points == 2);
+             // that was not a good idea: everything back, also the cell constant
+             CHECK(ask(Action::Cancel) == Error::None);
+         }},
+        {15, [&] {
+             CHECK(is(CalState::Idle) && !pending() && ec.points == 1);
+             CHECK(near(static_cast<float>(ec.cal.k), 1) && near(static_cast<float>(ec.cal.high), 53000));
+         }},
+    });
+    CHECK(flashsim::g_open == 0);
+}
+
 int main() {
     test_filter();
     test_plausible();
@@ -711,6 +814,7 @@ int main() {
     test_json();
     test_task();
     test_calibrating();
+    test_calibrating_ec();
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

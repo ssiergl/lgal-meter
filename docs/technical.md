@@ -10,8 +10,8 @@ circuit and the plan for the firmware. Project overview: [README](../README.md);
 circuit in short: [CLAUDE.md](../CLAUDE.md).
 
 > **Status (12/2026):** circuit board v1.0 and enclosure are designed, not built. The firmware has its
-> base (7.7), measures pH or conductivity (7.1) and the temperature (7.5) and calibrates pH (7.2); the rest of
-> sections 7, 8 and 9 describes what is planned.
+> base (7.7), measures pH or conductivity (7.1) and the temperature (7.5) and leads through calibrating (7.2); the
+> rest of sections 7, 8 and 9 describes what is planned.
 
 The document takes the pH device as its example. It measures pH and temperature all the time and
 reports the values to its web UI, Home Assistant and later to the **LGAL Doser**. It takes a normal lab
@@ -485,8 +485,8 @@ openings differ.
 
 ## 7. Firmware
 
-The base (7.7) is there, pH or conductivity (7.1) and the temperature (7.5) are measured, and pH can be calibrated
-(7.2). 7.3, 7.4 and 7.6 are planned.
+The base (7.7) is there, pH or conductivity is measured (7.1) and calibrated (7.2), and the temperature is measured
+(7.5). 7.3, 7.4 and 7.6 are planned.
 
 ### 7.1 Measuring
 
@@ -539,25 +539,48 @@ always needed, and of the other two the one on the side of the water:
 In sea water a point at pH 4 changes nothing. Instead of pH 10 every solution from pH 8 to 13 can be used, such as
 pH 9. One point or three can be chosen as well, and a single one can be repeated once the EZO is calibrated.
 
+**Points for conductivity:** first the dry probe in the air, then one solution:
+
+| Water | Solution |
+|---|---|
+| Sea water (default) | 53 mS/cm, that is sea water with 35 PSU |
+| Fresh water | 1413 µS/cm |
+
+- With two solutions a wider range is right, such as 12.88 and 80 mS/cm. The second one needs at least twice the
+  conductivity of the first.
+- A probe with another cell constant K needs its value at the start of the calibration.
+- In a conductivity probe nothing wears out. So once is enough, until the probe, its cable or the EZO is changed.
+
 **Course:**
 
 1. The meter reads the old calibration out of the EZO.
-2. Rinse the probe and put it into the solution with pH 7, together with the PT-1000. Without a sensor in it, the
-   temperature of the solution has to be typed in.
-3. The meter waits until the reading stands still: for 30 s the average (7.1) changes by less than 0.01 pH and the
-   temperature of the sensor by less than 0.1 °C.
-4. Compare the value with the bottle and store the point. What counts is the value for the temperature of the solution:
-   pH 10.00 typically has 10.06 at 20 °C.
+2. Rinse the probe and put it into the solution, together with the PT-1000. Without a sensor in it, the temperature of
+   the solution has to be typed in. A conductivity probe is dried and stays in the air for its first point. In a
+   solution there must be no bubbles in it, shaking helps.
+3. The meter waits until the reading stands still: for 30 s the average (7.1) changes by less than 0.01 pH or 0.5 % of
+   the conductivity, and the temperature of the sensor by less than 0.1 °C.
+4. Compare the value with the bottle and store the point.
 5. The same with the next solution.
 6. Put the probe back into the water and finish. Until then there is no value of the tank, the state is `calibrating`.
 
+**Temperature of the solution:**
+
+- **pH:** the value for this temperature counts, it is on the bottle: pH 10.00 typically has 10.06 at 20 °C.
+- **Conductivity:** the value for 25 °C counts, the meter converts it: 53 mS/cm are only 49.9 mS/cm at 22 °C. Without
+  that the salinity would be about 2 PSU wrong. It uses the formula for sea water (practical salinity scale, PSS-78).
+  Solutions of potassium chloride differ from it by less than 1 % between 15 and 35 °C. The EZO itself must not
+  compensate while calibrating (data sheet), so it gets 25 °C.
+
 **Checks:**
 
-- **Wrong solution:** a point is refused when the reading does not fit. At pH 7 it may be 1 pH beside the value. At
+- **Wrong solution, pH:** a point is refused when the reading does not fit. At pH 7 it may be 1 pH beside the value. At
   the others the slope from pH 7 to the solution has to be 70 to 120 % of the ideal one: with less the probe is worn
   out, and a probe that is still in sea water does not pass for one in pH 9 or 10.
-- **Stored:** afterwards the EZO has to show the value of the solution, within 0.1 pH. Otherwise the point has to be
-  stored once more.
+- **Wrong solution, conductivity:** a dry probe may show 100 µS/cm. In a solution it may be 50 % off, as up to 40 % are
+  normal before it is calibrated. With two solutions, the reading has to be as far off in the second one as in the
+  first, within 25 %. So another cell constant is noticed as well.
+- **Stored:** afterwards the EZO has to show the value of the solution, within 0.1 pH or 5 %. Otherwise the point has to
+  be stored once more.
 - **Giving up:** the EZO gets its old calibration back. The meter keeps it in flash until the new one is complete, so
   this works after a power cut too. It gives up by itself when nobody goes on for 30 minutes. If all points are stored
   by then, the new calibration counts. An EZO before firmware 2.10 (2017) does not give its calibration out: there the
@@ -584,7 +607,10 @@ calibrates as if every buffer had 25 °C. At 20 °C that makes 0.02 pH at pH 8.2
 
 - The data sheet describes two points only as pH 7 and 4. If the EZO refuses pH 10 without pH 4, all three points are
   needed. The meter would report `not_stored` then.
-- How the answers to `Export` look exactly is not quite clear from the data sheet.
+- How the answers to `Export` look exactly is not quite clear from the data sheet, nor whether the cell constant is in
+  them. The meter gives that back separately.
+- Whether `Cal,dry` deletes an old calibration. The meter does that before with `Cal,clear` and sets the cell constant
+  again.
 
 ### 7.3 Condition of the probe
 
@@ -733,7 +759,7 @@ there:
     {"point": "mid", "value": 7.00, "stored": true},
     {"point": "high", "value": 10.00, "stored": false}
   ],
-  "step": 1, "reading": 9.713, "steady": 60, "fits": true,
+  "step": 1, "expected": 10.00, "reading": 9.713, "steady": 60, "fits": true,
   "solution": {"celsius": 21.50, "source": "sensor"}
 }
 ```
@@ -754,9 +780,11 @@ there:
   `forgotten` (nobody went on for 30 minutes), `interrupted` (restart in the middle), `not_restored` (the old one is
   lost), `not_cleared`. Otherwise `null`.
 - `can_restore`: `false` when the EZO cannot get its old calibration back
-- `steps`: the points in their order, each with the value of its solution: `mid` (pH 7), `low` (below) and `high`
-  (above). `step` is the index of the current one.
-- `reading`: what the EZO shows in the solution
+- `steps`: the points in their order, each with the value of its solution. `step` is the index of the current one.
+  - pH: `mid` (pH 7), `low` (below) and `high` (above)
+  - conductivity in µS/cm at 25 °C: `dry` (its value is `null`), then `single` or `low` and `high`
+- `expected`: what the current solution has at its temperature
+- `reading`: what the EZO shows in it
 - `steady`: 0 to 100 %. With 100 the reading stands still and the point can be stored.
 - `fits`: `false` when this cannot be the solution of the current point
 - `solution`: its temperature and where that comes from, `sensor` or `typed`
@@ -765,7 +793,7 @@ there:
 
 | Body | |
 |---|---|
-| `{"action": "start", "water": "sea"}` | starts with the points for `sea` (default) or `fresh` water, or with those in `"points": ["mid", "low", "high"]` |
+| `{"action": "start", "water": "sea"}` | starts with the points for `sea` (default) or `fresh` water, or with those in `"points": ["mid", "low", "high"]`. `"k": 10` with an EZO EC: cell constant of another probe, 0.1 to 10 |
 | `{"action": "set", "value": 10.06, "celsius": 20}` | value and temperature of the current solution, one of them is enough. `"celsius": null` goes back to the sensor |
 | `{"action": "store"}` | stores the current point. `value` and `celsius` are possible here too. `"force": true` does not wait until the reading stands still |
 | `{"action": "finish"}` | the probe is back in the water |

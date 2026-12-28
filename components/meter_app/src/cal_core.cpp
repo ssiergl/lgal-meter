@@ -8,25 +8,43 @@
 namespace meter::cal {
 
 namespace {
-// Points in the order in which the EZO wants them, with the usual solution and what is possible
+// Points in the order in which the EZO wants them, with the usual solutions and what is possible
 struct Solution {
+    Kind kind;
     Point point;
-    float value, min, max;
+    float sea, fresh, min, max;
 };
-constexpr Solution kPh[] = {
-    {Point::Mid, 7, 6, 8},
-    {Point::Low, 4, 1, 6},
-    {Point::High, 10, 8, 13},
+constexpr Solution kSolutions[] = {
+    {Kind::Ph, Point::Mid, 7, 7, 6, 8},
+    {Kind::Ph, Point::Low, 4, 4, 1, 6},
+    {Kind::Ph, Point::High, 10, 10, 8, 13},
+    {Kind::Ec, Point::Dry, 0, 0, 0, 0},
+    {Kind::Ec, Point::Single, 53000, 1413, 10, 500000},  // 53 mS/cm: sea water with 35 PSU
+    {Kind::Ec, Point::Low, 12880, 84, 10, 500000},
+    {Kind::Ec, Point::High, 80000, 1413, 10, 500000},
 };
 
-const Solution* solution(Point p) {
-    for (const auto& s : kPh)
-        if (s.point == p) return &s;
-    return nullptr;
+// Sets of points that make a calibration. Without the first one they only change the one that is there.
+bool possible(Kind kind, uint8_t wanted, bool calibrated) {
+    const uint8_t first = kind == Kind::Ph ? bit(Point::Mid) : bit(Point::Dry);
+    if (!(wanted & first) && !calibrated) return false;
+    const uint8_t rest = wanted & static_cast<uint8_t>(~first), both = bit(Point::Low) | bit(Point::High);
+    if (kind == Kind::Ph) return !(rest & static_cast<uint8_t>(~both));
+    return rest == bit(Point::Single) || rest == both;
 }
 
-constexpr float kBandPh = 0.01f, kBandCelsius = 0.1f;
+constexpr float kBandCelsius = 0.1f;
+constexpr float kDry = 100;  // µS/cm, what a dry probe shows at most before it is calibrated
 }  // namespace
+
+// The practical salinity scale (PSS-78) for sea water. Solutions of potassium chloride differ from it
+// by less than 1 % between 15 and 35 °C.
+float at_celsius(float us_cm, float celsius) {
+    const auto to_15 = [](float t) {  // conductivity of sea water in relation to that at 15 °C
+        return 0.6766097f + t * (2.00564e-2f + t * (1.104259e-4f + t * (-6.9698e-7f + t * 1.0031e-9f)));
+    };
+    return us_cm * to_15(celsius) / to_15(25);
+}
 
 const char* state_name(State s) {
     switch (s) {
@@ -58,6 +76,7 @@ ErrorText error_text(Error e) {
         case Error::None: break;
         case Error::InvalidPoints: return {"invalid_param", "points"};
         case Error::InvalidValue: return {"invalid_param", "value"};
+        case Error::InvalidK: return {"invalid_param", "k"};
         case Error::NoEzo: return {"no_ezo", "There is no EZO that can be calibrated"};
         case Error::Running: return {"calibration_running", "A calibration is running"};
         case Error::NotRunning: return {"no_calibration", "No calibration is running"};
@@ -87,7 +106,7 @@ Error Run::request(const Request& r, Kind kind, int points, uint32_t now_ms) {
     request_ms_ = now_ms;
     if (r.action == Action::Start || r.action == Action::Clear) {
         if (state_ != State::Idle) return Error::Running;
-        if (kind != Kind::Ph) return Error::NoEzo;
+        if (kind != Kind::Ph && kind != Kind::Ec) return Error::NoEzo;
         if (r.action == Action::Start) return start(r, kind, points);
         *this = {};
         state_ = State::Clearing;
@@ -112,29 +131,32 @@ Error Run::request(const Request& r, Kind kind, int points, uint32_t now_ms) {
 }
 
 Error Run::start(const Request& r, Kind kind, int points) {
-    const uint8_t wanted = r.points ? r.points : bit(Point::Mid) | bit(r.water == Water::Sea ? Point::High : Point::Low);
-    // the EZO starts from pH 7; after that a single point can be repeated
-    if (!(wanted & bit(Point::Mid)) && points < 1) return Error::InvalidPoints;
+    const bool sea = r.water == Water::Sea;
+    uint8_t wanted = r.points;
+    if (!wanted && kind == Kind::Ph) wanted = bit(Point::Mid) | bit(sea ? Point::High : Point::Low);
+    if (!wanted) wanted = bit(Point::Dry) | bit(Point::Single);
+    if (!possible(kind, wanted, points > 0)) return Error::InvalidPoints;
+    if (r.k > 0 && !(wanted & bit(Point::Dry))) return Error::InvalidK;
     Run next;
-    uint8_t known = 0;
-    for (const auto& s : kPh) {
-        known |= bit(s.point);
-        if (wanted & bit(s.point)) next.steps_[next.count_++] = {s.point, s.value, false};
-    }
-    if (wanted & ~known) return Error::InvalidPoints;
+    for (const auto& s : kSolutions)
+        if (s.kind == kind && wanted & bit(s.point)) next.steps_[next.count_++] = {s.point, sea ? s.sea : s.fresh, false};
     next.state_ = State::Preparing;
     next.kind_ = kind;
+    next.k_ = r.k;
     next.request_ms_ = request_ms_;
     *this = next;
     return Error::None;
 }
 
 Error Run::set(const Request& r) {
-    if (r.has_value) {
-        const Solution* s = solution(current().point);
-        if (!s || !(r.value >= s->min && r.value <= s->max)) return Error::InvalidValue;
-        steps_[at_].value = r.value;
+    const float value = r.has_value ? r.value : current().value;
+    for (const auto& s : kSolutions) {
+        if (s.kind != kind_ || s.point != current().point) continue;
+        if (!(value >= s.min && value <= s.max)) return Error::InvalidValue;
     }
+    // two conductivities close to each other make a bad line, and the probe could still be in the first one
+    if (kind_ == Kind::Ec && current().point == Point::High && value < 2 * steps_[at_ - 1].value) return Error::InvalidValue;
+    steps_[at_].value = value;
     if (r.source != Request::Celsius::Unchanged) typed_ = r.source == Request::Celsius::Typed;
     if (r.source == Request::Celsius::Typed) typed_celsius_ = r.celsius;
     return Error::None;
@@ -142,7 +164,7 @@ Error Run::set(const Request& r) {
 
 Error Run::store(const Request& r) {
     if (const Error e = set(r); e != Error::None) return e;
-    if (!has_celsius()) return Error::NoTemperature;
+    if (!has_celsius() && !dry()) return Error::NoTemperature;
     if (!has_reading() || (!r.force && steady_percent() < 100)) return Error::NotSteady;
     if (!fits()) return Error::WrongSolution;
     failure_ = Failure::None;
@@ -175,6 +197,7 @@ void Run::prepared(bool can_restore) {
 
 void Run::stored(bool ok) {
     if (state_ != State::Storing) return;
+    if (current().point == Point::Low) low_ratio_ = reading() / expected();
     if (ok) steps_[at_++].stored = true;
     else failure_ = Failure::NotStored;
     state_ = at_ == count_ ? State::Done : State::Waiting;
@@ -203,7 +226,7 @@ void Run::add(float reading, uint32_t now_ms) {
     if (state_ != State::Waiting && state_ != State::Done) return;
     missing_ = 0;
     value_.add(reading);
-    if (has_reading()) steady_.add(value_.value(), kBandPh, now_ms);
+    if (has_reading()) steady_.add(value_.value(), band(), now_ms);
 }
 
 void Run::no_reading() {
@@ -223,24 +246,43 @@ void Run::tick(uint32_t now_ms) {
     if (state_ == State::Preparing || state_ == State::Waiting) give_up(Failure::Forgotten);
 }
 
+float Run::band() const {
+    if (kind_ != Kind::Ec) return 0.01f;
+    return dry() ? kDry / 10 : 0.005f * reading();
+}
+
 int Run::steady_percent() const {
     uint32_t ms = steady_.ms();
-    if (!typed_ && steady_celsius_.ms() < ms) ms = steady_celsius_.ms();
+    if (!typed_ && !dry() && steady_celsius_.ms() < ms) ms = steady_celsius_.ms();
     return ms >= kSteadyMs ? 100 : static_cast<int>(ms * 100 / kSteadyMs);
 }
 
-// In pH 7 a probe shows up to 1 pH too much or too little. On both sides of it the slope counts:
-// no probe that can still be used has less than 70 % of the ideal one, and none has much more.
-bool Run::fits(float reading) const {
+float Run::expected() const {
     const float value = current().value;
-    if (current().point == Point::Mid) return std::fabs(reading - value) <= 1;
-    const float slope = (reading - 7) / (value - 7);
+    return kind_ == Kind::Ec && has_celsius() ? at_celsius(value, celsius()) : value;
+}
+
+bool Run::fits(float reading) const {
+    const Point p = current().point;
+    if (p == Point::Dry) return reading <= kDry;
+    if (kind_ == Kind::Ec) {
+        // probe and EZO are up to 40 % off before they are calibrated, but the same in both solutions
+        const float ratio = reading / expected();
+        return p == Point::High ? std::fabs(ratio / low_ratio_ - 1) <= 0.25f : std::fabs(ratio - 1) <= 0.5f;
+    }
+    // In pH 7 a probe shows up to 1 pH too much or too little. On both sides of it the slope counts:
+    // no probe that can still be used has less than 70 % of the ideal one, and none has much more.
+    if (p == Point::Mid) return std::fabs(reading - expected()) <= 1;
+    const float slope = (reading - 7) / (expected() - 7);
     return slope >= 0.7f && slope <= 1.2f;
 }
 
-// Before firmware 2.13 an EZO pH takes every buffer for one of 25 °C, then it is a little off
 bool Run::confirms(float reading) const {
-    const float value = current().value;
+    const float value = expected();
+    if (dry()) return reading <= kDry / 2;
+    if (kind_ == Kind::Ec)  // the first of two solutions only counts together with the second one
+        return current().point == Point::Low || std::fabs(reading - value) <= 0.05f * value;
+    // before firmware 2.13 an EZO pH takes every buffer for one of 25 °C, then it is a little off
     return std::fabs(reading - value) <= 0.1f + std::fabs((value - 7) * (compensation() - 25)) / 298;
 }
 

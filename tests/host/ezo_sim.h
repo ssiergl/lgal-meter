@@ -70,6 +70,8 @@ struct Circuit {
     // is there a name in front of the answer to "Export,?", and does "Import" work as described?
     bool high_needs_low = false, export_has_name = false, import_is_silent = false;
     int export_strings = -1;  // so many instead of its own, such as 0 because it is not calibrated
+    // does "Cal,clear" of an EZO EC also reset the cell constant, and is it missing in the export?
+    bool clear_forgets_k = false, export_without_k = false;
     std::string sent, received;  // noise on the line: this command arrives as that one
 
     float value = 7.5f, salinity = 35;
@@ -180,7 +182,8 @@ private:
         const double n = std::atof(arg.c_str() + (named ? comma + 1 : 0));
         if (name == "clear") {
             points = 0;
-            cal = {.k = cal.k};
+            cal = {.k = clear_forgets_k ? 1 : cal.k};
+            points_stored += "clear, ";
             return true;
         }
         char note[48];
@@ -252,7 +255,9 @@ private:
         uint8_t sum = 0;
         for (size_t i = 0; i + 1 < bytes.size(); ++i) sum = static_cast<uint8_t>(sum * 31 + bytes[i]);
         if (bytes.size() == sizeof(cal) + 1 && sum == bytes.back()) {
+            const double k = cal.k;
             std::memcpy(&cal, bytes.data(), sizeof(cal));
+            if (export_without_k) cal.k = k;
             points = static_cast<int>(cal.points);
             done();
         } else {

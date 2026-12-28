@@ -83,7 +83,7 @@ void task(void*) {
         now.state = calibrating && connected ? State::Calibrating : filter.state();
         now.value = {filter.value(), filter.salinity()};
         publish(now);
-        if (calibrating) connected = cal::step(connected ? now.ezo.kind : ezo::Kind::None);
+        if (calibrating) connected = cal::step(connected ? now.ezo.kind : ezo::Kind::None, now.compensation);
         const TickType_t used = xTaskGetTickCount() - begin;
         vTaskDelay(connected && used < kPeriod ? kPeriod - used : kPeriod);
     }

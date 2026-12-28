@@ -108,9 +108,11 @@ std::vector<Bytes> config_seeds() {
 }
 
 // A calibration with so many of its three points stored
-cal::Run calibration(int stored) {
+cal::Run calibration(ezo::Kind kind, int stored) {
+    using ezo::Point;
     cal::Run r;
-    r.request({.points = 7}, ezo::Kind::Ph, 0, 0);
+    const uint8_t points = cal::bit(kind == ezo::Kind::Ph ? Point::Mid : Point::Dry) | cal::bit(Point::Low) | cal::bit(Point::High);
+    r.request({.points = points}, kind, 0, 0);
     r.prepared(true);
     uint32_t now = 0;
     for (int i = 0;; ++i) {
@@ -119,7 +121,7 @@ cal::Run calibration(int stored) {
             r.add(r.current().value, now);
         }
         if (i == stored) return r;
-        if (r.request({.action = cal::Request::Action::Store}, ezo::Kind::Ph, 0, now) != cal::Error::None) std::abort();
+        if (r.request({.action = cal::Request::Action::Store}, kind, 0, now) != cal::Error::None) std::abort();
         r.stored(true);
     }
 }
@@ -137,23 +139,30 @@ void t_cal(const Bytes& b) {
     }
     if (field || !std::isfinite(r.value) || r.celsius < config::kMinCelsius || r.celsius > config::kMaxCelsius) std::abort();
     // whatever it asks for, the calibration stays one that makes sense
-    for (int stored = 0; stored <= cal::Run::kSteps; ++stored) {
-        cal::Run run = calibration(stored);
-        const cal::Error e = run.request(r, ezo::Kind::Ph, 0, 0);
-        if (e == cal::Error::None && r.action == cal::Request::Action::Start) std::abort();
-        for (int i = 0; i < run.count(); ++i)
-            if (!(run.step(i).value >= 1 && run.step(i).value <= 13)) std::abort();
-        lgal::Json j;
-        j.obj();
-        cal::write(j, run);
-        j.end();
-        if (!doc.parse(j.c_str(), j.str().size(), again, 64)) std::abort();
+    for (ezo::Kind kind : {ezo::Kind::Ph, ezo::Kind::Ec}) {
+        const bool ec = kind == ezo::Kind::Ec;
+        for (int stored = 0; stored <= cal::Run::kSteps; ++stored) {
+            cal::Run run = calibration(kind, stored);
+            const cal::Error e = run.request(r, kind, 0, 0);
+            if (e == cal::Error::None && r.action == cal::Request::Action::Start) std::abort();
+            for (int i = ec; i < run.count(); ++i) {
+                const float value = run.step(i).value;
+                if (!(value >= (ec ? 10 : 1) && value <= (ec ? 500000 : 13))) std::abort();
+            }
+            if (run.count() && ec && run.step(0).value != 0) std::abort();
+            lgal::Json j;
+            j.obj();
+            cal::write(j, run);
+            j.end();
+            if (!doc.parse(j.c_str(), j.str().size(), again, 64)) std::abort();
+        }
     }
 }
 
 std::vector<Bytes> cal_seeds() {
     return {bytes(R"({"action":"start","water":"sea","points":["mid","low","high"]})"),
-            bytes(R"({"action":"start","water":"fresh"})"),
+            bytes(R"({"action":"start","water":"fresh","k":0.1})"),
+            bytes(R"({"action":"store","value":80000,"celsius":21})"),
             bytes(R"({"action":"set","value":10.06,"celsius":21.5})"),
             bytes(R"({"action":"store","value":7,"celsius":null,"force":true})"),
             bytes(R"({"action":"cancel"})"),

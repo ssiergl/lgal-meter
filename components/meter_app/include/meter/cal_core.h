@@ -28,7 +28,7 @@ enum class State : uint8_t {
 // "idle", "preparing", "waiting", "storing", "done", "restoring", "clearing"
 const char* state_name(State s);
 
-// Water of the tank: it says which side of pH 7 has to be right
+// Water of the tank: it says which side of pH 7 has to be right, and how much salt a solution has
 enum class Water : uint8_t { Sea, Fresh };
 
 constexpr uint8_t bit(Point p) { return static_cast<uint8_t>(1u << static_cast<unsigned>(p)); }
@@ -39,6 +39,7 @@ struct Request {
     // Start: bits of the points, or 0 for those that fit the water
     uint8_t points = 0;
     Water water = Water::Sea;
+    float k = 0;  // cell constant of the conductivity probe, 0: as it is
     // Set, Store: what the bottle says, and the temperature of the solution when no sensor is in it
     enum class Celsius : uint8_t { Unchanged, Sensor, Typed };
     bool has_value = false;
@@ -50,8 +51,9 @@ struct Request {
 
 enum class Error : uint8_t {
     None,
-    InvalidPoints,  // not for this EZO, or without pH 7 although the EZO is not calibrated
+    InvalidPoints,  // not for this EZO, or without the first one although the EZO is not calibrated
     InvalidValue,   // no solution for this point
+    InvalidK,       // not for this EZO, or without a new calibration from the beginning
     NoEzo,
     Running,
     NotRunning,
@@ -67,7 +69,7 @@ struct ErrorText {
     const char* message;  // with "invalid_param" the member that is wrong
 };
 ErrorText error_text(Error e);
-constexpr bool is_invalid(Error e) { return e == Error::InvalidPoints || e == Error::InvalidValue; }  // the request itself
+constexpr bool is_invalid(Error e) { return e >= Error::InvalidPoints && e <= Error::InvalidK; }  // the request itself
 
 // Why the last calibration did not come to its end, or what went wrong with the last point
 enum class Failure : uint8_t {
@@ -81,9 +83,12 @@ enum class Failure : uint8_t {
 // "not_stored", "not_restored", "not_cleared", "forgotten", "interrupted"; nullptr for None
 const char* failure_name(Failure f);
 
+// Conductivity of a solution at this temperature, from the one at 25 °C that is on its bottle
+float at_celsius(float us_cm, float celsius);
+
 struct Step {
     Point point = Point::Mid;
-    float value = 0;  // of the solution
+    float value = 0;  // of the solution: pH at its temperature, or conductivity at 25 °C in µS/cm
     bool stored = false;
 };
 
@@ -133,6 +138,10 @@ public:
     const Step& step(int i) const { return steps_[i]; }
     const Step& current() const { return steps_[at_ < kSteps ? at_ : kSteps - 1]; }
 
+    float k() const { return k_; }  // to be stored with the dry probe, 0: as it is
+    // What the solution of the current point has at its temperature. This is the value for the EZO.
+    float expected() const;
+
     bool has_reading() const { return value_.count() >= kFirst; }
     float reading() const { return value_.value(); }
     bool fits() const { return has_reading() && fits(reading()); }
@@ -142,8 +151,8 @@ public:
     bool typed() const { return typed_; }
     float celsius() const { return typed_ ? typed_celsius_ : sensor_celsius_; }
 
-    // The temperature that the EZO works with
-    float compensation() const { return has_celsius() ? celsius() : 25; }
+    // The temperature that the EZO works with. An EZO EC has to calibrate without compensation.
+    float compensation() const { return has_celsius() && kind_ != Kind::Ec ? celsius() : 25; }
     // Is this what the EZO has to show when it has taken over the current point?
     bool confirms(float reading) const;
 
@@ -153,12 +162,16 @@ private:
     Error store(const Request& r);
     void give_up(Failure why);
     void next_solution();
+    bool dry() const { return current().point == Point::Dry; }
+    float band() const;
 
     State state_ = State::Idle;
     Kind kind_ = Kind::None;
     Failure failure_ = Failure::None;
     Step steps_[kSteps];
     int count_ = 0, at_ = 0;
+    float k_ = 0;
+    float low_ratio_ = 1;  // reading to expected value in the solution of Point::Low
     bool can_restore_ = false;
     bool changed_ = false;  // the EZO no longer has what it had
     uint32_t request_ms_ = 0;

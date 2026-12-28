@@ -11,6 +11,8 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- Calibrating conductivity, with the dry probe and one solution (53 mS/cm for sea water, 1413 µS/cm for
+  fresh water) or two. The meter converts the value of the bottle to the temperature of the solution.
 - Calibrating pH step by step, for sea water with pH 7 and 10, for fresh water with 7 and 4. The meter
   waits until the reading stands still, refuses the wrong solution and gives the EZO its old calibration
   back when it is given up or the power fails (`GET/POST /api/v1/meter/cal`).
