@@ -9,6 +9,7 @@ const char* state_name(State s) {
     switch (s) {
         case State::Off: return "off";
         case State::Starting: return "starting";
+        case State::Calibrating: return "calibrating";
         case State::Ok: return "ok";
         case State::Uncalibrated: return "uncalibrated";
         case State::Implausible: return "implausible";

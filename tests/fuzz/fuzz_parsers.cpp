@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Mutation fuzzer for the parsers of the meter that see input from outside the device: what an
-// EZO circuit, or noise on its line, sends, and the settings of a request (tests/fuzz/run.sh,
-// engine in components/lgal_core/tests/fuzz/fuzz.h).
+// EZO circuit, or noise on its line, sends, the settings of a request and those for calibrating
+// (tests/fuzz/run.sh, engine in components/lgal_core/tests/fuzz/fuzz.h).
 //
 //   fuzz_parsers [rounds per target] [seed]
 #include <cmath>
@@ -11,10 +11,12 @@
 #include <cstring>
 
 #include "fuzz.h"
+#include "meter/cal_json.h"
 #include "meter/config_core.h"
 #include "meter/ezo_core.h"
 
 using namespace lgal::fuzz;
+namespace cal = meter::cal;
 namespace config = meter::config;
 namespace ezo = meter::ezo;
 
@@ -105,6 +107,59 @@ std::vector<Bytes> config_seeds() {
             bytes(R"({"fixed_celsius":49.995})")};
 }
 
+// A calibration with so many of its three points stored
+cal::Run calibration(int stored) {
+    cal::Run r;
+    r.request({.points = 7}, ezo::Kind::Ph, 0, 0);
+    r.prepared(true);
+    uint32_t now = 0;
+    for (int i = 0;; ++i) {
+        for (int k = 0; k < 20; ++k) {
+            r.sensor(true, 25, now += 2000);
+            r.add(r.current().value, now);
+        }
+        if (i == stored) return r;
+        if (r.request({.action = cal::Request::Action::Store}, ezo::Kind::Ph, 0, now) != cal::Error::None) std::abort();
+        r.stored(true);
+    }
+}
+
+void t_cal(const Bytes& b) {
+    lgal::JsonToken tok[24], again[64];
+    lgal::JsonReader doc;
+    cal::Request r;
+    r.points = 0xff;
+    const char* field = nullptr;
+    if (!doc.parse(reinterpret_cast<const char*>(b.data()), b.size(), tok, 24)) return;
+    if (!cal::parse(doc.root(), &r, &field)) {
+        if (!field || r.points != 0xff) std::abort();
+        return;
+    }
+    if (field || !std::isfinite(r.value) || r.celsius < config::kMinCelsius || r.celsius > config::kMaxCelsius) std::abort();
+    // whatever it asks for, the calibration stays one that makes sense
+    for (int stored = 0; stored <= cal::Run::kSteps; ++stored) {
+        cal::Run run = calibration(stored);
+        const cal::Error e = run.request(r, ezo::Kind::Ph, 0, 0);
+        if (e == cal::Error::None && r.action == cal::Request::Action::Start) std::abort();
+        for (int i = 0; i < run.count(); ++i)
+            if (!(run.step(i).value >= 1 && run.step(i).value <= 13)) std::abort();
+        lgal::Json j;
+        j.obj();
+        cal::write(j, run);
+        j.end();
+        if (!doc.parse(j.c_str(), j.str().size(), again, 64)) std::abort();
+    }
+}
+
+std::vector<Bytes> cal_seeds() {
+    return {bytes(R"({"action":"start","water":"sea","points":["mid","low","high"]})"),
+            bytes(R"({"action":"start","water":"fresh"})"),
+            bytes(R"({"action":"set","value":10.06,"celsius":21.5})"),
+            bytes(R"({"action":"store","value":7,"celsius":null,"force":true})"),
+            bytes(R"({"action":"cancel"})"),
+            bytes(R"({"action":"finish"})")};
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -112,6 +167,7 @@ int main(int argc, char** argv) {
                {
                    {"ezo", t_ezo, ezo_seeds(), false},
                    {"config", t_config, config_seeds(), true},
+                   {"cal", t_cal, cal_seeds(), true},
                },
-               {"\"sensor\"", "\"fixed\""});
+               {"\"sensor\"", "\"fixed\"", "\"mid\"", "\"single\"", "\"clear\""});
 }

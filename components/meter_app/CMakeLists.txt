@@ -3,6 +3,9 @@
 
 idf_component_register(
     SRCS
+        "src/cal_core.cpp"
+        "src/cal.cpp"
+        "src/cal_json.cpp"
         "src/config_core.cpp"
         "src/config.cpp"
         "src/probe_core.cpp"

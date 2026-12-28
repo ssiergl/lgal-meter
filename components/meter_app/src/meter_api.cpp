@@ -8,6 +8,8 @@
 #include "lgal/events.h"
 #include "lgal/http.h"
 #include "lgal/json.h"
+#include "meter/cal.h"
+#include "meter/cal_json.h"
 #include "meter/config.h"
 #include "meter/probe.h"
 #include "meter/state_json.h"
@@ -55,6 +57,35 @@ esp_err_t put_config(httpd_req_t* req) {
     lgal::events::note("settings", req);
     return send_config(req);
 }
+
+esp_err_t send_cal(httpd_req_t* req) {
+    lgal::Json j;
+    j.obj();
+    cal::write(j, cal::status());
+    j.end();
+    return http::send_json(req, j.c_str());
+}
+
+esp_err_t get_cal(httpd_req_t* req) {
+    if (!http::authorize(req)) return ESP_OK;
+    return send_cal(req);
+}
+
+esp_err_t post_cal(httpd_req_t* req) {
+    if (!http::authorize(req)) return ESP_OK;
+    std::string body;
+    lgal::JsonReader doc;
+    lgal::JsonToken tok[24];
+    if (!http::read_json(req, 256, &body, &doc, tok, 24)) return ESP_OK;
+    cal::Request r;
+    const char* field = nullptr;
+    if (!cal::parse(doc.root(), &r, &field)) return http::send_error(req, "400 Bad Request", "invalid_param", field);
+    if (const cal::Error e = cal::request(r); e != cal::Error::None) {
+        const cal::ErrorText t = cal::error_text(e);
+        return http::send_error(req, cal::is_invalid(e) ? "400 Bad Request" : "409 Conflict", t.code, t.message);
+    }
+    return send_cal(req);
+}
 }  // namespace
 
 esp_err_t register_handlers(httpd_handle_t server) {
@@ -62,6 +93,8 @@ esp_err_t register_handlers(httpd_handle_t server) {
     http::route(server, "/api/v1/meter/state", HTTP_GET, get_state);
     http::route(server, "/api/v1/meter/config", HTTP_GET, get_config);
     http::route(server, "/api/v1/meter/config", HTTP_PUT, put_config);
+    http::route(server, "/api/v1/meter/cal", HTTP_GET, get_cal);
+    http::route(server, "/api/v1/meter/cal", HTTP_POST, post_cal);
     return ESP_OK;
 }
 

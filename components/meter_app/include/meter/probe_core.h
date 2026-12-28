@@ -16,6 +16,7 @@ namespace meter::probe {
 enum class State : uint8_t {
     Off,           // not measured: no supply, or a device without EZO
     Starting,      // no value yet
+    Calibrating,   // the probe is not in the water (cal.h)
     Ok,
     Uncalibrated,  // there is a value, but the EZO has not been calibrated: do not trust it
     Implausible,   // no value of a probe in water: not connected, dry or broken
@@ -23,8 +24,9 @@ enum class State : uint8_t {
     NoEzo,         // no EZO answers
 };
 
-// "off", "starting", "ok", "uncalibrated", "implausible", "wrong_ezo", "no_ezo"
+// "off", "starting", "calibrating", "ok", "uncalibrated", "implausible", "wrong_ezo", "no_ezo"
 const char* state_name(State s);
+constexpr bool has_ezo(State s) { return s != State::Off && s < State::WrongEzo; }  // one for pH or conductivity
 constexpr bool has_value(State s) { return s == State::Ok || s == State::Uncalibrated; }
 constexpr bool is_fault(State s) { return s >= State::Uncalibrated; }
 

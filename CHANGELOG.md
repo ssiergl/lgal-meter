@@ -11,6 +11,9 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- Calibrating pH step by step, for sea water with pH 7 and 10, for fresh water with 7 and 4. The meter
+  waits until the reading stands still, refuses the wrong solution and gives the EZO its old calibration
+  back when it is given up or the power fails (`GET/POST /api/v1/meter/cal`).
 - pH, or conductivity and salinity, from an EZO pH or EZO EC, compensated with the temperature of the
   water. A state says when the EZO is missing or not calibrated or the probe not connected.
 - Settings for what is connected: temperature only for a device without an EZO, a fixed temperature for

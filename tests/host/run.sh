@@ -38,6 +38,9 @@ suite temperature meter_app/src/temperature_core.cpp meter_app/src/state_json.cp
 suite ads1115 meter_hal/src/ads1115.cpp meter_hal/src/pt1000.cpp meter_app/src/temperature.cpp \
     meter_app/src/temperature_core.cpp
 suite ezo meter_hal/src/ezo.cpp meter_hal/src/ezo_core.cpp
-suite probe meter_app/src/probe.cpp meter_app/src/probe_core.cpp meter_app/src/state_json.cpp \
-    meter_app/src/temperature_core.cpp meter_hal/src/ezo.cpp meter_hal/src/ezo_core.cpp lgal_core/src/json.cpp
+suite cal meter_app/src/cal_core.cpp meter_app/src/cal_json.cpp meter_hal/src/ezo_core.cpp lgal_core/src/json.cpp \
+    lgal_core/src/json_reader.cpp
+suite probe meter_app/src/probe.cpp meter_app/src/probe_core.cpp meter_app/src/cal.cpp meter_app/src/cal_core.cpp \
+    meter_app/src/state_json.cpp meter_app/src/temperature_core.cpp meter_hal/src/ezo.cpp meter_hal/src/ezo_core.cpp \
+    lgal_core/src/json.cpp
 suite config meter_app/src/config.cpp meter_app/src/config_core.cpp lgal_core/src/json.cpp lgal_core/src/json_reader.cpp

@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "meter/cal.h"
 #include "meter/config.h"
 #include "meter/pins.h"
 #include "meter/temperature.h"
@@ -53,11 +54,15 @@ void task(void*) {
     Filter filter;
     Compensation compensation;
     Status now;
-    bool connected = false;
+    bool connected = false, calibrating = false;
     for (;;) {
         const TickType_t begin = xTaskGetTickCount();
         const config::Config cfg = config::get();
-        if (!config::uses_probe(cfg)) {
+        const bool before = calibrating;
+        calibrating = cal::running();
+        if (before && !calibrating) connected = false;  // it has other points now
+        // a calibration that has begun is finished first
+        if (!config::uses_probe(cfg) && !(calibrating && connected)) {
             filter = {};
             connected = false;
             publish(now = {});
@@ -69,15 +74,16 @@ void task(void*) {
         compensation.update(cfg, t.state == temperature::State::Ok, t.celsius, begin * portTICK_PERIOD_MS);
         now.compensation = compensation.celsius();
         now.source = compensation.source();
-        if (connected) {
+        if (connected && !calibrating) {
             ezo::Reading r;
             if (ezo::read(now.compensation, &r) == ESP_OK) filter.add(r);
             else filter.failed();
             connected = filter.state() != State::NoEzo;
         }
-        now.state = filter.state();
+        now.state = calibrating && connected ? State::Calibrating : filter.state();
         now.value = {filter.value(), filter.salinity()};
         publish(now);
+        if (calibrating) connected = cal::step(connected ? now.ezo.kind : ezo::Kind::None);
         const TickType_t used = xTaskGetTickCount() - begin;
         vTaskDelay(connected && used < kPeriod ? kPeriod - used : kPeriod);
     }
@@ -85,12 +91,13 @@ void task(void*) {
 }  // namespace
 
 void start() {
+    cal::init();
     const esp_err_t err = ezo::init(pins::kEzoUart, pins::kEzoTx, pins::kEzoRx);
     if (err != ESP_OK) ESP_LOGE(TAG, "UART: %s", esp_err_to_name(err));
     portENTER_CRITICAL(&s_mux);
     s_status.state = err == ESP_OK ? State::Starting : State::NoEzo;
     portEXIT_CRITICAL(&s_mux);
-    if (err == ESP_OK && xTaskCreate(task, "probe", 4096, nullptr, 3, nullptr) != pdPASS)
+    if (err == ESP_OK && xTaskCreate(task, "probe", 5120, nullptr, 3, nullptr) != pdPASS)
         ESP_LOGE(TAG, "task not started");
 }
 

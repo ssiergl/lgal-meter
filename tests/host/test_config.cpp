@@ -4,13 +4,13 @@
 // Host tests of the settings: from and to JSON (meter/config_core.h) and in flash (meter/config.h)
 #include <cstdio>
 #include <cstring>
-#include <map>
 #include <string>
 
+#include "flash_sim.h"
 #include "meter/config.h"
-#include "nvs.h"
 
 using namespace meter::config;
+using flashsim::g_flash;
 
 static int g_checks = 0, g_fail = 0;
 #define CHECK(cond)                                                          \
@@ -21,36 +21,6 @@ static int g_checks = 0, g_fail = 0;
             std::printf("  FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);    \
         }                                                                    \
     } while (0)
-
-// ---------------------------------------------------------------------------
-// NVS with one namespace; what is written counts with the commit
-static std::map<std::string, std::string> g_flash, g_written;
-static bool g_full = false;
-static int g_open = 0;
-
-esp_err_t nvs_open(const char* ns, nvs_open_mode_t mode, nvs_handle_t* out) {
-    if (std::string(ns) != "meter" || (mode == NVS_READONLY && g_flash.empty())) return ESP_FAIL;
-    ++g_open;
-    g_written = g_flash;
-    *out = 1;
-    return ESP_OK;
-}
-esp_err_t nvs_get_blob(nvs_handle_t, const char* key, void* out, size_t* len) {
-    const auto it = g_flash.find(key);
-    if (it == g_flash.end() || it->second.size() > *len) return ESP_FAIL;
-    std::memcpy(out, it->second.data(), *len = it->second.size());
-    return ESP_OK;
-}
-esp_err_t nvs_set_blob(nvs_handle_t, const char* key, const void* value, size_t len) {
-    if (g_full) return ESP_FAIL;
-    g_written[key] = std::string(static_cast<const char*>(value), len);
-    return ESP_OK;
-}
-esp_err_t nvs_commit(nvs_handle_t) {
-    g_flash = g_written;
-    return ESP_OK;
-}
-void nvs_close(nvs_handle_t) { --g_open; }
 
 // ---------------------------------------------------------------------------
 static std::string json(const Config& c) {
@@ -112,9 +82,9 @@ static void test_flash() {
     CHECK(json(get()) == other);
 
     CHECK(set({false, Source::Sensor, 51}) == ESP_ERR_INVALID_ARG && json(get()) == other);
-    g_full = true;
+    flashsim::g_full = true;
     CHECK(set({}) == ESP_FAIL && json(get()) == other);  // not stored: not used either
-    g_full = false;
+    flashsim::g_full = false;
 
     const std::string good = g_flash["config"];
     std::string& blob = g_flash["config"];
@@ -129,7 +99,7 @@ static void test_flash() {
     std::memcpy(&blob[blob.size() - sizeof(wrong)], &wrong, sizeof(wrong));
     init();
     CHECK(json(get()) == defaults);
-    CHECK(g_open == 0);
+    CHECK(flashsim::g_open == 0);
 }
 
 int main() {

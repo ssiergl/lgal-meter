@@ -10,8 +10,8 @@ circuit and the plan for the firmware. Project overview: [README](../README.md);
 circuit in short: [CLAUDE.md](../CLAUDE.md).
 
 > **Status (12/2026):** circuit board v1.0 and enclosure are designed, not built. The firmware has its
-> base (7.7) and measures pH or conductivity (7.1) and the temperature (7.5); the rest of sections 7, 8 and 9
-> describes what is planned.
+> base (7.7), measures pH or conductivity (7.1) and the temperature (7.5) and calibrates pH (7.2); the rest of
+> sections 7, 8 and 9 describes what is planned.
 
 The document takes the pH device as its example. It measures pH and temperature all the time and
 reports the values to its web UI, Home Assistant and later to the **LGAL Doser**. It takes a normal lab
@@ -485,8 +485,8 @@ openings differ.
 
 ## 7. Firmware
 
-The base (7.7) is there, pH or conductivity (7.1) and the temperature (7.5) are measured. 7.2 to 7.4 and 7.6 are
-planned.
+The base (7.7) is there, pH or conductivity (7.1) and the temperature (7.5) are measured, and pH can be calibrated
+(7.2). 7.3, 7.4 and 7.6 are planned.
 
 ### 7.1 Measuring
 
@@ -513,6 +513,7 @@ planned.
   |---|---|
   | `ok` | |
   | `starting` | no value yet |
+  | `calibrating` | the probe is not in the water of the tank (7.2), so there is no value |
   | `uncalibrated` | there is a value, but the EZO has not been calibrated: do not rely on it |
   | `implausible` | pH below 2 or above 12, or conductivity 0: probe not connected, dry or broken. The input of an EZO pH without a probe is open and can also show an ordinary value, so this does not find every missing probe |
   | `wrong_ezo` | the EZO is made for something else, such as ORP |
@@ -522,22 +523,47 @@ planned.
 - **Planned:** a hint while the value still moves, and one when the calibration is too old (7.3). Published e.g. every
   10–60 s (adjustable) and at once when a limit is violated.
 
-### 7.2 Calibrating (wizard in the web UI)
+### 7.2 Calibrating
 
-1. Choose the calibration: 1, 2 or 3 points.
-2. **Always the middle first (pH 7):** `Cal,mid,<value>`. That deletes the other points.
-3. Then `Cal,low,<value>` (pH 4) and `Cal,high,<value>` (pH 10).
-4. For each point:
-   - Set the temperature.
-   - Suggest the buffer value (nominal), enter the value from the bottle if wanted.
-   - Wait until the value is stable (e.g. less than 0.01 pH change in 30 s).
-   - Only then send the calibration command, after confirmation in the web UI or with the right front
-     button.
-5. Then read the slope (`Slope,?`) and store the result with its date.
+The meter leads through a calibration step by step and decides when a point can be stored. Web UI (planned) and
+display (7.6) only show it, until then it works over REST (section 8). The calibration itself is kept by the EZO.
 
-The calibration itself is stored in the EZO. The firmware only stores date, points and slope.
+**Points for pH:** the EZO calculates below and above pH 7 separately, each side has a slope of its own. So pH 7 is
+always needed, and of the other two the one on the side of the water:
 
-The driver (`meter/ezo.h`) has the commands for it, the wizard is still missing:
+| Water | Solutions |
+|---|---|
+| Sea water, about pH 8.2 (default) | 7 and 10 |
+| Fresh water | 7 and 4 |
+
+In sea water a point at pH 4 changes nothing. Instead of pH 10 every solution from pH 8 to 13 can be used, such as
+pH 9. One point or three can be chosen as well, and a single one can be repeated once the EZO is calibrated.
+
+**Course:**
+
+1. The meter reads the old calibration out of the EZO.
+2. Rinse the probe and put it into the solution with pH 7, together with the PT-1000. Without a sensor in it, the
+   temperature of the solution has to be typed in.
+3. The meter waits until the reading stands still: for 30 s the average (7.1) changes by less than 0.01 pH and the
+   temperature of the sensor by less than 0.1 °C.
+4. Compare the value with the bottle and store the point. What counts is the value for the temperature of the solution:
+   pH 10.00 typically has 10.06 at 20 °C.
+5. The same with the next solution.
+6. Put the probe back into the water and finish. Until then there is no value of the tank, the state is `calibrating`.
+
+**Checks:**
+
+- **Wrong solution:** a point is refused when the reading does not fit. At pH 7 it may be 1 pH beside the value. At
+  the others the slope from pH 7 to the solution has to be 70 to 120 % of the ideal one: with less the probe is worn
+  out, and a probe that is still in sea water does not pass for one in pH 9 or 10.
+- **Stored:** afterwards the EZO has to show the value of the solution, within 0.1 pH. Otherwise the point has to be
+  stored once more.
+- **Giving up:** the EZO gets its old calibration back. The meter keeps it in flash until the new one is complete, so
+  this works after a power cut too. It gives up by itself when nobody goes on for 30 minutes. If all points are stored
+  by then, the new calibration counts. An EZO before firmware 2.10 (2017) does not give its calibration out: there the
+  old one is lost with the first point.
+
+**Commands of the EZO** (driver `meter/ezo.h`):
 
 | Command | EZO | |
 |---|---|---|
@@ -553,6 +579,12 @@ The driver (`meter/ezo.h`) has the commands for it, the wizard is still missing:
 
 An EZO pH only takes the temperature of the buffer into account from firmware 2.13 (2019) on, before that it
 calibrates as if every buffer had 25 °C. At 20 °C that makes 0.02 pH at pH 8.2.
+
+**To be tried on a real EZO:**
+
+- The data sheet describes two points only as pH 7 and 4. If the EZO refuses pH 10 without pH 4, all three points are
+  needed. The meter would report `not_stored` then.
+- How the answers to `Export` look exactly is not quite clear from the data sheet.
 
 ### 7.3 Condition of the probe
 
@@ -691,6 +723,67 @@ In the meter:
   With `temperature_only` the sensor is always used.
 - `fixed_celsius`: 0 to 50 °C
 
+`GET /api/v1/meter/cal` shows how far a calibration (7.2) is. While none is running, only `state` and `failure` are
+there:
+
+```json
+{
+  "state": "waiting", "failure": null, "kind": "ph", "can_restore": true,
+  "steps": [
+    {"point": "mid", "value": 7.00, "stored": true},
+    {"point": "high", "value": 10.00, "stored": false}
+  ],
+  "step": 1, "reading": 9.713, "steady": 60, "fits": true,
+  "solution": {"celsius": 21.50, "source": "sensor"}
+}
+```
+
+- `state`:
+
+  | State | Meaning |
+  |---|---|
+  | `idle` | none is running |
+  | `preparing` | the old calibration is read out, a few seconds |
+  | `waiting` | for the probe in the solution of `step`, then for `store` |
+  | `storing` | the EZO takes over the point, a few seconds |
+  | `done` | all points are stored, the probe goes back into the water |
+  | `restoring` | given up, the EZO gets its old calibration back. If it does not answer, this waits for it |
+  | `clearing` | the calibration is being deleted |
+
+- `failure`: what went wrong with the last point (`not_stored`), or why the last calibration was not completed:
+  `forgotten` (nobody went on for 30 minutes), `interrupted` (restart in the middle), `not_restored` (the old one is
+  lost), `not_cleared`. Otherwise `null`.
+- `can_restore`: `false` when the EZO cannot get its old calibration back
+- `steps`: the points in their order, each with the value of its solution: `mid` (pH 7), `low` (below) and `high`
+  (above). `step` is the index of the current one.
+- `reading`: what the EZO shows in the solution
+- `steady`: 0 to 100 %. With 100 the reading stands still and the point can be stored.
+- `fits`: `false` when this cannot be the solution of the current point
+- `solution`: its temperature and where that comes from, `sensor` or `typed`
+
+`POST /api/v1/meter/cal` goes on with it. The answer is the same as with `GET`, the EZO does its work after it:
+
+| Body | |
+|---|---|
+| `{"action": "start", "water": "sea"}` | starts with the points for `sea` (default) or `fresh` water, or with those in `"points": ["mid", "low", "high"]` |
+| `{"action": "set", "value": 10.06, "celsius": 20}` | value and temperature of the current solution, one of them is enough. `"celsius": null` goes back to the sensor |
+| `{"action": "store"}` | stores the current point. `value` and `celsius` are possible here too. `"force": true` does not wait until the reading stands still |
+| `{"action": "finish"}` | the probe is back in the water |
+| `{"action": "cancel"}` | gives up |
+| `{"action": "clear"}` | deletes the calibration of the EZO |
+
+What it cannot do is refused, with `400` and `invalid_param` (the message is the name of the member) or with `409`:
+
+| Code | |
+|---|---|
+| `no_ezo` | there is no EZO that can be calibrated |
+| `calibration_running`, `no_calibration` | `start` or `clear` while one is running, everything else while none is |
+| `busy` | the EZO is still working on the last request |
+| `points_missing`, `all_stored` | `finish` before the last point is stored, `store` after it |
+| `no_temperature` | there is no sensor, `celsius` is needed |
+| `not_steady` | the reading is still moving |
+| `wrong_solution` | the reading does not fit the value |
+
 Planned:
 
 | Method | Path | Content |
@@ -698,7 +791,6 @@ Planned:
 | GET | `/api/v1/meter/history` | history |
 | GET/PUT | `/api/v1/meter/config` | more settings: rate, limits, calibration interval |
 | POST | `/api/v1/meter/temp/cal` | adjustment of the temperature (offset, optionally slope) |
-| POST | `/api/v1/meter/cal` | calibration step (start / point / abort) |
 | GET | `/api/v1/meter/probe` | slope, calibration history |
 
 ### WebSocket `/api/v1/ws` (planned)
@@ -754,7 +846,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          submodule lgal-core
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH and conductivity, temperature, settings, REST; planned: calibration, alarms, history, MQTT
+│  ├─ meter_app/          pH and conductivity, temperature, calibrating, settings, REST; planned: alarms, history, MQTT
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              planned
 ├─ brand/                 submodule lgal-brand: logo and shared web design

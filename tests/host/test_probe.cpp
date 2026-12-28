@@ -3,16 +3,19 @@
 
 // Host tests of pH and conductivity: the steady value with its states and the temperature for the
 // compensation (meter/probe_core.h), its JSON (meter/state_json.h), and the task that measures
-// (components/meter_app/src/probe.cpp) with a simulated EZO circuit.
+// (components/meter_app/src/probe.cpp) and calibrates (cal.cpp) with a simulated EZO circuit.
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <initializer_list>
 #include <string>
 #include <vector>
 
 #include "ezo_sim.h"
+#include "flash_sim.h"
 #include "freertos/task.h"
+#include "meter/cal.h"
 #include "meter/config.h"
 #include "meter/probe.h"
 #include "meter/state_json.h"
@@ -21,6 +24,7 @@
 using namespace meter::probe;
 using meter::ezo::Kind;
 using Source = Compensation::Source;
+namespace cal = meter::cal;
 namespace ezo = meter::ezo;
 namespace temperature = meter::temperature;
 
@@ -90,15 +94,17 @@ static void test_plausible() {
 }
 
 static void test_names() {
-    constexpr State kAll[] = {State::Off,          State::Starting, State::Ok,   State::Uncalibrated,
-                              State::Implausible, State::WrongEzo, State::NoEzo};
-    std::string names, faults, values;
+    constexpr State kAll[] = {State::Off,          State::Starting,    State::Calibrating, State::Ok,
+                              State::Uncalibrated, State::Implausible, State::WrongEzo,    State::NoEzo};
+    std::string names, faults, values, circuits;
     for (State s : kAll) {
         names += std::string(state_name(s)) + " ";
         if (is_fault(s)) faults += std::string(state_name(s)) + " ";
         if (has_value(s)) values += std::string(state_name(s)) + " ";
+        if (has_ezo(s)) circuits += std::string(state_name(s)) + " ";
     }
-    CHECK(names == "off starting ok uncalibrated implausible wrong_ezo no_ezo ");
+    CHECK(names == "off starting calibrating ok uncalibrated implausible wrong_ezo no_ezo ");
+    CHECK(circuits == "starting calibrating ok uncalibrated implausible ");
     CHECK(faults == "uncalibrated implausible wrong_ezo no_ezo ");
     CHECK(values == "ok uncalibrated ");
     CHECK(std::string(source_name(Source::Sensor)) + source_name(Source::Last) + source_name(Source::Fixed) == "sensorlastfixed");
@@ -374,6 +380,329 @@ static void test_task() {
     ezosim::g_disturbed = 0;
 }
 
+// ---------------------------------------------------------------------------
+using Action = cal::Request::Action;
+using CalState = cal::State;
+
+static cal::Error ask(Action a) { return cal::request({.action = a}); }
+static cal::Error start_cal(uint8_t points) { return cal::request({.action = Action::Start, .points = points}); }
+static cal::Error store(float value, bool force = false) {
+    return cal::request({.action = Action::Store, .has_value = true, .value = value, .force = force});
+}
+static bool is(CalState s, cal::Failure f = cal::Failure::None) { return cal::status().state() == s && cal::status().failure() == f; }
+static bool pending() {  // in the flash
+    const auto it = flashsim::g_flash.find("cal_before");
+    return it != flashsim::g_flash.end() && it->second.at(2);
+}
+
+// An EZO pH with a probe that has been in the tank for long. Its calibration is old, it shows 8.29
+// instead of 8.2.
+static void in_the_tank() {
+    auto& ph = ezosim::g_ezo;
+    ph = ezosim::Circuit{};
+    ph.probe.connected = true;
+    ph.probe.dip(8.2, 25, 0.01);
+    ph.cal = {.offset = 0, .acid = 97, .base = 98};
+    ph.points = 2;
+    ph.power_on();
+    sensor(25);
+}
+// The probe and the sensor, into another solution
+static void dip(double solution, float celsius) {
+    ezosim::g_ezo.probe.dip(solution, static_cast<double>(celsius));
+    sensor(celsius);
+}
+
+static void test_calibrating() {
+    std::printf("Probe: calibrating\n");
+    using cal::Error;
+    using cal::Failure;
+    constexpr uint8_t mid = cal::bit(ezo::Point::Mid), high = cal::bit(ezo::Point::High);
+    auto& ph = ezosim::g_ezo;
+    static int written = 0, commits = 0, readings = 0;
+    in_the_tank();
+    CHECK(is(CalState::Idle));
+    play({
+        {20, [&] {
+             CHECK(shows(State::Ok, 8.29) && status().points == 2);
+             written = ph.written;
+             commits = flashsim::g_commits;
+             CHECK(start_cal(0) == Error::None && is(CalState::Preparing) && start_cal(0) == Error::Running);
+         }},
+        {8, [&] {
+             CHECK(is(CalState::Waiting) && cal::status().can_restore() && ph.written == written);
+             CHECK(status().state == State::Calibrating && json(status()).find(R"("ph":null)") != std::string::npos);
+             readings = ph.readings;
+             dip(7.02, 20);
+         }},
+        {90, [&] {
+             CHECK(cal::status().fits() && cal::status().steady_percent() == 100 && near(ph.temperature, 20));
+             CHECK(std::abs(ph.readings - readings - 45) <= 1);
+             CHECK(flashsim::g_commits == commits && store(7.02f) == Error::None && is(CalState::Storing));
+         }},
+        {8, [&] {
+             CHECK(is(CalState::Waiting) && cal::status().at() == 1 && pending() && ph.points == 1);
+             dip(10.06, 20);
+         }},
+        {90, [&] { CHECK(near(cal::status().reading(), 9.82, 0.01) && store(10.06f) == Error::None); }},
+        {8, [&] {
+             CHECK(is(CalState::Done) && !pending() && ph.points == 2 && status().state == State::Calibrating);
+             CHECK(ph.points_stored == "mid 7.02 in 7.02, high 10.06 in 10.06, ");
+             CHECK(flashsim::g_commits == commits + 2);
+             dip(8.2, 25);
+         }},
+        {45, [&] {
+             CHECK(near(cal::status().reading(), 8.2, 0.003));
+             CHECK(ask(Action::Finish) == Error::None && is(CalState::Idle));
+         }},
+        {3, [&] { CHECK(!has_value(status().state)); }},
+        {17, [&] { CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.003) && status().points == 2); }},
+
+        // given up in the middle: what it had before is there again
+        {1, [&] { CHECK(start_cal(0) == Error::None); }},
+        {8, [&] { dip(7, 21); }},
+        {90, [&] { CHECK(store(7) == Error::None); }},
+        {8, [&] { CHECK(ph.points == 1 && ask(Action::Cancel) == Error::None && is(CalState::Restoring) && pending()); }},
+        {8, [&] {
+             CHECK(is(CalState::Idle) && !pending() && ph.points == 2 && status().state != State::Calibrating);
+             dip(8.2, 25);
+         }},
+        {45, [&] { CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.003) && status().points == 2); }},
+
+        // one point again. The settings say in between that there is no EZO: it is finished first.
+        {1, [&] { CHECK(start_cal(high) == Error::None); }},
+        {8, [&] {
+             g_config.temperature_only = true;
+             dip(10, 25);
+         }},
+        {90, [&] { CHECK(store(10) == Error::None); }},
+        {8, [&] { CHECK(is(CalState::Done) && status().state == State::Calibrating && ask(Action::Finish) == Error::None); }},
+        {4, [&] {
+             CHECK(status().state == State::Off && start_cal(0) == Error::NoEzo);
+             g_config = {};
+             dip(8.2, 25);
+         }},
+        {40, [&] {
+             CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.003));
+             CHECK(ask(Action::Clear) == Error::None && is(CalState::Clearing));
+         }},
+        {15, [&] {
+             CHECK(is(CalState::Idle) && ph.points == 0 && status().state == State::Uncalibrated);
+             CHECK(start_cal(high) == Error::InvalidPoints);
+         }},
+    });
+
+    // the power fails with half a calibration, and it does not come back with the EZO at first
+    in_the_tank();
+    play({
+        {20, [&] {
+             CHECK(shows(State::Ok, 8.29));
+             CHECK(start_cal(0) == Error::None);
+         }},
+        {8, [&] { dip(7, 25); }},
+        {90, [&] { CHECK(store(7) == Error::None); }},
+        {8, [&] {
+             CHECK(ph.points == 1 && pending());
+             ph.plugged_in = false;
+         }},
+    });
+    CHECK(ask(Action::Cancel) == Error::None);  // it is forgotten with the restart
+    start();
+    CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::Starting);
+    play({
+        {10, [&] {
+             CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::NoEzo);
+             CHECK(ask(Action::Cancel) == Error::Busy && start_cal(0) == Error::Running);
+             g_config.temperature_only = true;  // perhaps there is none any more
+         }},
+        {10, [&] {
+             CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::Off && pending());
+             g_config = {};
+             dip(8.2, 25);
+             ph.plugged_in = true;
+             ph.power_on();
+         }},
+        {45, [&] {
+             CHECK(is(CalState::Idle, Failure::Interrupted) && !pending() && ph.points == 2);
+             CHECK(shows(State::Ok, 8.29) && status().points == 2);
+             CHECK(start_cal(0) == Error::None);
+         }},
+        // the same with an EZO for something else afterwards: it does not get it
+        {8, [&] { dip(7, 25); }},
+        {90, [&] { CHECK(store(7) == Error::None); }},
+        {8, [&] {
+             CHECK(pending() && ask(Action::Cancel) == Error::None);
+             ph.plugged_in = false;
+         }},
+        {10, [&] {
+             CHECK(is(CalState::Restoring) && pending());
+             ph = ezosim::Circuit{};
+             ph.type = "EC";
+             ph.power_on();
+         }},
+        {15, [&] {
+             CHECK(is(CalState::Idle, Failure::NotRestored) && !pending() && ph.last_command.find("Import") == std::string::npos);
+             CHECK(status().ezo.kind == Kind::Ec);
+         }},
+    });
+
+    // old firmware: it cannot be given back. The circuit refuses the point above pH 7 alone, although
+    // this probe is so good that it nearly shows 10. The temperature sensor fails.
+    in_the_tank();
+    ph.firmware = "1.98";
+    ph.high_needs_low = true;
+    ph.probe.base = 99.5;
+    play({
+        {20, [&] { CHECK(start_cal(0) == Error::None); }},
+        {8, [&] {
+             CHECK(is(CalState::Waiting) && !cal::status().can_restore());
+             dip(7, 25);
+             g_sensor = {temperature::State::NoSensor, 0, -1};
+         }},
+        {90, [&] {
+             CHECK(!cal::status().has_celsius() && store(7) == Error::NoTemperature);
+             CHECK(cal::request({.action = Action::Store, .source = cal::Request::Celsius::Typed, .celsius = 25}) == Error::None);
+         }},
+        {8, [&] {
+             CHECK(cal::status().at() == 1 && !pending());
+             dip(10, 25);
+         }},
+        {90, [&] { CHECK(store(10) == Error::None); }},
+        {8, [&] {
+             CHECK(is(CalState::Waiting, Failure::NotStored) && cal::status().at() == 1);
+             CHECK(ask(Action::Cancel) == Error::None && is(CalState::Idle, Failure::NotRestored));
+         }},
+    });
+
+    // an EZO that was not calibrated is as before afterwards, with old firmware too
+    for (const char* firmware : {"1.98", "2.17"}) {
+        in_the_tank();
+        ph.firmware = firmware;
+        ph.points = 0;
+        ph.cal = {};
+        play({
+            {20, [&] { CHECK(status().state == State::Uncalibrated && start_cal(0) == Error::None); }},
+            {8, [&] {
+                 CHECK(is(CalState::Waiting) && cal::status().can_restore());
+                 dip(7, 25);
+             }},
+            {90, [&] { CHECK(store(7) == Error::None); }},
+            {8, [&] { CHECK(ph.points == 1 && pending() && ask(Action::Cancel) == Error::None); }},
+            {8, [&] {
+                 CHECK(is(CalState::Idle) && ph.points == 0 && near(static_cast<float>(ph.cal.offset), 0) && !pending());
+             }},
+        });
+    }
+
+    // an EZO that is there but does not take its calibration back: it does not go on for ever
+    in_the_tank();
+    ph.import_is_silent = true;
+    play({
+        {20, [&] { CHECK(start_cal(0) == Error::None); }},
+        {8, [&] { dip(7, 25); }},
+        {90, [&] { CHECK(store(7) == Error::None); }},
+        {8, [&] { CHECK(ask(Action::Cancel) == Error::None); }},
+        {20, [&] { CHECK(is(CalState::Restoring) && pending()); }},
+        {60, [&] {
+             CHECK(is(CalState::Idle, Failure::NotRestored) && !pending() && status().points == 1);
+             CHECK(start_cal(0) == Error::None);  // the next time it only takes a while
+         }},
+        {90, [&] { CHECK(store(7) == Error::None); }},
+        {8, [&] { CHECK(ask(Action::Cancel) == Error::None); }},
+        {10, [&] {
+             CHECK(is(CalState::Restoring));
+             ph.import_is_silent = false;
+         }},
+        {20, [&] { CHECK(is(CalState::Idle) && status().points == 1); }},
+    });
+
+    // the probe is taken out in the last moment; and the EZO understands another value
+    in_the_tank();
+    play({
+        {20, [&] { CHECK(start_cal(mid) == Error::None); }},
+        {8, [&] { dip(7, 25); }},
+        {90, [&] {
+             CHECK(store(7) == Error::None);
+             dip(4, 25);
+             ph.probe.dip(4, 25, 0.01);
+         }},
+        {8, [&] {
+             CHECK(is(CalState::Waiting, Failure::NotStored) && ph.points_stored.empty() && !pending());
+             dip(7, 25);
+             ph.sent = "Cal,mid,7.00";
+             ph.received = "Cal,mid,5.00";
+         }},
+        {90, [&] { CHECK(store(7) == Error::None); }},
+        {8, [&] {
+             CHECK(is(CalState::Waiting, Failure::NotStored) && ph.points_stored == "mid 5.00 in 7.00, " && pending());
+             ph.sent = "";
+         }},
+        {90, [&] { CHECK(!cal::status().fits() && ask(Action::Cancel) == Error::None); }},
+        {8, [&] { CHECK(is(CalState::Idle) && near(static_cast<float>(ph.cal.offset), 0)); }},
+        {8, [&] { ph.plugged_in = false; }},
+        {10, [&] { CHECK(status().state == State::NoEzo && start_cal(mid) == Error::NoEzo && is(CalState::Idle)); }},
+    });
+
+    // the EZO is taken out while it waits; and the calibration is forgotten
+    in_the_tank();
+    play({
+        {20, [&] { CHECK(start_cal(mid) == Error::None); }},
+        {20, [&] {
+             CHECK(cal::status().has_reading());
+             ph.plugged_in = false;
+         }},
+        {10, [&] {
+             CHECK(!cal::status().has_reading() && status().state == State::NoEzo && is(CalState::Waiting));
+             CHECK(store(7, true) == Error::NotSteady);
+             ph.plugged_in = true;
+             ph.power_on();
+             dip(7, 25);
+         }},
+        {20, [&] {
+             CHECK(cal::status().has_reading() && status().state == State::Calibrating && store(7, true) == Error::None);
+         }},
+        {8, [&] {
+             CHECK(is(CalState::Done) && ask(Action::Finish) == Error::None);
+             dip(8.2, 25);
+         }},
+        {20, [&] { CHECK(status().state == State::Ok && status().points == 1 && start_cal(mid) == Error::None); }},
+        {1790, [&] { CHECK(is(CalState::Waiting)); }},
+        {20, [&] { CHECK(is(CalState::Idle, Failure::Forgotten)); }},
+        {20, [&] { CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.12)); }},
+    });
+
+    // noise on the line, about one byte of 500 is wrong: it takes longer, but in the end the EZO has
+    // the right points or what it had before
+    static int stored = 0, restored = 0;
+    for (int i = 0; i < 40; ++i) {
+        ezosim::g_disturbed = 0;
+        in_the_tank();
+        const bool cancel = i % 2;
+        std::vector<Step> steps = {
+            {20, [&] {
+                 ezosim::g_disturbed = 500;
+                 CHECK(start_cal(mid) == Error::None);
+             }},
+            {30, [&] { dip(7, 25); }},
+            {90, [&] { store(7, true); }},
+        };
+        if (cancel) steps.push_back({15, [&] { ask(Action::Cancel); }});
+        steps.push_back({60, [&] {
+                             const auto offset = static_cast<float>(ph.cal.offset);
+                             stored += is(CalState::Done);
+                             restored += is(CalState::Idle);
+                             CHECK(!is(CalState::Done) || near(offset, -9.4, 0.3));
+                             CHECK(!is(CalState::Idle) || near(offset, 0));
+                             ask(Action::Finish), ask(Action::Cancel);
+                         }});
+        steps.push_back({60, [] {}});
+        play(std::move(steps));
+    }
+    ezosim::g_disturbed = 0;
+    CHECK(stored >= 18 && restored >= 18);
+    CHECK(flashsim::g_open == 0);
+}
+
 int main() {
     test_filter();
     test_plausible();
@@ -381,6 +710,7 @@ int main() {
     test_compensation();
     test_json();
     test_task();
+    test_calibrating();
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

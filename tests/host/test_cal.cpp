@@ -1,0 +1,458 @@
+// SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Host tests of the course of a calibration (meter/cal_core.h) and its JSON (meter/cal_json.h).
+// With the EZO: test_probe.cpp.
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <set>
+#include <string>
+
+#include "meter/cal_json.h"
+
+using namespace meter::cal;
+using Action = Request::Action;
+using Celsius = Request::Celsius;
+
+static int g_checks = 0, g_fail = 0;
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        ++g_checks;                                                          \
+        if (!(cond)) {                                                       \
+            ++g_fail;                                                        \
+            std::printf("  FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);    \
+        }                                                                    \
+    } while (0)
+
+static bool near(float a, double b, double tolerance = 0.002) { return std::fabs(static_cast<double>(a) - b) <= tolerance; }
+
+// ---------------------------------------------------------------------------
+// A run with its time. The tick counter starts again at 0 in the middle of every test.
+struct Bench {
+    Run run;
+    uint32_t now = UINT32_MAX - 100000;
+    Kind kind = Kind::Ph;
+    int points = 0;
+    bool has_sensor = true;
+    float celsius = 21;
+
+    Error ask(Request r) { return run.request(r, kind, points, now); }
+    Error ask(Action a) { return ask(Request{.action = a}); }
+    Error start(uint8_t which = 0) { return ask({.action = Action::Start, .points = which}); }
+    Error store(float value, bool force = false) {
+        return ask({.action = Action::Store, .has_value = true, .value = value, .force = force});
+    }
+    // Readings every 2 s
+    void read(float value, int seconds) {
+        for (int i = 0; i < seconds; i += 2) {
+            now += 2000;
+            run.sensor(has_sensor, celsius, now);
+            run.tick(now);
+            run.add(value, now);
+        }
+    }
+    // Started, and the calibration of the EZO is saved
+    static Bench waiting(uint8_t which = 0, bool can_restore = true) {
+        Bench b;
+        b.points = 2;
+        CHECK(b.start(which) == Error::None && b.run.state() == State::Preparing);
+        b.run.prepared(can_restore);
+        CHECK(b.run.state() == State::Waiting);
+        return b;
+    }
+};
+
+static std::string steps(const Run& r) {
+    std::string s;
+    for (int i = 0; i < r.count(); ++i) {
+        char text[32];
+        std::snprintf(text, sizeof(text), "%s %.2f%s", meter::ezo::point_name(r.step(i).point),
+                      static_cast<double>(r.step(i).value), r.step(i).stored ? "*" : "");
+        s += (i ? ", " : "") + std::string(text);
+    }
+    return s;
+}
+
+static void test_names() {
+    std::string names;
+    for (State s : {State::Idle, State::Preparing, State::Waiting, State::Storing, State::Done, State::Restoring, State::Clearing})
+        names += std::string(state_name(s)) + " ";
+    CHECK(names == "idle preparing waiting storing done restoring clearing ");
+    names.clear();
+    for (Failure f : {Failure::NotStored, Failure::NotRestored, Failure::NotCleared, Failure::Forgotten, Failure::Interrupted})
+        names += std::string(failure_name(f)) + " ";
+    CHECK(names == "not_stored not_restored not_cleared forgotten interrupted " && !failure_name(Failure::None));
+
+    std::set<std::string> codes;
+    for (int e = 1; e <= static_cast<int>(Error::WrongSolution); ++e) {
+        const ErrorText t = error_text(static_cast<Error>(e));
+        CHECK(*t.message && *t.code && std::string(t.code).find_first_not_of("abcdefghijklmnopqrstuvwxyz_") == std::string::npos);
+        CHECK((t.code == std::string("invalid_param")) == is_invalid(static_cast<Error>(e)));
+        codes.insert(t.code);
+    }
+    CHECK(codes.size() == static_cast<size_t>(Error::WrongSolution) - 1);  // both invalid ones have the same
+}
+
+static void test_steady() {
+    std::printf("Calibrating: steady values\n");
+    Steady s;
+    CHECK(s.ms() == 0);
+    uint32_t t = UINT32_MAX - 5000;
+    for (float v : {7.000f, 7.004f, 6.996f, 7.001f, 7.005f}) s.add(v, 0.01f, t += 2000);
+    CHECK(s.ms() == 8000);
+    s.add(7.007f, 0.01f, t += 2000);  // 0.011 above the lowest: it starts again from here
+    CHECK(s.ms() == 0);
+    s.add(7.000f, 0.01f, t += 2000);
+    CHECK(s.ms() == 2000);
+    // slowly on, always less than the band from one to the next
+    for (int i = 1; i <= 20; ++i) s.add(7.0f + 0.004f * static_cast<float>(i), 0.01f, t += 2000);
+    CHECK(s.ms() <= 4000);
+    s.clear();
+    CHECK(s.ms() == 0);
+    s.add(4, 0.01f, t += 2000);
+    CHECK(s.ms() == 0);
+}
+
+static void test_start() {
+    std::printf("Calibrating: points\n");
+    const auto points = [](Request r, int calibrated = 0) {
+        Bench b;
+        b.points = calibrated;
+        const Error e = b.ask(r);
+        CHECK((e == Error::None) == (b.run.state() == State::Preparing));
+        return e == Error::None ? steps(b.run) : std::string(error_text(e).code) + " " + error_text(e).message;
+    };
+    CHECK(points({}) == "mid 7.00, high 10.00");
+    CHECK(points({.water = Water::Fresh}) == "mid 7.00, low 4.00");
+    constexpr uint8_t mid = bit(Point::Mid), low = bit(Point::Low), high = bit(Point::High);
+    CHECK(points({.points = high | low | mid, .water = Water::Fresh}) == "mid 7.00, low 4.00, high 10.00");
+    CHECK(points({.points = mid}) == "mid 7.00");
+    // the other points without pH 7 only change a calibration that is already there
+    CHECK(points({.points = high}) == "invalid_param points" && points({.points = high}, 1) == "high 10.00");
+    CHECK(points({.points = low | high}, 2) == "low 4.00, high 10.00");
+    for (Point p : {Point::Dry, Point::Single})
+        CHECK(points({.points = static_cast<uint8_t>(mid | bit(p))}, 2) == "invalid_param points");
+
+    Bench b;
+    for (Kind k : {Kind::None, Kind::Other}) {
+        b.kind = k;
+        CHECK(b.start() == Error::NoEzo && b.ask(Action::Clear) == Error::NoEzo && b.run.state() == State::Idle);
+    }
+    for (Action a : {Action::Set, Action::Store, Action::Cancel, Action::Finish}) CHECK(b.ask(a) == Error::NotRunning);
+    b.kind = Kind::Ph;
+    CHECK(b.start() == Error::None && b.start() == Error::Running && b.ask(Action::Clear) == Error::Running);
+}
+
+static void test_course() {
+    std::printf("Calibrating: course\n");
+    Bench b;
+    CHECK(b.start() == Error::None);
+    for (Action a : {Action::Set, Action::Store, Action::Finish}) CHECK(b.ask(a) == Error::Busy);
+    b.read(7.1f, 20);
+    CHECK(!b.run.has_reading());  // nothing counts before it is saved
+    b.run.prepared(true);
+    CHECK(b.run.state() == State::Waiting && b.run.can_restore() && b.run.at() == 0);
+    CHECK(b.ask(Action::Finish) == Error::PointsMissing);
+
+    b.read(7.12f, 6);
+    CHECK(!b.run.has_reading() && !b.run.fits() && b.store(7, true) == Error::NotSteady);
+    b.read(7.12f, 2);
+    CHECK(b.run.has_reading() && near(b.run.reading(), 7.12) && b.run.fits() && b.run.steady_percent() == 0);
+    b.read(7.12f, 28);
+    CHECK(b.run.steady_percent() == 93 && b.store(7) == Error::NotSteady && b.run.state() == State::Waiting);
+    b.read(7.12f, 2);
+    CHECK(b.run.steady_percent() == 100);
+    CHECK(b.store(5.99f) == Error::InvalidValue && b.store(8.01f) == Error::InvalidValue && b.store(NAN) == Error::InvalidValue);
+    CHECK(b.store(7.02f) == Error::None && b.run.state() == State::Storing && steps(b.run) == "mid 7.02, high 10.00");
+    for (Action a : {Action::Set, Action::Store, Action::Cancel, Action::Finish}) CHECK(b.ask(a) == Error::Busy);
+    b.read(9, 40);  // a reading that was on its way
+    b.run.stored(true);
+    CHECK(b.run.state() == State::Waiting && b.run.at() == 1 && steps(b.run) == "mid 7.02*, high 10.00");
+    CHECK(!b.run.has_reading() && b.run.steady_percent() == 0);
+
+    // still in the first solution
+    b.read(7.02f, 60);
+    CHECK(b.run.steady_percent() == 100 && !b.run.fits() && b.store(10) == Error::WrongSolution);
+    CHECK(b.store(10, true) == Error::WrongSolution);
+    b.read(9.75f, 10);  // it only settles
+    CHECK(b.run.steady_percent() < 100 && b.ask(Action::Store) == Error::NotSteady);
+    b.read(9.75f, 60);
+    CHECK(b.ask({.action = Action::Set, .has_value = true, .value = 10.05f}) == Error::None);
+    CHECK(b.ask(Action::Store) == Error::None);  // with the value that was set
+    b.run.stored(true);
+    CHECK(b.run.state() == State::Done && b.run.at() == 2 && steps(b.run) == "mid 7.02*, high 10.05*");
+    CHECK(b.store(10) == Error::AllStored && b.ask(Action::Set) == Error::AllStored);
+    b.read(8.2f, 10);
+    CHECK(near(b.run.reading(), 8.2) && b.run.failure() == Failure::None);
+    CHECK(b.ask(Action::Finish) == Error::None && b.run.state() == State::Idle && b.run.failure() == Failure::None);
+}
+
+static void test_temperature() {
+    std::printf("Calibrating: temperature of the solution\n");
+    Bench b = Bench::waiting();
+    b.has_sensor = false;
+    b.read(7.1f, 60);
+    CHECK(!b.run.has_celsius() && near(b.run.compensation(), 25) && b.store(7) == Error::NoTemperature);
+    CHECK(b.ask({.action = Action::Set, .source = Celsius::Typed, .celsius = 19.5f}) == Error::None);
+    CHECK(b.run.has_celsius() && b.run.typed() && near(b.run.celsius(), 19.5) && near(b.run.compensation(), 19.5));
+    CHECK(b.store(7) == Error::None);  // only the reading has to stand still
+    b.run.stored(true);
+    CHECK(near(b.run.compensation(), 19.5));  // the next solution usually has the same
+
+    // a sensor in the solution has to stand still as well
+    b = Bench::waiting();
+    for (int i = 0; i < 40; ++i) {
+        b.celsius = 25 - 0.02f * static_cast<float>(i);
+        b.read(7.1f, 2);
+    }
+    CHECK(near(b.run.celsius(), 24.22) && !b.run.typed() && b.run.steady_percent() < 50 && b.store(7) == Error::NotSteady);
+    b.read(7.1f, 32);
+    CHECK(b.run.steady_percent() == 100);
+    // typed in all the same, because the sensor is somewhere else, and back
+    CHECK(b.ask({.action = Action::Set, .source = Celsius::Typed, .celsius = 22}) == Error::None);
+    b.read(7.1f, 2);
+    CHECK(near(b.run.celsius(), 22));
+    CHECK(b.ask({.action = Action::Set, .source = Celsius::Sensor}) == Error::None && near(b.run.celsius(), 24.22));
+    b.has_sensor = false;  // it fails
+    b.read(7.1f, 2);
+    CHECK(!b.run.has_celsius() && b.store(7) == Error::NoTemperature);
+}
+
+static void test_solutions() {
+    std::printf("Calibrating: right and wrong solutions\n");
+    // the reading in a solution, and whether it can be the one that is expected
+    constexpr uint8_t mid = bit(Point::Mid), low = bit(Point::Low), high = bit(Point::High);
+    const struct {
+        uint8_t point;
+        float value, reading;
+        bool fits;
+    } kCases[] = {
+        {mid, 7, 7.95f, true},      {mid, 7, 6.05f, true},    {mid, 7, 8.2f, false},    // sea water
+        {mid, 7, 4.3f, false},      {mid, 7, 9.7f, false},    {high, 10, 9.76f, true},  // 92 % slope
+        {high, 10, 9.12f, true},    {high, 10, 9.0f, false},  {high, 10, 8.2f, false},  // sea water
+        {high, 10, 7.02f, false},   {high, 10, 4.2f, false},  {high, 9, 8.85f, true},
+        {high, 9, 8.3f, false},     {high, 9, 9.8f, false},   {low, 4, 4.24f, true},
+        {low, 4, 4.88f, true},      {low, 4, 7.0f, false},    {low, 4, 9.76f, false},
+        {low, 4, 3.2f, false},
+    };
+    for (const auto& c : kCases) {
+        Bench b = Bench::waiting(c.point);
+        CHECK(b.ask({.action = Action::Set, .has_value = true, .value = c.value}) == Error::None);
+        b.read(c.reading, 60);
+        CHECK(b.run.fits() == c.fits);
+        CHECK(b.ask(Action::Store) == (c.fits ? Error::None : Error::WrongSolution));
+    }
+
+    // what the EZO has to show afterwards; at 5 °C one with old firmware is 0.2 off in pH 10
+    Bench b = Bench::waiting(high);
+    b.celsius = 25;
+    b.read(9.7f, 2);
+    CHECK(b.run.confirms(10.09f) && b.run.confirms(9.91f) && !b.run.confirms(10.11f) && !b.run.confirms(9.7f));
+    b.celsius = 5;
+    b.read(9.7f, 2);
+    CHECK(b.run.confirms(10.25f) && b.run.confirms(9.75f) && !b.run.confirms(10.35f) && !b.run.confirms(NAN));
+}
+
+static void test_giving_up() {
+    std::printf("Calibrating: giving up\n");
+    const auto store = [](Bench& b, float reading) {
+        b.read(reading, 60);
+        CHECK(b.ask(Action::Store) == Error::None);
+    };
+    // nothing has been stored yet: there is nothing to give back
+    Bench b;
+    CHECK(b.start() == Error::None && b.ask(Action::Cancel) == Error::None && b.run.state() == State::Idle);
+    b.run.prepared(true);  // it was still reading it out
+    CHECK(b.run.state() == State::Idle);
+    b = Bench::waiting();
+    CHECK(b.ask(Action::Cancel) == Error::None && b.run.state() == State::Idle && b.run.failure() == Failure::None);
+
+    // with one point, and with all of them
+    for (int n : {1, 2}) {
+        for (bool ok : {true, false}) {
+            b = Bench::waiting();
+            store(b, 7.1f);
+            b.run.stored(true);
+            if (n == 2) store(b, 9.8f), b.run.stored(true);
+            CHECK(b.run.state() == (n == 2 ? State::Done : State::Waiting));
+            CHECK(b.ask(Action::Cancel) == Error::None && b.run.state() == State::Restoring);
+            CHECK(b.ask(Action::Cancel) == Error::Busy && b.start() == Error::Running);
+            b.run.restored(ok);
+            CHECK(b.run.state() == State::Idle && b.run.failure() == (ok ? Failure::None : Failure::NotRestored));
+        }
+    }
+    // an EZO with old firmware has lost what it had
+    b = Bench::waiting(0, false);
+    store(b, 7.1f);
+    b.run.stored(true);
+    CHECK(b.ask(Action::Cancel) == Error::None && b.run.state() == State::Idle && b.run.failure() == Failure::NotRestored);
+    CHECK(b.start() == Error::None && b.run.failure() == Failure::None);
+
+    // the EZO refuses a point: once more, or give up. It may have lost its points nevertheless.
+    b = Bench::waiting();
+    store(b, 7.1f);
+    b.run.stored(false);
+    CHECK(b.run.state() == State::Waiting && b.run.failure() == Failure::NotStored && b.run.at() == 0 && !b.run.has_reading());
+    store(b, 7.1f);
+    CHECK(b.run.failure() == Failure::None);
+    b.run.stored(false);
+    CHECK(b.ask(Action::Cancel) == Error::None && b.run.state() == State::Restoring && b.run.failure() == Failure::None);
+
+    // one or two answers are missing now and then, or the EZO is gone
+    b = Bench::waiting();
+    for (int i = 0; i < 8; ++i) {
+        b.read(7.1f, 8);
+        b.run.no_reading(), b.run.no_reading();
+    }
+    CHECK(b.run.has_reading() && b.run.steady_percent() == 100);
+    b.run.no_reading();
+    CHECK(!b.run.has_reading() && b.run.steady_percent() == 0 && b.ask(Action::Store) == Error::NotSteady);
+
+    // nobody goes on for half an hour
+    constexpr int kMinute = 60;
+    b = Bench::waiting();
+    b.read(7.1f, 29 * kMinute);
+    CHECK(b.store(9) == Error::InvalidValue);  // also a request that is refused shows that somebody is there
+    b.read(7.1f, 30 * kMinute - 2);
+    CHECK(b.run.state() == State::Waiting);
+    b.read(7.1f, 2);
+    CHECK(b.run.state() == State::Idle && b.run.failure() == Failure::Forgotten);
+    b = Bench::waiting();
+    store(b, 7.1f);
+    b.run.stored(true);
+    b.read(7.1f, 30 * kMinute);
+    CHECK(b.run.state() == State::Restoring);
+    b.run.restored(true);
+    CHECK(b.run.state() == State::Idle && b.run.failure() == Failure::Forgotten);
+    b = Bench::waiting(bit(Point::Mid));  // with all points it keeps them
+    store(b, 7.1f);
+    b.run.stored(true);
+    b.read(8.2f, 30 * kMinute);
+    CHECK(b.run.state() == State::Idle && b.run.failure() == Failure::None);
+
+    // after a power cut
+    Run r;
+    r.resume();
+    CHECK(r.state() == State::Restoring && r.failure() == Failure::Interrupted);
+    r.tick(Run::kForgottenMs * 3);
+    CHECK(r.state() == State::Restoring);
+    r.restored(true);
+    CHECK(r.state() == State::Idle && r.failure() == Failure::Interrupted);
+}
+
+static void test_clear() {
+    Bench b;
+    for (bool ok : {false, true}) {
+        CHECK(b.ask(Action::Clear) == Error::None && b.run.state() == State::Clearing);
+        CHECK(b.ask(Action::Cancel) == Error::NotRunning && b.start() == Error::Running);
+        b.run.cleared(ok);
+        CHECK(b.run.state() == State::Idle && b.run.failure() == (ok ? Failure::None : Failure::NotCleared));
+    }
+    // what the EZO has done only counts when it was asked for
+    b = Bench::waiting();
+    b.run.stored(true), b.run.restored(false), b.run.cleared(false), b.run.prepared(false);
+    CHECK(b.run.state() == State::Waiting && b.run.at() == 0 && b.run.can_restore() && b.run.failure() == Failure::None);
+}
+
+// ---------------------------------------------------------------------------
+static std::string json(const Run& r) {
+    lgal::Json j;
+    j.obj();
+    write(j, r);
+    j.end();
+    return j.str();
+}
+
+static void test_json() {
+    std::printf("Calibrating: JSON\n");
+    Bench b;
+    CHECK(json(b.run) == R"({"state":"idle","failure":null})");
+    CHECK(b.start() == Error::None);
+    b.has_sensor = false;
+    b.run.prepared(false);
+    CHECK(json(b.run) ==
+          R"({"state":"waiting","failure":null,"kind":"ph","can_restore":false,"steps":[{"point":"mid","value":7.00,"stored":false},)"
+          R"({"point":"high","value":10.00,"stored":false}],"step":0,"reading":null,"steady":0,"fits":null,)"
+          R"("solution":{"celsius":null,"source":null}})");
+    CHECK(b.ask({.action = Action::Set, .source = Celsius::Typed, .celsius = 21.5f}) == Error::None);
+    b.read(7.1234f, 26);
+    CHECK(json(b.run).find(R"("step":0,"reading":7.123,"steady":60,"fits":true,"solution":{"celsius":21.50,"source":"typed"}})") !=
+          std::string::npos);
+    b.read(7.1234f, 12);
+    CHECK(b.ask(Action::Store) == Error::None);
+    b.run.stored(false);
+    CHECK(json(b.run).find(R"({"state":"waiting","failure":"not_stored",)") == 0);
+
+    b = Bench::waiting(bit(Point::Mid));
+    b.read(7, 60);
+    CHECK(b.ask(Action::Store) == Error::None);
+    b.run.stored(true);
+    b.read(8.2f, 20);
+    CHECK(json(b.run) ==
+          R"({"state":"done","failure":null,"kind":"ph","can_restore":true,"steps":[{"point":"mid","value":7.00,"stored":true}],)"
+          R"("step":null,"reading":8.200,"steady":null,"fits":null,"solution":{"celsius":21.00,"source":"sensor"}})");
+    b.run.resume();
+    CHECK(json(b.run).find(R"({"state":"restoring","failure":"interrupted","kind":null,"can_restore":true,"steps":[],"step":null,)") == 0);
+}
+
+// The request, or the member that is refused
+static std::string request(const char* body) {
+    lgal::JsonToken tok[24];
+    lgal::JsonReader doc;
+    CHECK(doc.parse(body, std::strlen(body), tok, 24));
+    Request r;
+    r.points = 77;
+    const char* field = nullptr;
+    if (!parse(doc.root(), &r, &field)) {
+        CHECK(r.points == 77 && field);
+        return field ? field : "";
+    }
+    CHECK(!field);
+    char text[96];
+    std::snprintf(text, sizeof(text), "%d points %02x %s value %s%.2f celsius %d %.2f%s", static_cast<int>(r.action), r.points,
+                  r.water == Water::Sea ? "sea" : "fresh", r.has_value ? "" : "none ", static_cast<double>(r.value),
+                  static_cast<int>(r.source), static_cast<double>(r.celsius), r.force ? " force" : "");
+    return text;
+}
+
+static void test_requests() {
+    CHECK(request(R"({"action":"start"})") == "0 points 00 sea value none 0.00 celsius 0 0.00");
+    CHECK(request(R"({"action":"start","water":"fresh"})") == "0 points 00 fresh value none 0.00 celsius 0 0.00");
+    CHECK(request(R"({"action":"start","water":"sea","points":["high","mid","mid"]})") ==
+          "0 points 05 sea value none 0.00 celsius 0 0.00");
+    CHECK(request(R"({"action":"start","points":["low","dry","single"]})") == "0 points 1a sea value none 0.00 celsius 0 0.00");
+    CHECK(request(R"({"action":"set","value":10.055,"celsius":0})") == "1 points 00 sea value 10.06 celsius 2 0.00");
+    CHECK(request(R"({"action":"store","value":7,"celsius":21.5,"force":true})") == "2 points 00 sea value 7.00 celsius 2 21.50 force");
+    CHECK(request(R"({"action":"set","celsius":null,"force":false})") == "1 points 00 sea value none 0.00 celsius 1 0.00");
+    CHECK(request(R"({"action":"cancel"})")[0] == '3' && request(R"({"action":"finish"})")[0] == '4');
+    CHECK(request(R"({"action":"clear","other":[1,2]})")[0] == '5');
+
+    for (const char* body : {"{}", "[]", "7", R"({"action":"stop"})", R"({"action":1})", R"({"action":null})"})
+        CHECK(request(body) == "action");
+    for (const char* v : {"[]", "\"mid\"", "[\"mid\",\"top\"]", "[7]", "[[\"mid\"]]", "null", "{\"mid\":1}"})
+        CHECK(request((std::string(R"({"action":"start","points":)") + v + "}").c_str()) == "points");
+    for (const char* v : {"\"tap\"", "1", "null"})
+        CHECK(request((std::string(R"({"action":"start","water":)") + v + "}").c_str()) == "water");
+    for (const char* v : {"\"7\"", "null", "1e1", "true"})
+        CHECK(request((std::string(R"({"action":"store","value":)") + v + "}").c_str()) == "value");
+    for (const char* v : {"-0.01", "50.01", "\"21\"", "false"})
+        CHECK(request((std::string(R"({"action":"set","celsius":)") + v + "}").c_str()) == "celsius");
+    for (const char* v : {"1", "null", "\"yes\""})
+        CHECK(request((std::string(R"({"action":"store","force":)") + v + "}").c_str()) == "force");
+}
+
+int main() {
+    test_names();
+    test_steady();
+    test_start();
+    test_course();
+    test_temperature();
+    test_solutions();
+    test_giving_up();
+    test_clear();
+    test_json();
+    test_requests();
+    std::printf("%d checks, %d failed\n", g_checks, g_fail);
+    return g_fail ? 1 : 0;
+}

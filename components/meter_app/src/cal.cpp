@@ -1,0 +1,160 @@
+// SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "meter/cal.h"
+
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "lgal/nvs_blob.h"
+#include "meter/ezo.h"
+#include "meter/probe.h"
+#include "meter/temperature.h"
+
+namespace meter::cal {
+
+namespace {
+constexpr const char* TAG = "cal";
+constexpr const char* kNs = "meter";
+constexpr const char* kKey = "cal_before";
+constexpr uint16_t kVersion = 1;
+constexpr int kTries = 3;  // noise on the line can cost an answer
+constexpr int kRestores = 5;
+
+// What the EZO had before
+struct Before {
+    bool pending;  // the new calibration is not complete: the EZO has to get this one back
+    Kind kind;
+    ezo::Backup backup;  // empty: it was not calibrated
+};
+
+portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+Run s_run;
+Before s_before;  // these two only for the task
+int s_failed = 0;  // times it could not be given back
+
+uint32_t now_ms() { return xTaskGetTickCount() * portTICK_PERIOD_MS; }
+
+// Changes the run and gives back what it is then
+template <typename F>
+Run change(F f) {
+    portENTER_CRITICAL(&s_mux);
+    f(s_run);
+    const Run now = s_run;
+    portEXIT_CRITICAL(&s_mux);
+    return now;
+}
+
+void set_pending(bool pending) {
+    if (s_before.pending == pending) return;
+    s_before.pending = pending;
+    const esp_err_t err = lgal::nvs_blob::save(kNs, kKey, kVersion, s_before);
+    if (err != ESP_OK) ESP_LOGE(TAG, "flash: %s", esp_err_to_name(err));
+}
+
+bool read(float celsius, float* value) {
+    ezo::Reading r;
+    for (int i = 0; i < kTries; ++i) {
+        if (ezo::read(celsius, &r) != ESP_OK) continue;
+        *value = r.value;
+        return true;
+    }
+    return false;
+}
+
+void prepare(Kind kind) {
+    s_before = {false, kind, {}};
+    s_failed = 0;
+    esp_err_t err = ESP_FAIL;
+    for (int i = 0; i < kTries && err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED; ++i) {
+        int points = 0;
+        err = ezo::calibration(&points);
+        if (err == ESP_OK && points) err = ezo::back_up(&s_before.backup);
+    }
+    if (err != ESP_OK) ESP_LOGW(TAG, "the old calibration cannot be saved: %s", esp_err_to_name(err));
+    change([&](Run& r) { r.prepared(err == ESP_OK); });
+}
+
+// The EZO calibrates with the temperature of the last reading, and the probe has to be in the
+// solution still. Afterwards it has to show the value.
+bool store(const Run& run) {
+    const Step& s = run.current();
+    float before = 0, after = 0;
+    bool answers = read(run.compensation(), &before), ok = false;
+    if (answers && run.fits(before)) {
+        if (run.can_restore()) set_pending(true);
+        ok = ezo::calibrate(s.point, s.value) == ESP_OK;
+        answers = read(run.compensation(), &after);
+        ok = ok && answers && run.confirms(after);
+    }
+    ESP_LOGI(TAG, "%s %.2f at %.1f °C: %.3f before, %.3f now%s", ezo::point_name(s.point), static_cast<double>(s.value),
+             static_cast<double>(run.compensation()), static_cast<double>(before), static_cast<double>(after),
+             ok ? "" : ", not stored");
+    if (change([&](Run& r) { r.stored(ok); }).state() == State::Done) set_pending(false);
+    return answers;
+}
+
+// false: once more, as soon as the EZO answers again
+bool restore(Kind kind) {
+    bool ok = false;
+    if (kind == s_before.kind) {
+        ok = (s_before.backup.count ? ezo::restore(s_before.backup) : ezo::clear_calibration()) == ESP_OK;
+        if (!ok && ++s_failed < kRestores) return false;
+    }
+    set_pending(false);
+    change([&](Run& r) { r.restored(ok); });
+    ESP_LOGI(TAG, "old calibration %s", ok ? "given back" : "not taken back by the EZO");
+    return true;
+}
+}  // namespace
+
+void init() {
+    if (!lgal::nvs_blob::load(kNs, kKey, kVersion, &s_before)) s_before = {};
+    if (s_before.pending) change([](Run& r) { r.resume(); });
+}
+
+Error request(const Request& r) {
+    const probe::Status p = probe::status();
+    Error e = Error::None;
+    change([&](Run& run) { e = run.request(r, probe::has_ezo(p.state) ? p.ezo.kind : Kind::None, p.points, now_ms()); });
+    return e;
+}
+
+Run status() {
+    return change([](Run&) {});
+}
+
+bool running() { return status().state() != State::Idle; }
+
+bool step(Kind kind) {
+    const uint32_t now = now_ms();
+    const temperature::Status t = temperature::status();
+    const Run run = change([&](Run& r) {
+        r.sensor(t.state == temperature::State::Ok, t.celsius, now);
+        r.tick(now);
+    });
+    const bool there = kind != Kind::None;
+    switch (run.state()) {
+        case State::Idle: break;
+        case State::Preparing:
+            if (there) prepare(kind);
+            break;
+        case State::Waiting:
+        case State::Done: {
+            ezo::Reading reading;
+            const bool ok = there && ezo::read(run.compensation(), &reading) == ESP_OK;
+            change([&](Run& r) { ok ? r.add(reading.value, now_ms()) : r.no_reading(); });
+            return ok;
+        }
+        case State::Storing: return store(run);
+        case State::Restoring: return there && restore(kind);
+        case State::Clearing: {
+            const bool ok = there && ezo::clear_calibration() == ESP_OK;
+            change([&](Run& r) { r.cleared(ok); });
+            return ok;
+        }
+    }
+    return there;
+}
+
+}  // namespace meter::cal

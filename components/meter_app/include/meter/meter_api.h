@@ -6,6 +6,7 @@
 //
 //   GET      /api/v1/meter/state    current readings with their state (state_json.h)
 //   GET/PUT  /api/v1/meter/config   settings (config_core.h); PUT changes the members that are given
+//   GET/POST /api/v1/meter/cal      calibration (cal_json.h): how far it is, and the next action
 
 #include "esp_err.h"
 #include "esp_http_server.h"

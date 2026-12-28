@@ -3,7 +3,7 @@
 
 #pragma once
 // pH or conductivity from the EZO: a task looks for it and takes a reading every 2 s, compensated
-// with the temperature of temperature.h.
+// with the temperature of temperature.h. It also carries out a calibration (cal.h).
 
 #include "meter/ezo.h"
 #include "meter/probe_core.h"
