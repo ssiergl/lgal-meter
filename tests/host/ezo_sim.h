@@ -3,9 +3,12 @@
 
 #pragma once
 // Simulated EZO circuit on the UART, after the data sheets of the EZO pH (V 6.2, and that of the
-// first firmware) and the EZO EC (V 5.4). It has its own baud rate: with the wrong one both sides
-// only hear noise. Its functions stand in for the UART driver: to be included by one source file of
-// a test program.
+// first firmware) and the EZO EC (V 5.4), on calibrating also of the EZO Complete EC (V 1.3). It has
+// its own baud rate: with the wrong one both sides only hear noise. Its functions stand in for the
+// UART driver: to be included by one source file of a test program.
+//
+// It shows `value` as it is, or with `probe.connected` what a probe with its errors gives in a
+// solution, through the calibration that was stored.
 
 #include <strings.h>
 
@@ -13,15 +16,44 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "driver/uart.h"
 
 namespace ezosim {
 
 inline double g_now = 0;  // ms
+
+// A probe in the water or in a solution
+struct Probe {
+    bool connected = false;
+    // its errors: a pH probe that is new but not perfect, a conductivity probe that shows too much
+    double offset = -9.4, acid = 91.3, base = 92.1;  // mV in pH 7, % of the ideal slope
+    double factor = 1.2, leak = 3;                   // µS/cm more, also when it is dry
+
+    double celsius = 25;  // of the solution
+    // Into another solution: pH, or conductivity in µS/cm. The probe follows with this time constant.
+    void dip(double solution, double t = 25, double seconds = 4) {
+        from_ = level(), to_ = solution, since_ = g_now, tau_ = seconds * 1000;
+        celsius = t;
+    }
+    double level() const { return to_ + (from_ - to_) * std::exp((since_ - g_now) / tau_); }
+
+private:
+    double from_ = 7, to_ = 7, since_ = 0, tau_ = 1;
+};
+
+// What an EZO keeps of its calibration
+struct Calibration {
+    double points = 0;                          // as "Cal,?" shows them
+    double offset = 0, acid = 100, base = 100;  // pH
+    double dry = 0, low_at = 0, low = 0, high_at = 1, high = 1;  // EC: raw values and what to show there
+    double k = 1;
+};
 
 struct Circuit {
     std::string type = "pH", firmware = "2.17";
@@ -31,16 +63,24 @@ struct Circuit {
     bool continuous = true, ok = true;
     std::set<std::string> outputs = {"EC"};
     int points = 0;
+    Calibration cal;  // with a probe
     // the first firmware: other names for two commands, *OK before the answer
     bool old = false;
+    // not in the data sheets: does it take the high point of a pH calibration without the low one,
+    // is there a name in front of the answer to "Export,?", and does "Import" work as described?
+    bool high_needs_low = false, export_has_name = false, import_is_silent = false;
+    int export_strings = -1;  // so many instead of its own, such as 0 because it is not calibrated
+    std::string sent, received;  // noise on the line: this command arrives as that one
 
     float value = 7.5f, salinity = 35;
+    Probe probe;
     float temperature = 25;  // forgotten when it restarts
     bool asleep = false;
     double cut_at = 0;         // its supply fails for a moment at this time, 0 = not
     int readings = 0;          // asked for
     int written = 0;           // settings stored
     std::string last_command;  // understood or not
+    std::string points_stored;  // each with what the probe was in: "mid 7.00 in 7.00, "
 
     void power_on() {
         out_.clear();
@@ -63,7 +103,7 @@ struct Circuit {
             in_ += static_cast<char>(c);
             return;
         }
-        const std::string s = in_;
+        const std::string s = in_ == sent ? received : in_;
         in_.clear();
         last_command = s;
         execute(s);
@@ -109,11 +149,129 @@ private:
     };
     std::deque<Byte> out_;
     std::string in_;
-    double ready_at_ = 0, next_reading_ = 1000;
+    double ready_at_ = 0, next_reading_ = g_now + 1000;
+
+    bool since(double version) const { return std::atof(firmware.c_str()) >= version; }
+
+    // mV per pH of an ideal probe
+    static double nernst(double celsius) { return 59.16 * (273.15 + celsius) / 298.15; }
+    double signal() const {  // pH: mV of the probe
+        const double d = probe.level() - 7;
+        return probe.offset - d * nernst(probe.celsius) * (d < 0 ? probe.acid : probe.base) / 100;
+    }
+    double raw() const { return (probe.level() * probe.factor + probe.leak) * cal.k; }  // EC
+    double shown() const {
+        if (!probe.connected) return static_cast<double>(value);
+        if (type != "EC") {
+            const double d = (cal.offset - signal()) / nernst(static_cast<double>(temperature));
+            return 7 + d / (d < 0 ? cal.acid : cal.base) * 100;
+        }
+        const double x = std::fmax(raw() - cal.dry, 0);
+        const double us = x < cal.low_at ? x * cal.low / cal.low_at
+                                         : cal.low + (x - cal.low_at) * (cal.high - cal.low) / (cal.high_at - cal.low_at);
+        return us / (1 + 0.0191 * (static_cast<double>(temperature) - 25));
+    }
+
+    // "Cal,…" with a point
+    bool calibrate(const std::string& arg) {
+        const size_t comma = arg.find(',');
+        const bool named = comma != std::string::npos;
+        const std::string name = named ? arg.substr(0, comma) : arg == "dry" || arg == "clear" ? arg : "single";
+        const double n = std::atof(arg.c_str() + (named ? comma + 1 : 0));
+        if (name == "clear") {
+            points = 0;
+            cal = {.k = cal.k};
+            return true;
+        }
+        char note[48];
+        std::snprintf(note, sizeof(note), "%s %.2f in %.2f, ", name.c_str(), n, probe.level());
+        if (type != "EC") {
+            // before firmware 2.13 it took every buffer for one of 25 °C
+            const double slope = nernst(since(2.13) ? static_cast<double>(temperature) : 25), d = cal.offset - signal();
+            if (name == "mid") {
+                cal = {.offset = signal() + (n - 7) * slope};
+                points = 1;
+            } else if (name == "low" && points) {
+                cal.acid = d / (n - 7) / slope * 100;
+                if (points < 2) points = 2;
+            } else if (name == "high" && points && (points > 1 || !high_needs_low)) {
+                cal.base = d / (n - 7) / slope * 100;
+                points = cal.acid != 100 ? 3 : 2;
+            } else {
+                return false;
+            }
+        } else {
+            const double x = raw() - cal.dry;
+            if (name == "dry") {
+                cal.dry = raw();
+            } else if (name == "single" && n > 0 && x > 0) {
+                cal.low_at = cal.low = 0, cal.high_at = x, cal.high = n;
+                points = 1;
+            } else if (name == "low" && x > 0) {
+                next_low_at_ = x, next_low_ = n;  // no change yet
+            } else if (name == "high" && x > next_low_at_) {
+                cal.low_at = next_low_at_, cal.low = next_low_, cal.high_at = x, cal.high = n;
+                points = 2;
+            } else {
+                return false;
+            }
+        }
+        points_stored += note;
+        return true;
+    }
+    double next_low_at_ = 0, next_low_ = 0;
+
+    // The calibration as strings of hex digits, at the end a checksum
+    std::vector<std::string> exported() const {
+        Calibration c = cal;
+        c.points = points;
+        uint8_t bytes[sizeof(c) + 1] = {};
+        std::memcpy(bytes, &c, sizeof(c));
+        for (size_t i = 0; i < sizeof(c); ++i) bytes[sizeof(c)] = static_cast<uint8_t>(bytes[sizeof(c)] * 31 + bytes[i]);
+        std::vector<std::string> all(1);
+        for (uint8_t b : bytes) {
+            char hex[3];
+            std::snprintf(hex, sizeof(hex), "%02X", b);
+            if (all.back().size() == 12) all.emplace_back();
+            all.back() += hex;
+        }
+        return all;
+    }
+    size_t next_string_ = 0;
+    std::string imported_;
+
+    void import(const std::string& s) {
+        imported_ += s;
+        size_t size = 0;
+        for (const auto& e : exported()) size += e.size();
+        if (imported_.size() < size) return done();
+        std::vector<uint8_t> bytes;
+        for (size_t i = 0; i + 1 < imported_.size(); i += 2)
+            bytes.push_back(static_cast<uint8_t>(std::strtol(imported_.substr(i, 2).c_str(), nullptr, 16)));
+        imported_.clear();
+        uint8_t sum = 0;
+        for (size_t i = 0; i + 1 < bytes.size(); ++i) sum = static_cast<uint8_t>(sum * 31 + bytes[i]);
+        if (bytes.size() == sizeof(cal) + 1 && sum == bytes.back()) {
+            std::memcpy(&cal, bytes.data(), sizeof(cal));
+            points = static_cast<int>(cal.points);
+            done();
+        } else {
+            emit("*ER");
+        }
+        restart();
+    }
+
+    void restart() {
+        temperature = 25;
+        ready_at_ = g_now + 1000;
+        next_reading_ = ready_at_ + 1000;
+        emit("*RS", g_now + 200);
+        emit("*RE", ready_at_);
+    }
 
     std::string reading() const {
         char s[48];
-        std::snprintf(s, sizeof(s), type == "EC" ? "%.0f" : "%.3f", static_cast<double>(value));
+        std::snprintf(s, sizeof(s), type == "EC" ? "%.0f" : "%.3f", shown());
         if (type != "EC") return s;
         std::string all = outputs.count("EC") ? s : "";
         const auto add = [&](const char* name, const char* format, double v) {
@@ -121,7 +279,7 @@ private:
             std::snprintf(s, sizeof(s), format, v);
             all += (all.empty() ? "" : ",") + std::string(s);
         };
-        add("TDS", "%.0f", static_cast<double>(value) * 0.54);
+        add("TDS", "%.0f", shown() * 0.54);
         add("S", "%.2f", static_cast<double>(salinity));
         add("SG", "%.3f", 1.026);
         return all.empty() ? "no output" : all;
@@ -156,16 +314,44 @@ private:
             temperature = std::strtof(arg.c_str(), nullptr);
             return done();
         }
-        if (is("Cal") && query) return done((type == "EC" ? "?CAL," : "?Cal,") + std::to_string(points));
+        if (is("Cal")) {
+            if (query) return done((type == "EC" ? "?CAL," : "?Cal,") + std::to_string(points));
+            if (!calibrate(arg)) return emit("*ER");
+            ++written;
+            return done("", g_now + (type == "EC" ? 600 : 900));
+        }
+        if (is("Slope") && query && type != "EC") {
+            char text[48];
+            std::snprintf(text, sizeof(text), "?Slope,%.1f,%.1f", cal.acid, cal.base);
+            if (since(2.13)) std::snprintf(text + std::strlen(text), 16, ", %.2f", cal.offset);
+            return done(text);
+        }
+        if (is("K") && type == "EC") {
+            char text[24];
+            std::snprintf(text, sizeof(text), "?K,%.*f", cal.k < 1 ? 2 : 1, cal.k);
+            if (query) return done(text);
+            cal.k = std::atof(arg.c_str());
+            ++written;
+            return done();
+        }
+        if (is("Export") && since(2.10)) {
+            auto all = exported();
+            if (export_strings >= 0) all.resize(static_cast<size_t>(export_strings), "00");
+            if (query) {
+                size_t size = 0;
+                for (const auto& e : all) size += e.size();
+                return done((export_has_name ? "?Export," : "") + std::to_string(all.size()) + "," + std::to_string(size));
+            }
+            if (next_string_ < all.size()) return done(all[next_string_++]);
+            next_string_ = 0;
+            return emit("*DONE");
+        }
+        if (is("Import") && since(2.10)) return import_is_silent ? void() : import(arg);
         if (is(old ? "Serial" : "Baud") && !query) {
             done();
             baud = static_cast<uint32_t>(std::atoi(arg.c_str()));
             ++written;
-            temperature = 25;
-            ready_at_ = g_now + 1000;
-            next_reading_ = ready_at_ + 1000;
-            emit("*RS", g_now + 200);
-            return emit("*RE", ready_at_);
+            return restart();
         }
         if (is("O") && type == "EC") {
             if (query) {

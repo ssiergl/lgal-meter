@@ -537,6 +537,23 @@ planned.
 
 The calibration itself is stored in the EZO. The firmware only stores date, points and slope.
 
+The driver (`meter/ezo.h`) has the commands for it, the wizard is still missing:
+
+| Command | EZO | |
+|---|---|---|
+| `Cal,mid,<pH>` | pH | first point, at pH 7. It deletes the others |
+| `Cal,low,<pH>`, `Cal,high,<pH>` | pH | below and above pH 7. The EZO calculates these two sides separately, a point only changes its own |
+| `Cal,dry` | EC | first point, with the dry probe in the air |
+| `Cal,<µS/cm>` | EC | one solution |
+| `Cal,low,<µS/cm>`, `Cal,high,<µS/cm>` | EC | two solutions instead. The readings only change with the second one |
+| `Cal,?`, `Cal,clear` | both | how many points there are, delete them |
+| `Slope,?` | pH | slope below and above pH 7 in %, from firmware 2.13 on also the offset in pH 7 in mV. A side without a point has exactly 100 % |
+| `K,<n>` | EC | cell constant of the probe: 1.0 as delivered, 0.1 for water with little, 10 for water with very much salt |
+| `Export`, `Import,<text>` | both | the calibration out of the EZO as text and in again, from firmware 2.10 (2017) on. The EZO checks the text and restarts |
+
+An EZO pH only takes the temperature of the buffer into account from firmware 2.13 (2019) on, before that it
+calibrates as if every buffer had 25 °C. At 20 °C that makes 0.02 pH at pH 8.2.
+
 ### 7.3 Condition of the probe
 
 - Slope acid/base in % and zero offset in mV from `Slope,?`, with a history over several calibrations.

@@ -31,6 +31,7 @@ enum class Line : uint8_t {
     Ok,       // *OK: the command is done
     Error,    // *ER: it was not understood
     Started,  // *RS, *RE: the circuit restarts or is ready, its temperature is back at 25 °C
+    Done,     // *DONE: the last string of an export was the one before
     Code,     // another response code: *OV, *UV (supply too high, too low), *SL, *WA
     Answer,   // "?name,values" to the query "name,?"
     Data,     // anything else: a reading
@@ -63,6 +64,37 @@ bool parse_info(const char* values, Info* out);  // answer to "i": "pH,2.16"
 struct Reading {
     float value = 0;     // pH, or conductivity in µS/cm
     float salinity = 0;  // only EC: practical salinity (PSU)
+};
+
+// Points of a calibration. EZO pH: Mid first, it deletes the others; Low and High are for the sides
+// below and above pH 7. EZO EC: Dry first, then Single, or Low and High.
+enum class Point : uint8_t { Mid, Low, High, Dry, Single };
+const char* point_name(Point p);  // "mid", "low", "high", "dry", "single"
+
+// The command that stores a point: "Cal,mid,7.00", "Cal,dry", "Cal,53000". value: pH, or
+// conductivity in µS/cm
+struct Command {
+    char text[20];
+};
+Command calibrate_command(Kind kind, Point p, float value);
+
+// How a calibrated pH probe compares with the ideal one. The two sides of pH 7 are calibrated
+// separately; one that is not calibrated has exactly 100 %.
+struct Slope {
+    float acid = 100, base = 100;  // %
+    float offset = 0;              // mV in pH 7, ideal is 0
+    bool has_offset = false;       // from firmware 2.13 on
+};
+bool parse_slope(const char* values, Slope* out);  // answer to "Slope,?": "99.7,100.3, -0.89"
+
+// A calibration as the circuit gives it out, to be given back to it later: strings of hex digits
+struct Backup {
+    static constexpr size_t kStrings = 24, kLength = 20;  // the data sheets show 10 of 12 characters
+    uint8_t count = 0;
+    char string[kStrings][kLength + 1] = {};
+
+    bool add(const char* s);  // false: this is no such string, or there are too many
+    bool operator==(const Backup& b) const;
 };
 
 }  // namespace meter::ezo

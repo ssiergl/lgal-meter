@@ -23,6 +23,7 @@ constexpr int kTries = 3;  // the first command wakes it up or ends what noise h
 
 constexpr TickType_t kAnswer = pdMS_TO_TICKS(500);
 constexpr TickType_t kReading = pdMS_TO_TICKS(1500);  // up to 1 s
+constexpr TickType_t kStore = pdMS_TO_TICKS(3000);    // up to 0.9 s, there is no hurry
 constexpr TickType_t kRestart = pdMS_TO_TICKS(3000);  // about 1 s
 
 uart_port_t s_port = UART_NUM_MAX;
@@ -63,6 +64,7 @@ esp_err_t run(const char* command, const char* query = nullptr, TickType_t wait 
             case Line::Started: return ESP_ERR_INVALID_STATE;
             case Line::Code: ESP_LOGW(TAG, "%s", line); break;
             case Line::Answer: v = query && *query ? values(line, query) : nullptr; break;
+            case Line::Done:
             case Line::Data: v = query && !*query ? line : nullptr; break;
         }
         if (v) {
@@ -97,6 +99,14 @@ esp_err_t identify(Info* info, bool* ok_seen) {
     return parse_info(s_answer, info) ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
 }
 
+// After a command that makes it restart
+esp_err_t wait_for_start() {
+    const TickType_t until = xTaskGetTickCount() + kRestart;
+    while (const char* line = next_line(until))
+        if (!std::strcmp(line, "*RE")) return ESP_OK;
+    return ESP_ERR_TIMEOUT;
+}
+
 // It answers at the old rate, restarts and sends *RE at the new one
 esp_err_t change_baud() {
     esp_err_t err = run("Baud,9600");
@@ -104,10 +114,7 @@ esp_err_t change_baud() {
     ESP_RETURN_ON_ERROR(err, TAG, "baud rate");
     uart_set_baudrate(s_port, kBaud);
     s_lines.clear();
-    const TickType_t until = xTaskGetTickCount() + kRestart;
-    while (const char* line = next_line(until))
-        if (!std::strcmp(line, "*RE")) return ESP_OK;
-    return ESP_ERR_TIMEOUT;
+    return wait_for_start();
 }
 
 // The circuit keeps these settings: only write what differs
@@ -186,6 +193,68 @@ esp_err_t read(float celsius, Reading* out) {
     if (!numbers(s_answer, v, s_kind == Kind::Ec ? 2 : 1)) return ESP_ERR_INVALID_RESPONSE;
     *out = {v[0], v[1]};
     return ESP_OK;
+}
+
+esp_err_t calibrate(Point p, float value) { return run(calibrate_command(s_kind, p, value).text, nullptr, kStore); }
+
+esp_err_t clear_calibration() { return run("Cal,clear", nullptr, kStore); }
+
+esp_err_t slope(Slope* out) {
+    const esp_err_t err = ask("Slope,?", "Slope");
+    if (err != ESP_OK) return err;
+    return parse_slope(s_answer, out) ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
+}
+
+esp_err_t cell_constant(float* k) {
+    const esp_err_t err = ask("K,?", "K");
+    if (err != ESP_OK) return err;
+    return numbers(s_answer, k, 1) ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
+}
+
+esp_err_t set_cell_constant(float k) {
+    char command[16];
+    std::snprintf(command, sizeof(command), "K,%.2f", static_cast<double>(k));
+    return run(command);
+}
+
+esp_err_t back_up(Backup* out) {
+    // the data sheets show "10,120" as the answer, all other queries have "?name," in front
+    esp_err_t err = run("Export,?", "");
+    if (err == ESP_ERR_TIMEOUT) err = run("Export,?", "Export");
+    if (err != ESP_OK) return err;
+    float info[2] = {};  // strings, characters
+    if (!numbers(s_answer, info, 2) || info[0] < 1) return ESP_ERR_INVALID_RESPONSE;
+    // Each "Export" gives the next string, after the last one *DONE and then the first again. So when
+    // one is lost, or somebody has stopped in the middle before, another round gets all of them.
+    // Nobody sees a wrong digit in them, therefore two rounds have to give the same.
+    Backup before;
+    for (int i = 0; i < 2 * kTries; ++i) {
+        out->count = 0;
+        int lost = 0;
+        for (size_t n = 0; n <= Backup::kStrings; ++n) {
+            err = run("Export", "");
+            if (err == ESP_OK && classify(s_answer) == Line::Done) break;
+            if (err == ESP_OK) out->add(s_answer);
+            else if (err != ESP_ERR_TIMEOUT || lost++) return err;
+        }
+        if (static_cast<float>(out->count) != info[0]) continue;
+        if (*out == before) return ESP_OK;
+        before = *out;
+    }
+    return ESP_ERR_INVALID_RESPONSE;
+}
+
+esp_err_t restore(const Backup& b) {
+    esp_err_t err = ESP_ERR_INVALID_ARG;
+    for (size_t i = 0; i < b.count; ++i) {
+        char command[sizeof(b.string[0]) + 8];
+        std::snprintf(command, sizeof(command), "Import,%s", b.string[i]);
+        err = run(command, nullptr, kStore);
+        if (err != ESP_OK) break;
+    }
+    // it checks the strings with the last one and restarts, also when it refuses them
+    const esp_err_t started = b.count ? wait_for_start() : err;
+    return err == ESP_ERR_INVALID_STATE ? started : err;
 }
 
 }  // namespace meter::ezo

@@ -30,7 +30,7 @@ void t_ezo(const Bytes& b) {
         const size_t len = std::strlen(line);
         if (!len || len > ezo::kMaxLine) std::abort();
         const ezo::Line kind = ezo::classify(line);
-        for (const char* name : {"i", "C", "O", "Cal"}) {
+        for (const char* name : {"i", "C", "O", "Cal", "Slope", "K", "Export"}) {
             const char* v = ezo::values(line, name);
             if (!v) continue;
             if (kind != ezo::Line::Answer || v > line + len) std::abort();
@@ -39,7 +39,16 @@ void t_ezo(const Bytes& b) {
                 (info.kind == ezo::Kind::None || !std::strlen(info.firmware) || !ezo::kind_name(info.kind)))
                 std::abort();
             for (const char* output : {"EC", "TDS", "S", "SG"}) ezo::listed(v, output);
+            ezo::Slope slope;
+            if (ezo::parse_slope(v, &slope) &&
+                !(std::isfinite(slope.acid) && std::isfinite(slope.base) && std::isfinite(slope.offset)))
+                std::abort();
         }
+        ezo::Backup backup;
+        while (backup.add(line)) {
+            if (std::strcmp(backup.string[backup.count - 1], line)) std::abort();
+        }
+        if (backup.count && (kind != ezo::Line::Data || backup.count != ezo::Backup::kStrings)) std::abort();
         for (size_t n = 1; n <= 3; ++n) {
             float v[3] = {};
             if (!ezo::numbers(line, v, n)) continue;
@@ -56,7 +65,8 @@ std::vector<Bytes> ezo_seeds() {
             bytes("?i,EC,2.13\r*OK\r?,O,EC,TDS,S,SG\r*OK\r?CAL,2\r"),
             bytes("53060,35.02\r*OK\r-1.22\r"),
             bytes("53060,28652,35.02,1.026\r*ER\r"),
-            bytes("?Slope,99.7,100.3, -0.89\r*OK\r"),
+            bytes("?Slope,99.7,100.3, -0.89\r*OK\r?Slope,99.7,100.3\r"),
+            bytes("10,120\r596F75206172\r59 6F 75 20 61 72\r*DONE\r?Export,10,120\r?K,0.10\r"),
             bytes("?I,PH,1.0\r*UV\r*WA\r99999999999999999999999999999999999999.9\r")};
 }
 
