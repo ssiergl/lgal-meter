@@ -11,6 +11,7 @@
 #include "driver/spi_common.h"
 #include "lgal/base_pins.h"
 #include "lgal/supply_core.h"
+#include "meter/pt1000.h"
 
 namespace meter::pins {
 
@@ -25,6 +26,14 @@ inline constexpr lgal::supply::Limits kSupplyLimits = {.missing_mv = 7000, .low_
 // EZO pH or EZO EC: UART through optocouplers, lines not inverted
 inline constexpr gpio_num_t kEzoTx = GPIO_NUM_4;
 inline constexpr gpio_num_t kEzoRx = GPIO_NUM_5;  // 4.7 kΩ pull-up on the board (R106)
+
+// PT-1000 on an ADS1115 module at the I²C bus: A0-A1 across the sensor, A2-A3 across R203
+inline constexpr uint8_t kAdcAddr = 0x48;
+inline constexpr meter::pt1000::Divider kPt1000 = {
+    .series_ohm = 6900,      // R202 6.8 kΩ, R201 100 Ω
+    .reference_ohm = 1000,   // R203, 0.1 %
+    .load_ohm = 712000,      // ADS1115 in this range 710 kΩ (typical), R204-R207 1 kΩ each
+};
 
 // Display ST7796S
 inline constexpr spi_host_device_t kTftSpiHost = SPI3_HOST;

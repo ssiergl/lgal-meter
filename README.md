@@ -22,7 +22,8 @@ will report to its web UI, to Home Assistant and later to the
 <p align="center"><img src="hardware/m1v1/enclosure/v1.0/enclosure_v1.0.png" width="70%" alt="Enclosure of the LGAL Meter with the lid off"></p>
 
 > **Important:** This is a design. Circuit board and enclosure are drawn but not built, and the
-> firmware does not measure yet. Read the [project status](#project-status) before you buy parts.
+> firmware only measures the temperature so far. Read the [project status](#project-status) before you
+> buy parts.
 
 ## Features (planned)
 
@@ -72,7 +73,8 @@ of KiCad report no errors, but nothing has been built or tested.
 
 The firmware has its base: LAN with Wi-Fi as fallback, setup Wi-Fi with a wizard, sign-in, maintenance
 page, updates over the network, time via NTP with the clock module, supply voltage, status light and
-button. It builds, but has not run on a device. Measuring, web UI and display follow.
+button. It measures the temperature. It builds, but has not run on a device. pH and conductivity, web UI
+and display follow.
 
 ## Repository
 
@@ -81,7 +83,7 @@ components/   firmware (ESP-IDF components); lgal_core/ is the shared core (subm
 brand/        logo and shared web design (submodule lgal-brand)
 main/         firmware start-up
 tools/        provisioning, update upload, release build
-tests/        checks of the firmware sources
+tests/        host tests and checks of the firmware sources
 docs/         documentation, German versions in docs/de/
 hardware/     enclosure (STL …) and circuit board (schematic, Gerber …), one folder per version
 ```

@@ -10,7 +10,7 @@ and test. It is meant for makers who can solder and measure with a multimeter. A
 are through-hole.
 
 > **Status:** circuit board v1.0 (12/2026) and the enclosure are designed, but nobody has built them
-> yet, and the firmware does not measure yet. Until then this guide is a plan: expect changes. KiCad
+> yet, and the firmware only measures the temperature so far. Until then this guide is a plan: expect changes. KiCad
 > project, bill of materials, Gerber files and enclosure (OpenSCAD source and STL files) are in
 > [`hardware/`](../hardware/).
 
@@ -316,10 +316,11 @@ Afterwards write the device password and the name of the setup Wi-Fi (`LG-Aquati
 
 ## 7. Start-up and test
 
-Steps 1, 3 and 4 need parts of the firmware that do not exist yet. Planned order:
+Steps 3 and 4 need parts of the firmware that do not exist yet. Planned order:
 
 1. **Temperature:** first with fixed resistors instead of the PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25.7 °C,
-   0.1 %), then with the PT-1000 against a reference thermometer.
+   0.1 %), then with the PT-1000 against a reference thermometer. The value is in
+   `http://<device>/api/v1/meter/state` after signing in.
 2. **Isolation:** with the PT-1000 plugged in there is still no continuity between GND and GND_ISO.
 3. **pH or conductivity:** calibrate with fresh buffers or standards, then check noise and drift for
    a few hours.

@@ -9,6 +9,7 @@
 //                             LGAL base (lgal/base_pins.h)
 //   kSupplyLimits             thresholds of the supply voltage (lgal/supply.h)
 //   kEzoTx, kEzoRx            UART to the EZO
+//   kAdcAddr, kPt1000         A/D converter and resistors of the temperature channel
 //   kTft*                     display, SPI and backlight
 //   kTouch*                   touch controller of the display
 //   kFrontLeft, kFrontRight   front buttons

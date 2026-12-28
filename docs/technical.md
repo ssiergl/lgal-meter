@@ -10,7 +10,7 @@ circuit and the plan for the firmware. Project overview: [README](../README.md);
 circuit in short: [CLAUDE.md](../CLAUDE.md).
 
 > **Status (12/2026):** circuit board v1.0 and enclosure are designed, not built. The firmware has its
-> base (7.7) and does not measure yet; sections 7.1 to 7.6, 8 and 9 describe what is planned.
+> base (7.7) and measures the temperature (7.5); the rest of sections 7, 8 and 9 describes what is planned.
 
 The document takes the pH device as its example. It measures pH and temperature all the time and
 reports the values to its web UI, Home Assistant and later to the **LGAL Doser**. It takes a normal lab
@@ -482,7 +482,7 @@ openings differ.
 
 ## 7. Firmware
 
-The base (7.7) is there, 7.1 to 7.6 are planned.
+The base (7.7) is there and the temperature is measured (7.5). 7.1 to 7.4 and 7.6 are planned.
 
 ### 7.1 Measuring
 
@@ -529,14 +529,25 @@ The calibration itself is stored in the EZO. The firmware only stores date, poin
 ### 7.5 Temperature
 
 - **Driver ADS1115:** I²C 0x48, range ±0.512 V, 8 samples/s, single shot. Alternately channel 1 (A0−A1,
-  PT-1000) and channel 2 (A2−A3, reference resistor), R_PT = R_REF × U1 / U2. One pair takes about
-  0.25 s, several pairs are averaged.
+  PT-1000) and channel 2 (A2−A3, reference resistor), R_PT = R_REF × U1 / U2, without the load of the converter
+  (6.4). One pair takes about 0.3 s, all the time.
 - **Conversion** resistance → °C by Callendar-Van Dusen (IEC 60751, R₀ = 1000 Ω).
-- **Adjustment in the web UI:** offset against a reference thermometer (1 point), optionally 2 points
-  (offset and slope).
-- **Sensor missing:** overflow or resistance outside about 800–1400 Ω → state "sensor missing", the
-  temperature source falls back (5.3).
-- It is read right before each pH measurement, the value goes to the EZO pH with `T,<°C>`.
+- **Averaging:** mean of the last 8 pairs without the two lowest and the two highest, so a single disturbed reading
+  does not show. The first value is there after 4 pairs, a real change is followed within about 2.5 s.
+- **States:** a fault only counts after 3 pairs in a row. Then there is no value, and the light turns yellow.
+
+  | State | Meaning |
+  |---|---|
+  | `ok` | |
+  | `starting` | no value yet |
+  | `no_sensor` | nothing connected or a broken wire: channel 1 beyond its range, no current through channel 2 |
+  | `implausible` | below 800 Ω (−51 °C) or above 1400 Ω (104 °C): short circuit, two sensors at once, another type of sensor |
+  | `no_converter` | the ADS1115 does not answer |
+  | `off` | no 12–24 V supply, nothing is measured |
+
+- **Planned:** adjustment in the web UI, an offset against a reference thermometer (1 point), optionally 2 points
+  (offset and slope). Without a sensor the temperature source falls back (5.3).
+- **Planned:** it is read right before each pH measurement, the value goes to the EZO pH with `T,<°C>`.
 
 ### 7.6 Display
 
@@ -590,7 +601,7 @@ In the meter:
   |---|---|---|
   | `ok` | from 10 V | |
   | `low` | 7 to 10 V | warning. A 12 V power supply never goes that low in normal use |
-  | `missing` | below 7 V | USB power only: the 5 V regulator needs 8 V. The 3.3 V rail then only gets current through the pins of the ESP32, so LAN and clock module stay off. After the setup the device opens the setup Wi-Fi for 30 minutes, so that it can be reached without LAN. When the supply is back, it restarts |
+  | `missing` | below 7 V | USB power only: the 5 V regulator needs 8 V. The 3.3 V rail then only gets current through the pins of the ESP32, so LAN, clock module and measuring stay off. After the setup the device opens the setup Wi-Fi for 30 minutes, so that it can be reached without LAN. When the supply is back, it restarts |
 
   On an ESP board without the circuit of the meter, GPIO 6 at 3.3 V stands for a supply.
 - **Status light**, highest priority first:
@@ -600,31 +611,41 @@ In the meter:
   | red, fast blinking | no 12–24 V supply |
   | white, fast blinking | firmware update running |
   | white, slowly pulsing | setup Wi-Fi on |
-  | yellow, slow blinking | warning: supply below 10 V, no valid time, clock module not answering, no network |
+  | yellow, slow blinking | warning: supply below 10 V, no valid time, clock module not answering, no network, no temperature (7.5) |
   | green | ready, connected via LAN or Wi-Fi |
   | white fading in | start |
 
 - **Button SW1**, on release: held for 3 s it opens the setup Wi-Fi for 30 minutes (light white), for 10 s it resets
   the device to the factory state (light red). Pressed at power-on = ESP download mode.
 
-## 8. Interfaces (planned)
+## 8. Interfaces
 
-### REST (sketch, same sign-in as the Doser)
+### REST (same sign-in as the Doser)
+
+`GET /api/v1/meter/state` gives the current readings. A value that is not known is `null`:
+
+```json
+{"temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}}
+```
+
+- `state`: see 7.5
+- `ohms`: resistance of the PT-1000. It is also there with `implausible`, to find the cause.
+
+Planned:
 
 | Method | Path | Content |
 |---|---|---|
-| GET | `/api/v1/meter/state` | current values with state, temperature source |
 | GET | `/api/v1/meter/history` | history |
 | GET/PUT | `/api/v1/meter/config` | rate, temperature source, limits, calibration interval |
 | POST | `/api/v1/meter/temp/cal` | adjustment of the temperature (offset, optionally slope) |
 | POST | `/api/v1/meter/cal` | calibration step (start / point / abort) |
 | GET | `/api/v1/meter/probe` | slope, calibration history |
 
-### WebSocket `/api/v1/ws`
+### WebSocket `/api/v1/ws` (planned)
 
 Live values and progress of the calibration wizard.
 
-### MQTT / Home Assistant
+### MQTT / Home Assistant (planned)
 
 - As in the Doser: sensors for pH, temperature, slope, days since the calibration and alarm state.
 - `lgal_ha` gets its own device module, next to `doser.py` and `doser_entities.py`.
@@ -672,15 +693,15 @@ lgal_meter/
 ├─ partitions*.csv        partition table per flash size (can only be changed over USB)
 ├─ components/
 │  ├─ lgal_core/          submodule lgal-core
-│  ├─ meter_hal/          pins per board; planned: drivers for EZO (UART, commands, answers) and ADS1115
-│  ├─ meter_app/          planned: measuring, calibration, alarms, history, REST, MQTT
+│  ├─ meter_hal/          pins per board, ADS1115, PT-1000; planned: EZO (UART, commands, answers)
+│  ├─ meter_app/          temperature, REST; planned: pH and conductivity, calibration, alarms, history, MQTT
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              planned
 ├─ brand/                 submodule lgal-brand: logo and shared web design
 ├─ main/                  firmware start-up
 ├─ tools/                 provisioning, update upload, release build: they start the tools of the core
 ├─ hardware/              KiCad, enclosure
-├─ tests/                 lint/ (cppcheck); planned: host tests (EZO answers, calibration, Callendar-Van Dusen), fuzzers
+├─ tests/                 host/ (tests without a device), lint/ (cppcheck); planned: fuzzers
 └─ docs/
 ```
 
@@ -729,7 +750,8 @@ After changes to `sdkconfig.defaults`, `sdkconfig` must be regenerated (`rm sdkc
 - **Licenses of other software:** `tools/third_party_notices.py` writes
   [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) from the license files of ESP-IDF and the components. Run it
   after an update of ESP-IDF or of a component; it stops at a component whose license it does not know.
-- **Checks**, also run by the CI: `tests/lint/cppcheck.sh` (static analysis, needs cppcheck) and
+- **Checks**, also run by the CI: `tests/host/run.sh` (host tests, only need a C++ compiler; with `SAN=1` under
+  AddressSanitizer and UndefinedBehaviorSanitizer), `tests/lint/cppcheck.sh` (static analysis, needs cppcheck) and
   `python3 components/lgal_core/tools/check_image_size.py <build directory>` (the image fills at most 85 % of its OTA
   slot). The core tests its own parts in its repository.
 

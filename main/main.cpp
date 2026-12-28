@@ -5,7 +5,7 @@
 //
 // Starts the base that all LGAL devices share (components/lgal_core) on the
 // pins of the board: status light, settings, supply, clock module, network,
-// web server, updates and button.
+// web server, updates and button. Then the meter itself (components/meter_app).
 
 #include <cstdio>
 #include <ctime>
@@ -35,7 +35,9 @@
 #include "lgal/sysapi.h"
 #include "lgal/timesync.h"
 #include "lgal/webfiles.h"
+#include "meter/meter_api.h"
 #include "meter/pins.h"
+#include "meter/temperature.h"
 #include "sdkconfig.h"
 
 namespace {
@@ -70,7 +72,7 @@ bool check_supply() {
     cfg.limits = meter::pins::kSupplyLimits;
     if (!lgal::supply::init(cfg)) return true;  // cannot be measured: assume it is there
     if (lgal::supply::boot_state() != lgal::supply::State::Missing) return true;
-    ESP_LOGW(TAG, "No 12-24 V supply: LAN and clock module stay off");
+    ESP_LOGW(TAG, "No 12-24 V supply: LAN, clock module and measuring stay off");
     return false;
 }
 
@@ -106,8 +108,9 @@ void update_status_led() {
     const bool offline = ns.active == lgal::net::Iface::None && !ns.ap_active;
     lgal::led::set(State::Critical, missing);
     lgal::led::set(State::SetupAp, ns.ap_active);
-    // without the supply the clock module is off, not faulty
-    lgal::led::set(State::Warning, supply == lgal::supply::State::Low || !ts.valid || (!ts.rtc_ok && !missing) || offline);
+    // without the supply the clock module is off, not faulty; the temperature then is as well
+    const bool sensor = meter::temperature::is_fault(meter::temperature::status().state);
+    lgal::led::set(State::Warning, supply == lgal::supply::State::Low || !ts.valid || (!ts.rtc_ok && !missing) || offline || sensor);
     lgal::led::set(State::IdleLan, ns.active == lgal::net::Iface::Lan);
     lgal::led::set(State::IdleWlan, ns.active == lgal::net::Iface::Wlan);
 
@@ -142,7 +145,10 @@ extern "C" void app_main(void) {
 
     // 3. Supply, then what hangs on it
     const bool powered = check_supply();
-    if (powered) init_i2c();
+    if (powered) {
+        init_i2c();
+        meter::temperature::start();
+    }
 
     // 4. Network and time
     lgal::net::EthConfig eth{};
@@ -168,7 +174,7 @@ extern "C" void app_main(void) {
         lgal::net::start_setup_ap(true);
     }
 
-    // 5. Web server: sign-in, system, network, setup wizard, updates, design of the pages
+    // 5. Web server: sign-in, system, network, setup wizard, updates, design of the pages, meter
     ESP_ERROR_CHECK(lgal::http::start());
     const httpd_handle_t server = lgal::http::handle();
     lgal::auth::register_handlers(server);
@@ -178,6 +184,7 @@ extern "C" void app_main(void) {
     lgal::setup::register_handlers(server);
     lgal::ota::register_handlers(server);
     lgal::webfiles::register_handlers(server);
+    meter::api::register_handlers(server);
     lgal::sysapi::add_link("setup", "Setup wizard", "/setup");
     // board revision and supply voltage in /api/v1/system/info
     lgal::sysapi::add_info([](lgal::Json& j) {
