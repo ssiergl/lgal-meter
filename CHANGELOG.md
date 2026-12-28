@@ -11,6 +11,9 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- Condition of the pH probe after calibrating: good, aging or worn. The meter keeps the last 8 calibrations
+  with their date (`GET /api/v1/meter/probe`) and reminds of the next one, after 12 months or another time
+  (`remind_months`).
 - Calibrating conductivity, with the dry probe and one solution (53 mS/cm for sea water, 1413 µS/cm for
   fresh water) or two. The meter converts the value of the bottle to the temperature of the solution.
 - Calibrating pH step by step, for sea water with pH 7 and 10, for fresh water with 7 and 4. The meter

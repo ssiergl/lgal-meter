@@ -10,8 +10,8 @@ circuit and the plan for the firmware. Project overview: [README](../README.md);
 circuit in short: [CLAUDE.md](../CLAUDE.md).
 
 > **Status (12/2026):** circuit board v1.0 and enclosure are designed, not built. The firmware has its
-> base (7.7), measures pH or conductivity (7.1) and the temperature (7.5) and leads through calibrating (7.2); the
-> rest of sections 7, 8 and 9 describes what is planned.
+> base (7.7), measures pH or conductivity (7.1) and the temperature (7.5), leads through calibrating (7.2) and rates
+> the pH probe (7.3); the rest of sections 7, 8 and 9 describes what is planned.
 
 The document takes the pH device as its example. It measures pH and temperature all the time and
 reports the values to its web UI, Home Assistant and later to the **LGAL Doser**. It takes a normal lab
@@ -485,8 +485,8 @@ openings differ.
 
 ## 7. Firmware
 
-The base (7.7) is there, pH or conductivity is measured (7.1) and calibrated (7.2), and the temperature is measured
-(7.5). 7.3, 7.4 and 7.6 are planned.
+The base (7.7) is there, pH or conductivity is measured (7.1) and calibrated (7.2), the pH probe is rated (7.3), and
+the temperature is measured (7.5). 7.4 and 7.6 are planned.
 
 ### 7.1 Measuring
 
@@ -520,8 +520,8 @@ The base (7.7) is there, pH or conductivity is measured (7.1) and calibrated (7.
   | `no_ezo` | no EZO answers |
   | `off` | not measured: no 12–24 V supply, or `temperature_only` is set |
 
-- **Planned:** a hint while the value still moves, and one when the calibration is too old (7.3). Published e.g. every
-  10–60 s (adjustable) and at once when a limit is violated.
+- **Planned:** a hint while the value still moves. Published e.g. every 10–60 s (adjustable) and at once when a limit
+  is violated.
 
 ### 7.2 Calibrating
 
@@ -560,7 +560,7 @@ pH 9. One point or three can be chosen as well, and a single one can be repeated
 3. The meter waits until the reading stands still: for 30 s the average (7.1) changes by less than 0.01 pH or 0.5 % of
    the conductivity, and the temperature of the sensor by less than 0.1 °C.
 4. Compare the value with the bottle and store the point.
-5. The same with the next solution.
+5. The same with the next solution. After the last one the meter rates the pH probe and keeps the date (7.3).
 6. Put the probe back into the water and finish. Until then there is no value of the tank, the state is `calibrating`.
 
 **Temperature of the solution:**
@@ -614,10 +614,28 @@ calibrates as if every buffer had 25 °C. At 20 °C that makes 0.02 pH at pH 8.2
 
 ### 7.3 Condition of the probe
 
-- Slope acid/base in % and zero offset in mV from `Slope,?`, with a history over several calibrations.
-- Warning when the slope falls below an adjustable value.
-- Calibration reminder with an adjustable interval. The default depends on the kind of probe: industrial
-  probe about 12 months, lab probe shorter.
+Once it is calibrated, an EZO pH tells how the probe compares with an ideal one (`Slope,?`): its slope below and above
+pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
+
+| `condition` | Slope | Offset | |
+|---|---|---|---|
+| `good` | from 90 % | up to 15 mV | like a new probe |
+| `aging` | from 85 % | up to 30 mV | it still measures, but will have to be replaced |
+| `worn` | below 85 % | over 30 mV | clean the probe and calibrate again with fresh solutions. If that does not help, replace it |
+| `doubtful` | over 105 % | | steeper than an ideal probe: a solution was too old or the wrong one. Calibrate again with fresh ones |
+
+- **Limits:** for `good` those of the data sheet for a new probe, the others are those that
+  [Hanna](https://pages.hannainst.com/hubfs/006-finished-content/pH_Guides/ph-electrode-troubleshooting-guide--hanna-instruments.pdf)
+  gives for its electrodes.
+- The worse one of the two slopes counts. A side of pH 7 that was not calibrated does not count, and neither does the
+  offset before firmware 2.13 (2019), which does not tell it.
+- **Old solution:** pH 10 takes up carbon dioxide from the air, then the slope seems to be lower than it is. An open
+  bottle should be used up within 1 to 3 months (Hanna).
+- **Last calibrations:** the meter keeps the last 8 in flash, each with its date, points and slope. One that was given
+  up is not among them. There is no date when the meter did not know the time.
+- **Reminder:** 12 months after the last calibration, or after another time (`remind_months`, section 8). Only for pH,
+  a conductivity probe does not wear out (7.2). The meter only knows calibrations that were done with it, not those of
+  an EZO that comes from another device.
 
 ### 7.4 Alarms and history
 
@@ -724,7 +742,8 @@ In the meter:
 ```json
 {
   "probe": {
-    "state": "ok", "kind": "ph", "ph": 8.213, "calibrated_points": 3,
+    "state": "ok", "kind": "ph", "ph": 8.213, "condition": "good",
+    "calibration": {"points": 2, "calibrated_at": 1798470000, "due": false},
     "compensation": {"celsius": 25.43, "source": "sensor"}, "firmware": "2.17"
   },
   "temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}
@@ -734,20 +753,44 @@ In the meter:
 - `state`: see 7.1 and 7.5
 - `kind`: `ph`, `ec` or `other` (`wrong_ezo`). It is `null` until an EZO has been found, then the rest is missing.
 - `ph`: with an EZO EC `us_cm` (conductivity in µS/cm) and `psu` (salinity) are there instead.
+- `condition`: rating of the pH probe (7.3), `null` with an EZO EC or without a calibration
+- `calibration`: how many points the EZO has, when that was done (UTC in seconds, `null` if not known) and whether it is
+  `due` again (7.3)
 - `compensation`: the temperature that the EZO works with, and its `source`: `sensor`, `last` or `fixed` (5.3)
 - `firmware`: version of the EZO
 - `ohms`: resistance of the PT-1000. It is also there with `implausible`, to find the cause.
 
+`GET /api/v1/meter/probe` gives what is behind the rating, and the last calibrations, the newest first:
+
+```json
+{
+  "slope": {"acid": null, "base": 92.1, "offset_mv": -9.4}, "k": null,
+  "calibrations": [
+    {
+      "calibrated_at": 1798470000, "kind": "ph",
+      "steps": [{"point": "mid", "value": 7.00}, {"point": "high", "value": 10.00}],
+      "slope": {"acid": null, "base": 92.1, "offset_mv": -9.4}, "condition": "good"
+    }
+  ]
+}
+```
+
+- `slope`: of the pH probe, in % of the ideal one below (`acid`) and above pH 7 (`base`). `null` for a side that was not
+  calibrated. `offset_mv` is `null` before firmware 2.13 of the EZO.
+- `k`: cell constant of the conductivity probe, only with an EZO EC
+- `steps`: as for `/api/v1/meter/cal` below
+
 `GET /api/v1/meter/config` gives the settings. `PUT` changes those that are in its body and gives back all of them:
 
 ```json
-{"temperature_only": false, "temperature_source": "sensor", "fixed_celsius": 25.00}
+{"temperature_only": false, "temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12}
 ```
 
 - `temperature_only`: `true` in an LGAL Meter Temp, it does not look for an EZO.
 - `temperature_source`: where the EZO gets the temperature of the water from, `sensor` (PT-1000) or `fixed` (5.3).
   With `temperature_only` the sensor is always used.
 - `fixed_celsius`: 0 to 50 °C
+- `remind_months`: after so many months the calibration of a pH probe is `due` again, 1 to 24, 0 = never
 
 `GET /api/v1/meter/cal` shows how far a calibration (7.2) is. While none is running, only `state` and `failure` are
 there:
@@ -817,9 +860,8 @@ Planned:
 | Method | Path | Content |
 |---|---|---|
 | GET | `/api/v1/meter/history` | history |
-| GET/PUT | `/api/v1/meter/config` | more settings: rate, limits, calibration interval |
+| GET/PUT | `/api/v1/meter/config` | more settings: rate, limits |
 | POST | `/api/v1/meter/temp/cal` | adjustment of the temperature (offset, optionally slope) |
-| GET | `/api/v1/meter/probe` | slope, calibration history |
 
 ### WebSocket `/api/v1/ws` (planned)
 

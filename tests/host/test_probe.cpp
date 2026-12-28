@@ -15,7 +15,9 @@
 #include "ezo_sim.h"
 #include "flash_sim.h"
 #include "freertos/task.h"
+#include "lgal/timesync.h"
 #include "meter/cal.h"
+#include "meter/condition.h"
 #include "meter/config.h"
 #include "meter/probe.h"
 #include "meter/state_json.h"
@@ -25,6 +27,7 @@ using namespace meter::probe;
 using meter::ezo::Kind;
 using Source = Compensation::Source;
 namespace cal = meter::cal;
+namespace condition = meter::condition;
 namespace ezo = meter::ezo;
 namespace temperature = meter::temperature;
 
@@ -144,10 +147,10 @@ static void test_compensation() {
 }
 
 // ---------------------------------------------------------------------------
-static std::string json(const Status& s) {
+static std::string json(const Status& s, const meter::Calibration& c = {}) {
     lgal::Json j;
     j.obj();
-    meter::write_probe(j, s);
+    meter::write_probe(j, s, c);
     j.end();
     return j.str();
 }
@@ -162,8 +165,13 @@ static void test_json() {
     s.value = {8.2134f, 0};
     s.compensation = 25.43f;
     s.source = Source::Sensor;
-    CHECK(json(s) == R"({"probe":{"state":"ok","kind":"ph","ph":8.213,"calibrated_points":3,)"
+    CHECK(json(s) == R"({"probe":{"state":"ok","kind":"ph","ph":8.213,"condition":null,)"
+                     R"("calibration":{"points":3,"calibrated_at":null,"due":false},)"
                      R"("compensation":{"celsius":25.43,"source":"sensor"},"firmware":"2.17"}})");
+    s.has_slope = true;
+    s.slope = {91.3f, 92.1f, -9.4f, true};
+    CHECK(json(s, {1798500000, true}).find(R"("condition":"good","calibration":{"points":3,"calibrated_at":1798500000,"due":true},)") !=
+          std::string::npos);
     s.state = State::Implausible;
     CHECK(json(s).find(R"("ph":null)") != std::string::npos);
 
@@ -198,11 +206,13 @@ static double g_next_at = 0;
 static TaskFunction_t g_task = nullptr;
 static temperature::Status g_sensor;
 static meter::config::Config g_config;
+static lgal::timesync::Status g_time{};
 
 namespace meter {
 temperature::Status temperature::status() { return g_sensor; }
 config::Config config::get() { return g_config; }
 }  // namespace meter
+lgal::timesync::Status lgal::timesync::status() { return g_time; }
 
 BaseType_t xTaskCreate(TaskFunction_t fn, const char*, uint32_t, void*, int, void*) {
     g_task = fn;
@@ -421,10 +431,12 @@ static void test_calibrating() {
     auto& ph = ezosim::g_ezo;
     static int written = 0, commits = 0, readings = 0;
     in_the_tank();
-    CHECK(is(CalState::Idle));
+    CHECK(is(CalState::Idle) && condition::records().count == 0);
+    g_time = {.valid = true, .source = lgal::timesync::Source::Rtc, .utc = 1798500000, .last_ntp_sync = 0, .rtc_ok = true, .rtc_lost = false};
     play({
         {20, [&] {
              CHECK(shows(State::Ok, 8.29) && status().points == 2);
+             CHECK(status().has_slope && near(status().slope.acid, 97) && near(status().slope.base, 98) && status().k == 0);
              written = ph.written;
              commits = flashsim::g_commits;
              CHECK(start_cal(0) == Error::None && is(CalState::Preparing) && start_cal(0) == Error::Running);
@@ -448,7 +460,12 @@ static void test_calibrating() {
         {8, [&] {
              CHECK(is(CalState::Done) && !pending() && ph.points == 2 && status().state == State::Calibrating);
              CHECK(ph.points_stored == "mid 7.02 in 7.02, high 10.06 in 10.06, ");
-             CHECK(flashsim::g_commits == commits + 2);
+             CHECK(flashsim::g_commits == commits + 3);  // the old calibration, that it is over, and the new one
+             CHECK(condition::records().count == 1 && condition::calibrated_at(Kind::Ph, 2) == 1798500000);
+             const condition::Record r = condition::records().record[0];
+             CHECK(r.kind == Kind::Ph && r.count == 2 && r.steps[1].point == ezo::Point::High && near(r.steps[1].value, 10.06));
+             CHECK(r.has_slope && near(r.slope.acid, 100) && near(r.slope.base, 92.1, 0.2) && near(r.slope.offset, -9.4, 0.1));
+             g_time.utc += 1000;
              dip(8.2, 25);
          }},
         {45, [&] {
@@ -456,7 +473,10 @@ static void test_calibrating() {
              CHECK(ask(Action::Finish) == Error::None && is(CalState::Idle));
          }},
         {3, [&] { CHECK(!has_value(status().state)); }},
-        {17, [&] { CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.003) && status().points == 2); }},
+        {17, [&] {
+             CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.003) && status().points == 2);
+             CHECK(status().has_slope && near(status().slope.base, 92.1, 0.2));
+         }},
 
         // given up in the middle: what it had before is there again
         {1, [&] { CHECK(start_cal(0) == Error::None); }},
@@ -467,7 +487,10 @@ static void test_calibrating() {
              CHECK(is(CalState::Idle) && !pending() && ph.points == 2 && status().state != State::Calibrating);
              dip(8.2, 25);
          }},
-        {45, [&] { CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.003) && status().points == 2); }},
+        {45, [&] {
+             CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.003) && status().points == 2);
+             CHECK(condition::records().count == 1);
+         }},
 
         // one point again. The settings say in between that there is no EZO: it is finished first.
         {1, [&] { CHECK(start_cal(high) == Error::None); }},
@@ -476,7 +499,12 @@ static void test_calibrating() {
              dip(10, 25);
          }},
         {90, [&] { CHECK(store(10) == Error::None); }},
-        {8, [&] { CHECK(is(CalState::Done) && status().state == State::Calibrating && ask(Action::Finish) == Error::None); }},
+        {8, [&] {
+             CHECK(is(CalState::Done) && status().state == State::Calibrating && condition::records().count == 2);
+             CHECK(condition::records().record[0].utc == 1798501000 && condition::records().record[0].count == 1);
+             CHECK(ask(Action::Finish) == Error::None);
+             g_time.valid = false;
+         }},
         {4, [&] {
              CHECK(status().state == State::Off && start_cal(0) == Error::NoEzo);
              g_config = {};
@@ -488,6 +516,8 @@ static void test_calibrating() {
          }},
         {15, [&] {
              CHECK(is(CalState::Idle) && ph.points == 0 && status().state == State::Uncalibrated);
+             CHECK(!status().has_slope && condition::calibrated_at(Kind::Ph, 0) == 0);
+             CHECK(ph.refused == 0);  // it never got a command that it does not know
              CHECK(start_cal(high) == Error::InvalidPoints);
          }},
     });
@@ -507,7 +537,10 @@ static void test_calibrating() {
          }},
     });
     CHECK(ask(Action::Cancel) == Error::None);  // it is forgotten with the restart
+    CHECK(condition::records().count == 2);
+    flashsim::g_flash.erase("cal_records");
     start();
+    CHECK(condition::records().count == 0);  // what is in the flash counts
     CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::Starting);
     play({
         {10, [&] {
@@ -753,6 +786,8 @@ static void test_calibrating_ec() {
              }},
             {8, [&] {
                  CHECK(is(CalState::Done) && !pending() && ec.points == 1);
+                 const condition::Record r = condition::records().record[0];
+                 CHECK(r.kind == Kind::Ec && r.count == 2 && near(r.steps[1].value, 53000) && !r.has_slope && r.utc == 0);
                  CHECK(ec.points_stored.find("clear, dry 0.00 in 0.00, single 49896.00 in 49895.") == 0);
                  solution(53060, 26);
              }},
@@ -760,7 +795,10 @@ static void test_calibrating_ec() {
                  CHECK(near(ec.temperature, 26) && near(cal::status().reading(), 53060, 60));
                  CHECK(ask(Action::Finish) == Error::None);
              }},
-            {20, [&] { CHECK(status().state == State::Ok && near(status().value.value, 53060, 60) && status().points == 1); }},
+            {20, [&] {
+                 CHECK(status().state == State::Ok && near(status().value.value, 53060, 60) && status().points == 1);
+                 CHECK(near(status().k, 10) && !status().has_slope && ec.refused == 0);
+             }},
         });
     }
 
@@ -794,14 +832,18 @@ static void test_calibrating_ec() {
          }},
         {90, [&] { CHECK(store(80000) == Error::None); }},
         {8, [&] {
-             CHECK(is(CalState::Done) && ec.points == 2);
+             CHECK(is(CalState::Done) && ec.points == 2 && condition::records().record[0].count == 3);
              // that was not a good idea: everything back, also the cell constant
              CHECK(ask(Action::Cancel) == Error::None);
          }},
         {15, [&] {
              CHECK(is(CalState::Idle) && !pending() && ec.points == 1);
              CHECK(near(static_cast<float>(ec.cal.k), 1) && near(static_cast<float>(ec.cal.high), 53000));
+             CHECK(condition::records().record[0].count == 2);  // that one is not among them
+             ec.plugged_in = false;
          }},
+        {10, [&] { in_the_tank(); }},
+        {20, [&] { CHECK(status().ezo.kind == Kind::Ph && status().has_slope && status().k == 0); }},
     });
     CHECK(flashsim::g_open == 0);
 }

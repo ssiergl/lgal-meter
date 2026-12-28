@@ -6,6 +6,8 @@ idf_component_register(
         "src/cal_core.cpp"
         "src/cal.cpp"
         "src/cal_json.cpp"
+        "src/condition_core.cpp"
+        "src/condition.cpp"
         "src/config_core.cpp"
         "src/config.cpp"
         "src/probe_core.cpp"

@@ -5,6 +5,7 @@
 // REST API of the meter, with sign-in:
 //
 //   GET      /api/v1/meter/state    current readings with their state (state_json.h)
+//   GET      /api/v1/meter/probe    slope or cell constant and the last calibrations (state_json.h)
 //   GET/PUT  /api/v1/meter/config   settings (config_core.h); PUT changes the members that are given
 //   GET/POST /api/v1/meter/cal      calibration (cal_json.h): how far it is, and the next action
 

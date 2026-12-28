@@ -45,16 +45,18 @@ static std::string put(const char* body, Config c = {}) {
 
 static void test_json() {
     std::printf("Settings: JSON\n");
-    const char* defaults = R"({"temperature_only":false,"temperature_source":"sensor","fixed_celsius":25.00})";
+    const char* defaults = R"({"temperature_only":false,"temperature_source":"sensor","fixed_celsius":25.00,"remind_months":12})";
     CHECK(json({}) == defaults && put("{}") == defaults && put(R"({"unknown":1})") == defaults);
     CHECK(put(R"({"temperature_only":true})") ==
-          R"({"temperature_only":true,"temperature_source":"sensor","fixed_celsius":25.00})");
+          R"({"temperature_only":true,"temperature_source":"sensor","fixed_celsius":25.00,"remind_months":12})");
     // members that are not given keep their value
-    CHECK(put(R"({"fixed_celsius":24.5})", {true, Source::Fixed, 20}) ==
-          R"({"temperature_only":true,"temperature_source":"fixed","fixed_celsius":24.50})");
+    CHECK(put(R"({"fixed_celsius":24.5})", {true, Source::Fixed, 20, 3}) ==
+          R"({"temperature_only":true,"temperature_source":"fixed","fixed_celsius":24.50,"remind_months":3})");
     CHECK(put(defaults, {true, Source::Fixed, 20}) == defaults);
     CHECK(put(R"({"fixed_celsius":0})").find("0.00") != std::string::npos);
     CHECK(put(R"({"fixed_celsius":50.00})").find("50.00") != std::string::npos);
+    CHECK(put(R"({"remind_months":0})").find("\"remind_months\":0}") != std::string::npos);
+    CHECK(put(R"({"remind_months":24})").find("\"remind_months\":24}") != std::string::npos);
 
     CHECK(put("[]") == "body" && put("true") == "body");
     for (const char* v : {"1", "\"true\"", "null"})
@@ -63,6 +65,8 @@ static void test_json() {
         CHECK(put((std::string(R"({"temperature_source":)") + v + "}").c_str()) == "temperature_source");
     for (const char* v : {"-0.01", "50.01", "\"25\"", "1e1", "null", "99999999999999"})
         CHECK(put((std::string(R"({"fixed_celsius":)") + v + "}").c_str()) == "fixed_celsius");
+    for (const char* v : {"-1", "25", "268", "1.5", "\"12\"", "null"})
+        CHECK(put((std::string(R"({"remind_months":)") + v + "}").c_str()) == "remind_months");
 }
 
 static void test_use() {
@@ -74,14 +78,15 @@ static void test_use() {
 
 static void test_flash() {
     std::printf("Settings: flash\n");
-    const std::string defaults = json({}), other = json({true, Source::Fixed, 18.25f});
+    const std::string defaults = json({}), other = json({true, Source::Fixed, 18.25f, 6});
     init();  // nothing stored yet
     CHECK(json(get()) == defaults && g_flash.empty());
-    CHECK(set({true, Source::Fixed, 18.25f}) == ESP_OK && json(get()) == other);
+    CHECK(set({true, Source::Fixed, 18.25f, 6}) == ESP_OK && json(get()) == other);
     init();  // after a restart
     CHECK(json(get()) == other);
 
     CHECK(set({false, Source::Sensor, 51}) == ESP_ERR_INVALID_ARG && json(get()) == other);
+    CHECK(set({false, Source::Sensor, 25, 25}) == ESP_ERR_INVALID_ARG && json(get()) == other);
     flashsim::g_full = true;
     CHECK(set({}) == ESP_FAIL && json(get()) == other);  // not stored: not used either
     flashsim::g_full = false;
@@ -96,7 +101,10 @@ static void test_flash() {
     CHECK(json(get()) == defaults);
     blob = good;
     const float wrong = -200;
-    std::memcpy(&blob[blob.size() - sizeof(wrong)], &wrong, sizeof(wrong));
+    const float right = 18.25f;
+    const size_t at = blob.find(std::string(reinterpret_cast<const char*>(&right), sizeof(right)));
+    CHECK(at != std::string::npos);
+    std::memcpy(&blob[at], &wrong, sizeof(wrong));
     init();
     CHECK(json(get()) == defaults);
     CHECK(flashsim::g_open == 0);

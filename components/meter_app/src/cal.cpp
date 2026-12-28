@@ -7,6 +7,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lgal/nvs_blob.h"
+#include "lgal/timesync.h"
+#include "meter/condition.h"
 #include "meter/ezo.h"
 #include "meter/probe.h"
 #include "meter/temperature.h"
@@ -31,8 +33,9 @@ struct Before {
 
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 Run s_run;
-Before s_before;  // these two only for the task
-int s_failed = 0;  // times it could not be given back
+Before s_before;  // these three only for the task
+int s_failed = 0;         // times it could not be given back
+bool s_recorded = false;  // this calibration is among those of condition.h
 
 uint32_t now_ms() { return xTaskGetTickCount() * portTICK_PERIOD_MS; }
 
@@ -66,6 +69,7 @@ bool read(float celsius, float* value) {
 void prepare(Kind kind) {
     s_before = {false, kind, 0, {}};
     s_failed = 0;
+    s_recorded = false;
     esp_err_t err = ESP_FAIL;
     for (int i = 0; i < kTries && err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED; ++i) {
         int points = 0;
@@ -84,6 +88,20 @@ bool start_again(float k) {
     return k <= 0 || ezo::set_cell_constant(k) == ESP_OK;
 }
 
+// The EZO has all points now
+void complete(const Run& run) {
+    set_pending(false);
+    condition::Record r;
+    const auto time = lgal::timesync::status();
+    r.utc = time.valid ? time.utc : 0;
+    r.kind = run.kind();
+    r.count = static_cast<uint8_t>(run.count());
+    for (int i = 0; i < run.count(); ++i) r.steps[i] = run.step(i);
+    r.has_slope = r.kind == Kind::Ph && ezo::slope(&r.slope) == ESP_OK;
+    condition::add(r);
+    s_recorded = true;
+}
+
 // The EZO calibrates with the temperature of the last reading, and the probe has to be in the
 // solution still. Afterwards it has to show the value.
 bool store(const Run& run) {
@@ -100,7 +118,8 @@ bool store(const Run& run) {
     ESP_LOGI(TAG, "%s %.2f at %.1f °C: %.3f before, %.3f now%s", ezo::point_name(s.point),
              static_cast<double>(run.expected()), static_cast<double>(run.celsius()), static_cast<double>(before),
              static_cast<double>(after), ok ? "" : ", not stored");
-    if (change([&](Run& r) { r.stored(ok); }).state() == State::Done) set_pending(false);
+    const Run now = change([&](Run& r) { r.stored(ok); });
+    if (now.state() == State::Done) complete(now);
     return answers;
 }
 
@@ -113,6 +132,7 @@ bool restore(Kind kind) {
         if (!ok && ++s_failed < kRestores) return false;
     }
     set_pending(false);
+    if (ok && s_recorded) condition::drop_newest();
     change([&](Run& r) { r.restored(ok); });
     ESP_LOGI(TAG, "old calibration %s", ok ? "given back" : "not taken back by the EZO");
     return true;
@@ -120,6 +140,7 @@ bool restore(Kind kind) {
 }  // namespace
 
 void init() {
+    condition::init();
     if (!lgal::nvs_blob::load(kNs, kKey, kVersion, &s_before)) s_before = {};
     if (s_before.pending) change([](Run& r) { r.resume(); });
 }

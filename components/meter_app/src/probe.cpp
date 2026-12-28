@@ -42,6 +42,9 @@ bool look_for(Filter* filter, Status* now) {
         filter->failed();
         return false;
     }
+    const bool ph = now->ezo.kind == ezo::Kind::Ph, ec = now->ezo.kind == ezo::Kind::Ec;
+    now->has_slope = ph && now->points && ezo::slope(&now->slope) == ESP_OK;
+    if (!ec || ezo::cell_constant(&now->k) != ESP_OK) now->k = 0;
     const bool known = filter->state() == State::WrongEzo;  // it is asked again and again
     filter->found(now->ezo.kind, now->points);
     if (!known)

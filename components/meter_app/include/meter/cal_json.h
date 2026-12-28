@@ -16,5 +16,6 @@ namespace meter::cal {
 bool parse(const lgal::JsonValue& v, Request* out, const char** field);
 // Members into the open object
 void write(lgal::Json& j, const Run& r);
+void write_step(lgal::Json& j, Kind kind, const Step& s);  // "point":"mid","value":7.02
 
 }  // namespace meter::cal

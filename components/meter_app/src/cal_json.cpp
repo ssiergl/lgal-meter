@@ -79,6 +79,12 @@ bool parse(const lgal::JsonValue& v, Request* out, const char** field) {
     return true;
 }
 
+void write_step(lgal::Json& j, Kind kind, const Step& s) {
+    j.kv("point", ezo::point_name(s.point));
+    if (s.point == Point::Dry) j.null("value");
+    else j.kv("value", static_cast<double>(s.value), kind == Kind::Ec ? ezo::decimals(s.value) : 2);
+}
+
 void write(lgal::Json& j, const Run& r) {
     const bool ec = r.kind() == Kind::Ec;
     const auto text = [&](const char* key, const char* v) { v ? j.kv(key, v) : j.null(key); };
@@ -93,10 +99,9 @@ void write(lgal::Json& j, const Run& r) {
     j.kv("can_restore", r.can_restore());
     j.arr("steps");
     for (int i = 0; i < r.count(); ++i) {
-        const Step& s = r.step(i);
-        j.obj().kv("point", ezo::point_name(s.point));
-        number("value", s.point != Point::Dry, s.value, ec ? ezo::decimals(s.value) : 2);
-        j.kv("stored", s.stored).end();
+        j.obj();
+        write_step(j, r.kind(), r.step(i));
+        j.kv("stored", r.step(i).stored).end();
     }
     j.end();
     const bool waiting = r.state() == State::Waiting;

@@ -3,7 +3,38 @@
 
 #include "meter/state_json.h"
 
+#include "meter/cal_json.h"
+
 namespace meter {
+
+namespace {
+void write_condition_name(lgal::Json& j, bool has_slope, const ezo::Slope& s) {
+    const char* name = has_slope ? condition::rating_name(condition::rate(s)) : nullptr;
+    if (name) j.kv("condition", name);
+    else j.null("condition");
+}
+
+void write_utc(lgal::Json& j, const char* key, int64_t utc) {
+    if (utc) j.kv(key, utc);
+    else j.null(key);
+}
+
+void write_slope(lgal::Json& j, bool has_slope, const ezo::Slope& s) {
+    if (!has_slope) {
+        j.null("slope");
+        return;
+    }
+    const auto value = [&](const char* key, bool known, float v) {
+        if (known) j.kv(key, static_cast<double>(v), 1);
+        else j.null(key);
+    };
+    j.obj("slope");
+    value("acid", s.acid != 100, s.acid);  // a side that was not calibrated has exactly 100 %
+    value("base", s.base != 100, s.base);
+    value("offset_mv", s.has_offset, s.offset);
+    j.end();
+}
+}  // namespace
 
 void write_temperature(lgal::Json& j, const temperature::Status& s) {
     j.obj("temperature").kv("state", temperature::state_name(s.state));
@@ -14,7 +45,7 @@ void write_temperature(lgal::Json& j, const temperature::Status& s) {
     j.end();
 }
 
-void write_probe(lgal::Json& j, const probe::Status& s) {
+void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c) {
     j.obj("probe").kv("state", probe::state_name(s.state));
     const char* kind = ezo::kind_name(s.ezo.kind);
     if (!kind) {
@@ -33,10 +64,37 @@ void write_probe(lgal::Json& j, const probe::Status& s) {
         value("psu", s.value.salinity, 2);
     }
     if (s.ezo.kind != ezo::Kind::Other) {
-        j.kv("calibrated_points", s.points);
+        write_condition_name(j, s.has_slope, s.slope);
+        j.obj("calibration").kv("points", s.points);
+        write_utc(j, "calibrated_at", c.at);
+        j.kv("due", c.due).end();
         j.obj("compensation").kv("celsius", static_cast<double>(s.compensation), 2).kv("source", source_name(s.source)).end();
     }
     j.kv("firmware", s.ezo.firmware).end();
+}
+
+void write_condition(lgal::Json& j, const probe::Status& s, const condition::Records& r) {
+    write_slope(j, s.has_slope, s.slope);
+    if (s.k > 0) j.kv("k", static_cast<double>(s.k), 2);
+    else j.null("k");
+    j.arr("calibrations");
+    for (int i = 0; i < r.count; ++i) {
+        const condition::Record& c = r.record[i];
+        j.obj();
+        write_utc(j, "calibrated_at", c.utc);
+        j.kv("kind", ezo::kind_name(c.kind));
+        j.arr("steps");
+        for (int k = 0; k < c.count; ++k) {
+            j.obj();
+            cal::write_step(j, c.kind, c.steps[k]);
+            j.end();
+        }
+        j.end();
+        write_slope(j, c.has_slope, c.slope);
+        write_condition_name(j, c.has_slope, c.slope);
+        j.end();
+    }
+    j.end();
 }
 
 }  // namespace meter

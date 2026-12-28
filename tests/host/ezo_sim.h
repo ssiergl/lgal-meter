@@ -81,6 +81,7 @@ struct Circuit {
     double cut_at = 0;         // its supply fails for a moment at this time, 0 = not
     int readings = 0;          // asked for
     int written = 0;           // settings stored
+    int refused = 0;           // commands it does not know
     std::string last_command;  // understood or not
     std::string points_stored;  // each with what the probe was in: "mid 7.00 in 7.00, "
 
@@ -371,6 +372,7 @@ private:
             ++written;
             return done();
         }
+        ++refused;
         emit("*ER");
     }
 };

@@ -6,7 +6,8 @@
 namespace meter::config {
 
 bool valid(const Config& c) {
-    return c.source <= Source::Fixed && c.fixed_celsius >= kMinCelsius && c.fixed_celsius <= kMaxCelsius;
+    return c.source <= Source::Fixed && c.fixed_celsius >= kMinCelsius && c.fixed_celsius <= kMaxCelsius &&
+           c.remind_months <= kMaxMonths;
 }
 
 bool parse(const lgal::JsonValue& v, Config* out, const char** field) {
@@ -14,6 +15,7 @@ bool parse(const lgal::JsonValue& v, Config* out, const char** field) {
     *field = "body";
     if (v.type() != lgal::JsonType::Object) return false;
     const auto only = v["temperature_only"], source = v["temperature_source"], fixed = v["fixed_celsius"];
+    const auto months = v["remind_months"];
     *field = "temperature_only";
     if (only.valid() && !only.get(&c.temperature_only)) return false;
     *field = "temperature_source";
@@ -27,8 +29,14 @@ bool parse(const lgal::JsonValue& v, Config* out, const char** field) {
         int64_t hundredths = 0;
         if (!fixed.get_decimal(100, &hundredths)) return false;
         c.fixed_celsius = static_cast<float>(hundredths) / 100;
+        if (!valid(c)) return false;
     }
-    if (!valid(c)) return false;
+    *field = "remind_months";
+    if (months.valid()) {
+        int64_t n = 0;
+        if (!months.get(&n) || n < 0 || n > kMaxMonths) return false;
+        c.remind_months = static_cast<uint8_t>(n);
+    }
     *field = nullptr;
     *out = c;
     return true;
@@ -38,6 +46,7 @@ void write(lgal::Json& j, const Config& c) {
     j.kv("temperature_only", c.temperature_only);
     j.kv("temperature_source", c.source == Source::Fixed ? "fixed" : "sensor");
     j.kv("fixed_celsius", static_cast<double>(c.fixed_celsius), 2);
+    j.kv("remind_months", static_cast<int>(c.remind_months));
 }
 
 }  // namespace meter::config

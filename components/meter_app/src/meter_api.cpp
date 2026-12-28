@@ -8,8 +8,10 @@
 #include "lgal/events.h"
 #include "lgal/http.h"
 #include "lgal/json.h"
+#include "lgal/timesync.h"
 #include "meter/cal.h"
 #include "meter/cal_json.h"
+#include "meter/condition.h"
 #include "meter/config.h"
 #include "meter/probe.h"
 #include "meter/state_json.h"
@@ -22,10 +24,24 @@ namespace http = lgal::http;
 
 esp_err_t get_state(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
+    const probe::Status p = probe::status();
+    const auto time = lgal::timesync::status();
+    Calibration c;
+    c.at = condition::calibrated_at(p.ezo.kind, p.points);
+    c.due = condition::due(p.ezo.kind, c.at, config::get().remind_months, time.valid ? time.utc : 0);
     lgal::Json j;
     j.obj();
-    write_probe(j, probe::status());
+    write_probe(j, p, c);
     write_temperature(j, temperature::status());
+    j.end();
+    return http::send_json(req, j.c_str());
+}
+
+esp_err_t get_probe(httpd_req_t* req) {
+    if (!http::authorize(req)) return ESP_OK;
+    lgal::Json j;
+    j.obj();
+    write_condition(j, probe::status(), condition::records());
     j.end();
     return http::send_json(req, j.c_str());
 }
@@ -91,6 +107,7 @@ esp_err_t post_cal(httpd_req_t* req) {
 esp_err_t register_handlers(httpd_handle_t server) {
     if (!server) return ESP_ERR_INVALID_STATE;
     http::route(server, "/api/v1/meter/state", HTTP_GET, get_state);
+    http::route(server, "/api/v1/meter/probe", HTTP_GET, get_probe);
     http::route(server, "/api/v1/meter/config", HTTP_GET, get_config);
     http::route(server, "/api/v1/meter/config", HTTP_PUT, put_config);
     http::route(server, "/api/v1/meter/cal", HTTP_GET, get_cal);
