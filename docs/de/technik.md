@@ -11,8 +11,8 @@ Entscheidungen, Schaltung und der Plan für die Firmware. Projektüberblick:
 [CLAUDE.md](../../CLAUDE.md).
 
 > **Stand (12/2026):** Platine v1.0 und Gehäuse sind entworfen, nicht gebaut. Die Firmware hat ihre
-> Basis (7.7) und misst pH oder Leitfähigkeit (7.1) und die Temperatur (7.5); der Rest der Abschnitte 7, 8
-> und 9 beschreibt, was geplant ist.
+> Basis (7.7), misst pH oder Leitfähigkeit (7.1) und die Temperatur (7.5), führt durch das Kalibrieren (7.2)
+> und bewertet die pH-Sonde (7.3); der Rest der Abschnitte 7, 8 und 9 beschreibt, was geplant ist.
 
 Das Dokument nimmt das pH-Gerät als Beispiel. Es misst pH und Temperatur dauerhaft und meldet die
 Werte an Web-UI, Home Assistant und später an den **LGAL Doser**. Es nimmt eine normale Laborsonde
@@ -501,8 +501,8 @@ unbenutzten Öffnungen unterscheiden sich.
 
 ## 7. Firmware
 
-Die Basis (7.7) ist da, pH oder Leitfähigkeit (7.1) und die Temperatur (7.5) werden gemessen. 7.2 bis 7.4 und 7.6
-sind geplant.
+Die Basis (7.7) ist da. pH oder Leitfähigkeit wird gemessen (7.1) und kalibriert (7.2), die pH-Sonde bewertet (7.3)
+und die Temperatur gemessen (7.5). 7.4 und 7.6 sind geplant.
 
 ### 7.1 Messen
 
@@ -532,38 +532,131 @@ sind geplant.
   |---|---|
   | `ok` | |
   | `starting` | noch kein Wert |
+  | `calibrating` | Die Sonde ist nicht im Wasser des Beckens (7.2), deshalb gibt es keinen Wert |
   | `uncalibrated` | Es gibt einen Wert, aber der EZO ist nicht kalibriert: nicht darauf verlassen |
   | `implausible` | pH unter 2 oder über 12, oder Leitfähigkeit 0: Sonde nicht angeschlossen, trocken oder defekt. Der Eingang eines EZO pH ohne Sonde ist offen und kann auch einen gewöhnlichen Wert zeigen, so wird also nicht jede fehlende Sonde erkannt |
   | `wrong_ezo` | Der EZO ist für etwas anderes gemacht, z. B. Redox |
   | `no_ezo` | Kein EZO antwortet |
   | `off` | nicht gemessen: keine 12–24-V-Versorgung, oder `temperature_only` ist eingestellt |
 
-- **Geplant:** ein Hinweis, solange der Wert noch wandert, und einer, wenn die Kalibrierung zu alt ist (7.3).
-  Veröffentlicht wird z. B. alle 10–60 s (einstellbar) und sofort bei einer Grenzwertverletzung.
+- **Geplant:** ein Hinweis, solange der Wert noch wandert. Veröffentlicht wird z. B. alle 10–60 s (einstellbar) und
+  sofort bei einer Grenzwertverletzung.
 
-### 7.2 Kalibrieren (Assistent in der Web-UI)
+### 7.2 Kalibrieren
 
-1. Kalibrierart wählen: 1, 2 oder 3 Punkte.
-2. **Immer zuerst Mitte (pH 7):** `Cal,mid,<Wert>`. Das löscht die übrigen Punkte.
-3. Dann `Cal,low,<Wert>` (pH 4) und `Cal,high,<Wert>` (pH 10).
-4. Je Punkt:
-   - Temperatur setzen.
-   - Pufferwert vorschlagen (Nennwert), auf Wunsch den Wert von der Flasche eingeben.
-   - Warten, bis der Wert stabil ist (z. B. < 0,01 pH Änderung über 30 s).
-   - Erst dann den Kalibrierbefehl schicken, nach Bestätigung in der Web-UI oder mit dem
-     rechten Front-Taster am Gerät.
-5. Danach Steilheit lesen (`Slope,?`) und das Ergebnis mit Datum speichern.
+Das Meter führt Schritt für Schritt durch die Kalibrierung und entscheidet, wann ein Punkt gespeichert werden kann.
+Web-UI (geplant) und Anzeige (7.6) zeigen sie nur an, bis dahin geht sie über REST (Abschnitt 8). Die Kalibrierung
+selbst liegt im EZO.
 
-Die Kalibrierung liegt im EZO selbst. Die Firmware speichert dazu nur Datum, Punkte und
-Steilheit.
+**Punkte bei pH:** Der EZO rechnet unter und über pH 7 getrennt, jede Seite hat ihre eigene Steilheit. pH 7 wird also
+immer gebraucht, und von den anderen beiden der auf der Seite des Wassers:
+
+| Wasser | Lösungen |
+|---|---|
+| Meerwasser, etwa pH 8,2 (Vorgabe) | 7 und 10 |
+| Süßwasser | 7 und 4 |
+
+Im Meerwasser ändert ein Punkt bei pH 4 nichts. Statt pH 10 geht jede Lösung von pH 8 bis 13, z. B. pH 9. Auch ein
+Punkt oder drei sind möglich, und ein einzelner lässt sich wiederholen, sobald der EZO kalibriert ist.
+
+**Punkte bei Leitfähigkeit:** erst die trockene Sonde an der Luft, dann eine Lösung:
+
+| Wasser | Lösung |
+|---|---|
+| Meerwasser (Vorgabe) | 53 mS/cm, das ist Meerwasser mit 35 PSU |
+| Süßwasser | 1413 µS/cm |
+
+- Mit zwei Lösungen stimmt ein größerer Bereich, z. B. mit 12,88 und 80 mS/cm. Die zweite braucht mindestens die
+  doppelte Leitfähigkeit der ersten.
+- Bei einer Sonde mit einer anderen Zellkonstante K muss ihr Wert beim Start der Kalibrierung angegeben werden.
+- In einer Leitfähigkeitssonde nutzt sich nichts ab. Einmal reicht also, bis Sonde, Kabel oder EZO gewechselt wird.
+
+**Ablauf:**
+
+1. Das Meter liest die alte Kalibrierung aus dem EZO aus.
+2. Sonde abspülen und in die Lösung stellen, zusammen mit dem PT-1000. Ohne Fühler in der Lösung muss ihre Temperatur
+   eingegeben werden. Eine Leitfähigkeitssonde wird für ihren ersten Punkt abgetrocknet und bleibt an der Luft. In
+   einer Lösung dürfen keine Luftblasen in ihr sein, Schütteln hilft.
+3. Das Meter wartet, bis der Messwert steht: 30 s lang ändert sich das Mittel (7.1) um weniger als 0,01 pH oder 0,5 %
+   der Leitfähigkeit, und die Temperatur des Fühlers um weniger als 0,1 °C.
+4. Den Wert mit der Flasche vergleichen und den Punkt speichern.
+5. Dasselbe mit der nächsten Lösung. Nach der letzten bewertet das Meter die pH-Sonde und merkt sich das Datum (7.3).
+6. Die Sonde zurück ins Wasser stecken und abschließen. Bis dahin gibt es keinen Wert vom Becken, der Zustand ist
+   `calibrating`.
+
+**Temperatur der Lösung:**
+
+- **pH:** Es gilt der Wert für diese Temperatur, er steht auf der Flasche: pH 10,00 hat bei 20 °C typisch 10,06.
+- **Leitfähigkeit:** Es gilt der Wert für 25 °C, das Meter rechnet ihn um: 53 mS/cm sind bei 22 °C nur 49,9 mS/cm.
+  Ohne das läge die Salinität rund 2 PSU daneben. Gerechnet wird mit der Formel für Meerwasser (praktische
+  Salzgehaltsskala, PSS-78). Lösungen aus Kaliumchlorid weichen davon zwischen 15 und 35 °C um weniger als 1 % ab. Der
+  EZO selbst darf beim Kalibrieren nicht kompensieren (Datenblatt), deshalb bekommt er 25 °C.
+
+**Prüfungen:**
+
+- **Falsche Lösung, pH:** Ein Punkt wird abgelehnt, wenn der Messwert nicht passt. Bei pH 7 darf er 1 pH neben dem Wert
+  liegen. Bei den anderen muss die Steilheit von pH 7 bis zur Lösung 70 bis 120 % der idealen betragen: Mit weniger ist
+  die Sonde verbraucht, und eine Sonde, die noch im Meerwasser steckt, geht nicht als eine in pH 9 oder 10 durch.
+- **Falsche Lösung, Leitfähigkeit:** Eine trockene Sonde darf 100 µS/cm zeigen. In einer Lösung darf der Messwert 50 %
+  danebenliegen, denn bis zu 40 % sind vor dem Kalibrieren normal. Bei zwei Lösungen muss er in der zweiten genauso
+  weit danebenliegen wie in der ersten, auf 25 % genau. So fällt auch eine andere Zellkonstante auf.
+- **Gespeichert:** Danach muss der EZO den Wert der Lösung zeigen, auf 0,1 pH oder 5 % genau. Sonst muss der Punkt noch
+  einmal gespeichert werden.
+- **Abbruch:** Der EZO bekommt seine alte Kalibrierung zurück. Das Meter hält sie im Flash, bis die neue vollständig
+  ist, das klappt also auch nach einem Stromausfall. Von selbst bricht es ab, wenn 30 Minuten lang niemand
+  weitermacht. Sind bis dahin alle Punkte gespeichert, gilt die neue Kalibrierung. Ein EZO vor Firmware 2.10 (2017)
+  gibt seine Kalibrierung nicht heraus: Dort ist die alte mit dem ersten Punkt verloren.
+
+**Befehle des EZO** (Treiber `meter/ezo.h`):
+
+| Befehl | EZO | |
+|---|---|---|
+| `Cal,mid,<pH>` | pH | erster Punkt, bei pH 7. Er löscht die anderen |
+| `Cal,low,<pH>`, `Cal,high,<pH>` | pH | unter und über pH 7. Der EZO rechnet diese beiden Seiten getrennt, ein Punkt ändert nur seine eigene |
+| `Cal,dry` | EC | erster Punkt, mit der trockenen Sonde an der Luft |
+| `Cal,<µS/cm>` | EC | eine Lösung |
+| `Cal,low,<µS/cm>`, `Cal,high,<µS/cm>` | EC | stattdessen zwei Lösungen. Die Messwerte ändern sich erst mit der zweiten |
+| `Cal,?`, `Cal,clear` | beide | wie viele Punkte es gibt, und alle löschen |
+| `Slope,?` | pH | Steilheit unter und über pH 7 in %, ab Firmware 2.13 auch der Versatz in pH 7 in mV. Eine Seite ohne Punkt hat genau 100 % |
+| `K,<n>` | EC | Zellkonstante der Sonde: 1,0 ab Werk, 0,1 für Wasser mit wenig, 10 für Wasser mit sehr viel Salz |
+| `Export`, `Import,<Text>` | beide | die Kalibrierung als Text aus dem EZO heraus und wieder hinein, ab Firmware 2.10 (2017). Der EZO prüft den Text und startet neu |
+
+Ein EZO pH berücksichtigt die Temperatur der Pufferlösung erst ab Firmware 2.13 (2019). Vorher kalibriert er, als hätte
+jeder Puffer 25 °C. Bei 20 °C macht das 0,02 pH bei pH 8,2 aus.
+
+**An einem echten EZO auszuprobieren:**
+
+- Das Datenblatt beschreibt zwei Punkte nur mit pH 7 und 4. Lehnt der EZO pH 10 ohne pH 4 ab, werden alle drei Punkte
+  gebraucht. Das Meter würde dann `not_stored` melden.
+- Wie die Antworten auf `Export` genau aussehen, geht aus dem Datenblatt nicht ganz hervor, auch nicht, ob die
+  Zellkonstante darin steckt. Das Meter gibt sie getrennt zurück.
+- Ob `Cal,dry` eine alte Kalibrierung löscht. Das Meter macht das vorher mit `Cal,clear` und setzt die Zellkonstante
+  danach neu.
 
 ### 7.3 Zustand der Sonde
 
-- Steilheit sauer/basisch in % und Nullpunkt-Versatz in mV aus `Slope,?`, mit Verlauf über
-  mehrere Kalibrierungen.
-- Warnung, wenn die Steilheit unter einen einstellbaren Wert fällt.
-- Erinnerung zum Kalibrieren, Intervall einstellbar. Die Vorgabe hängt vom Sondentyp ab:
-  Industriesonde ca. 12 Monate, Laborsonde kürzer.
+Nach dem Kalibrieren sagt ein EZO pH, wie gut die Sonde im Vergleich zu einer idealen ist (`Slope,?`): ihre Steilheit
+unter und über pH 7 in % und ihren Versatz in pH 7 in mV. Das Meter macht daraus eine Bewertung:
+
+| `condition` | Steilheit | Versatz | |
+|---|---|---|---|
+| `good` | ab 90 % | bis 15 mV | wie eine neue Sonde |
+| `aging` | ab 85 % | bis 30 mV | sie misst noch, muss aber irgendwann ersetzt werden |
+| `worn` | unter 85 % | über 30 mV | Sonde reinigen und mit frischen Lösungen neu kalibrieren. Hilft das nicht, ersetzen |
+| `doubtful` | über 105 % | | steiler als eine ideale Sonde: Eine Lösung war zu alt oder die falsche. Mit frischen neu kalibrieren |
+
+- **Grenzen:** für `good` die des Datenblatts für eine neue Sonde, die anderen gibt
+  [Hanna](https://pages.hannainst.com/hubfs/006-finished-content/pH_Guides/ph-electrode-troubleshooting-guide--hanna-instruments.pdf)
+  für seine Elektroden an.
+- Es zählt die schlechtere der beiden Steilheiten. Eine Seite von pH 7, die nicht kalibriert wurde, zählt nicht mit, und
+  der Versatz nicht vor Firmware 2.13 (2019), die ihn nicht angibt.
+- **Alte Lösung:** pH 10 nimmt Kohlendioxid aus der Luft auf, dann wirkt die Steilheit niedriger, als sie ist. Eine
+  offene Flasche sollte in 1 bis 3 Monaten aufgebraucht werden (Hanna).
+- **Letzte Kalibrierungen:** Das Meter hält die letzten 8 im Flash, jede mit Datum, Punkten und Steilheit. Eine
+  abgebrochene ist nicht dabei. Kannte das Meter die Uhrzeit nicht, fehlt das Datum.
+- **Erinnerung:** 12 Monate nach der letzten Kalibrierung, oder nach einer anderen Zeit (`remind_months`, Abschnitt 8).
+  Nur bei pH, eine Leitfähigkeitssonde nutzt sich nicht ab (7.2). Das Meter kennt nur Kalibrierungen, die mit ihm
+  gemacht wurden, nicht die eines EZO aus einem anderen Gerät.
 
 ### 7.4 Alarme und Verlauf
 
@@ -672,7 +765,8 @@ Beim Meter gilt:
 ```json
 {
   "probe": {
-    "state": "ok", "kind": "ph", "ph": 8.213, "calibrated_points": 3,
+    "state": "ok", "kind": "ph", "ph": 8.213, "condition": "good",
+    "calibration": {"points": 2, "calibrated_at": 1798470000, "due": false},
     "compensation": {"celsius": 25.43, "source": "sensor"}, "firmware": "2.17"
   },
   "temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}
@@ -682,31 +776,115 @@ Beim Meter gilt:
 - `state`: siehe 7.1 und 7.5
 - `kind`: `ph`, `ec` oder `other` (`wrong_ezo`). Bis ein EZO gefunden ist, steht hier `null`, und der Rest fehlt.
 - `ph`: Mit einem EZO EC stehen hier stattdessen `us_cm` (Leitfähigkeit in µS/cm) und `psu` (Salinität).
+- `condition`: Bewertung der pH-Sonde (7.3), `null` mit einem EZO EC oder ohne Kalibrierung
+- `calibration`: wie viele Punkte der EZO hat, wann das war (UTC in Sekunden, `null` wenn nicht bekannt) und ob es
+  wieder fällig ist (`due`, 7.3)
 - `compensation`: die Temperatur, mit der der EZO rechnet, und ihre Herkunft `source`: `sensor`, `last` oder `fixed`
   (5.3)
 - `firmware`: Version des EZO
 - `ohms`: Widerstand des PT-1000. Er steht auch bei `implausible` da, um die Ursache zu finden.
 
+`GET /api/v1/meter/probe` liefert, was hinter der Bewertung steckt, und die letzten Kalibrierungen, die neueste zuerst:
+
+```json
+{
+  "slope": {"acid": null, "base": 92.1, "offset_mv": -9.4}, "k": null,
+  "calibrations": [
+    {
+      "calibrated_at": 1798470000, "kind": "ph",
+      "steps": [{"point": "mid", "value": 7.00}, {"point": "high", "value": 10.00}],
+      "slope": {"acid": null, "base": 92.1, "offset_mv": -9.4}, "condition": "good"
+    }
+  ]
+}
+```
+
+- `slope`: Steilheit der pH-Sonde in % der idealen, unter (`acid`) und über pH 7 (`base`). `null` bei einer Seite, die
+  nicht kalibriert wurde. `offset_mv` ist vor Firmware 2.13 des EZO `null`.
+- `k`: Zellkonstante der Leitfähigkeitssonde, nur mit einem EZO EC
+- `steps`: wie weiter unten bei `/api/v1/meter/cal`
+
 `GET /api/v1/meter/config` liefert die Einstellungen. `PUT` ändert die, die in der Anfrage stehen, und gibt alle zurück:
 
 ```json
-{"temperature_only": false, "temperature_source": "sensor", "fixed_celsius": 25.00}
+{"temperature_only": false, "temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12}
 ```
 
 - `temperature_only`: `true` bei einem LGAL Meter Temp, dann sucht es keinen EZO.
 - `temperature_source`: woher der EZO die Temperatur des Wassers bekommt, `sensor` (PT-1000) oder `fixed` (5.3). Mit
   `temperature_only` wird immer der Fühler benutzt.
 - `fixed_celsius`: 0 bis 50 °C
+- `remind_months`: nach so vielen Monaten ist die Kalibrierung einer pH-Sonde wieder fällig (`due`), 1 bis 24, 0 = nie
+
+`GET /api/v1/meter/cal` zeigt, wie weit eine Kalibrierung (7.2) ist. Läuft keine, sind nur `state` und `failure` da:
+
+```json
+{
+  "state": "waiting", "failure": null, "kind": "ph", "can_restore": true,
+  "steps": [
+    {"point": "mid", "value": 7.00, "stored": true},
+    {"point": "high", "value": 10.00, "stored": false}
+  ],
+  "step": 1, "expected": 10.00, "reading": 9.713, "steady": 60, "fits": true,
+  "solution": {"celsius": 21.50, "source": "sensor"}
+}
+```
+
+- `state`:
+
+  | Zustand | Bedeutung |
+  |---|---|
+  | `idle` | es läuft keine |
+  | `preparing` | die alte Kalibrierung wird ausgelesen, einige Sekunden |
+  | `waiting` | wartet auf die Sonde in der Lösung von `step`, dann auf `store` |
+  | `storing` | der EZO übernimmt den Punkt, einige Sekunden |
+  | `done` | alle Punkte sind gespeichert, die Sonde kommt zurück ins Wasser |
+  | `restoring` | abgebrochen, der EZO bekommt seine alte Kalibrierung zurück. Antwortet er nicht, wird auf ihn gewartet |
+  | `clearing` | die Kalibrierung wird gelöscht |
+
+- `failure`: was beim letzten Punkt schiefging (`not_stored`), oder warum die letzte Kalibrierung nicht fertig wurde:
+  `forgotten` (30 Minuten lang hat niemand weitergemacht), `interrupted` (Neustart mittendrin), `not_restored` (die alte
+  ist verloren), `not_cleared`. Sonst `null`.
+- `can_restore`: `false`, wenn der EZO seine alte Kalibrierung nicht zurückbekommen kann
+- `steps`: die Punkte in ihrer Reihenfolge, jeder mit dem Wert seiner Lösung. `step` ist der Index des aktuellen.
+  - pH: `mid` (pH 7), `low` (darunter) und `high` (darüber)
+  - Leitfähigkeit in µS/cm bei 25 °C: `dry` (sein Wert ist `null`), dann `single` oder `low` und `high`
+- `expected`: was die aktuelle Lösung bei ihrer Temperatur hat
+- `reading`: was der EZO darin anzeigt
+- `steady`: 0 bis 100 %. Bei 100 steht der Messwert, und der Punkt kann gespeichert werden.
+- `fits`: `false`, wenn das nicht die Lösung des aktuellen Punkts sein kann
+- `solution`: ihre Temperatur und woher die kommt, `sensor` (Fühler) oder `typed` (eingegeben)
+
+`POST /api/v1/meter/cal` macht damit weiter. Die Antwort ist dieselbe wie bei `GET`, der EZO arbeitet erst danach:
+
+| Anfrage | |
+|---|---|
+| `{"action": "start", "water": "sea"}` | startet mit den Punkten für Meerwasser (`sea`, Vorgabe) oder Süßwasser (`fresh`), oder mit denen in `"points": ["mid", "low", "high"]`. `"k": 10` bei einem EZO EC: Zellkonstante einer anderen Sonde, 0,1 bis 10 |
+| `{"action": "set", "value": 10.06, "celsius": 20}` | Wert und Temperatur der aktuellen Lösung, eins davon reicht. `"celsius": null` geht zurück zum Fühler |
+| `{"action": "store"}` | speichert den aktuellen Punkt. `value` und `celsius` sind auch hier möglich. `"force": true` wartet nicht, bis der Messwert steht |
+| `{"action": "finish"}` | die Sonde ist wieder im Wasser |
+| `{"action": "cancel"}` | bricht ab |
+| `{"action": "clear"}` | löscht die Kalibrierung des EZO |
+
+Was nicht geht, wird abgelehnt, mit `400` und `invalid_param` (die Meldung ist der Name des Felds) oder mit `409`:
+
+| Code | |
+|---|---|
+| `no_ezo` | es gibt keinen EZO, der sich kalibrieren lässt |
+| `calibration_running`, `no_calibration` | `start` oder `clear`, während eine läuft, und alles andere, während keine läuft |
+| `busy` | der EZO arbeitet noch an der letzten Anfrage |
+| `points_missing`, `all_stored` | `finish`, bevor der letzte Punkt gespeichert ist, und `store` danach |
+| `no_temperature` | es gibt keinen Fühler, `celsius` ist nötig |
+| `not_steady` | der Messwert wandert noch |
+| `wrong_solution` | der Messwert passt nicht zum Wert der Lösung |
 
 Geplant:
 
 | Methode | Pfad | Inhalt |
 |---|---|---|
 | GET | `/api/v1/meter/history` | Verlauf |
-| GET/PUT | `/api/v1/meter/config` | weitere Einstellungen: Messtakt, Grenzen, Kalibrier-Intervall |
+| GET/PUT | `/api/v1/meter/config` | weitere Einstellungen: Messtakt, Grenzen |
 | POST | `/api/v1/meter/temp/cal` | Abgleich der Temperatur (Offset, optional Steigung) |
-| POST | `/api/v1/meter/cal` | Kalibrierschritt (start / point / abort) |
-| GET | `/api/v1/meter/probe` | Steilheit, Kalibrier-Historie |
 
 ### WebSocket `/api/v1/ws` (geplant)
 
@@ -762,7 +940,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          Submodul lgal-core
 │  ├─ meter_hal/          Pins je Board, Treiber: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH und Leitfähigkeit, Temperatur, Einstellungen, REST; geplant: Kalibrierung, Alarme, Verlauf, MQTT
+│  ├─ meter_app/          pH und Leitfähigkeit, Temperatur, Kalibrieren, Einstellungen, REST; geplant: Alarme, Verlauf, MQTT
 │  ├─ meter_display/      geplant: Bilder der Anzeige mit Messwerten
 │  └─ webui/              geplant
 ├─ brand/                 Submodul lgal-brand: Logo und gemeinsames Web-Design
