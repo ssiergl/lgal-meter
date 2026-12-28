@@ -80,7 +80,7 @@ button. It builds, but has not run on a device. Measuring, web UI and display fo
 components/   firmware (ESP-IDF components); lgal_core/ is the shared core (submodule lgal-core)
 brand/        logo and shared web design (submodule lgal-brand)
 main/         firmware start-up
-tools/        provisioning, update upload
+tools/        provisioning, update upload, release build
 tests/        checks of the firmware sources
 docs/         documentation, German versions in docs/de/
 hardware/     enclosure (STL …) and circuit board (schematic, Gerber …), one folder per version
@@ -109,7 +109,8 @@ other property.
 
 ## License
 
-- Firmware and software: **GPL-3.0-or-later**, see [LICENSE](LICENSE).
+- Firmware and software: **GPL-3.0-or-later**, see [LICENSE](LICENSE) and
+  [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 - Hardware (enclosure, schematic, circuit board, Gerber): **CC BY-NC-SA 4.0**, see
   [LICENSE-hardware.md](LICENSE-hardware.md). Commercial use only with written permission.
 - Name and logo of LG Aquatic Life: not covered by these licenses, see

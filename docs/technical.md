@@ -678,7 +678,7 @@ lgal_meter/
 │  └─ webui/              planned
 ├─ brand/                 submodule lgal-brand: logo and shared web design
 ├─ main/                  firmware start-up
-├─ tools/                 provisioning and update upload: they start the tools of the core
+├─ tools/                 provisioning, update upload, release build: they start the tools of the core
 ├─ hardware/              KiCad, enclosure
 ├─ tests/                 lint/ (cppcheck); planned: host tests (EZO answers, calibration, Callendar-Van Dusen), fuzzers
 └─ docs/
@@ -720,6 +720,15 @@ After changes to `sdkconfig.defaults`, `sdkconfig` must be regenerated (`rm sdkc
   MAC address.
 - **Update over the network:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key lgal_...` (or `--password`)
   installs the last build of the folder `build/`; another image: `--bin`.
+- **Release:** `tools/release.sh` builds every board in every variant into `dist/`: the image for updates
+  (`lgal_meter-<version>-<board>-<variant>.bin`), one with bootloader and partition table for the first USB flash
+  (`…-full.bin`), the SBOM of each build and the update manifest `manifest.json`. On GitHub
+  `.github/workflows/release.yml` does it for a tag `v<version>` that matches `version.txt`, and publishes only when
+  the whole CI passed. Tags with a pre-release part (`v0.1.0-rc.1`) go to the beta channel. It works as in the
+  [Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/technical.md#release).
+- **Licenses of other software:** `tools/third_party_notices.py` writes
+  [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) from the license files of ESP-IDF and the components. Run it
+  after an update of ESP-IDF or of a component; it stops at a component whose license it does not know.
 - **Checks**, also run by the CI: `tests/lint/cppcheck.sh` (static analysis, needs cppcheck) and
   `python3 components/lgal_core/tools/check_image_size.py <build directory>` (the image fills at most 85 % of its OTA
   slot). The core tests its own parts in its repository.

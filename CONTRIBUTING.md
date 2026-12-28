@@ -53,7 +53,7 @@ Code session. The shared part is the same in all repositories: change it in all 
 - The name is "LGAL Meter", two words without a hyphen (host names, file names and formats
   excepted); the board ID is `m1v1`. The three devices are "LGAL Meter pH", "LGAL Meter EC" and
   "LGAL Meter Temp".
-- The firmware has the layout of lgal-doser, with the same folders, submodules and CI. How to build
-  and check it: `docs/technical.md`, section 12.
+- The firmware has the layout of lgal-doser, with the same folders, submodules, CI and release
+  workflow. How to build and check it: `docs/technical.md`, section 12.
 - Until the first release or the first built board, the history of `main` may be rewritten and
   force-pushed.

@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Static analysis (cppcheck) and the firmware of every board and module variant with its size and
-# SBOM on each push to main and each pull request.
+# SBOM on each push to main and each pull request. The release workflow calls it too and publishes
+# only when all of it passed.
 name: CI
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:
