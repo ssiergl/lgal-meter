@@ -9,6 +9,7 @@
 
 #include "driver/gpio.h"
 #include "driver/spi_common.h"
+#include "driver/uart.h"
 #include "lgal/base_pins.h"
 #include "lgal/supply_core.h"
 #include "meter/pt1000.h"
@@ -24,6 +25,7 @@ using namespace lgal::base;
 inline constexpr lgal::supply::Limits kSupplyLimits = {.missing_mv = 7000, .low_mv = 10000};
 
 // EZO pH or EZO EC: UART through optocouplers, lines not inverted
+inline constexpr uart_port_t kEzoUart = UART_NUM_1;
 inline constexpr gpio_num_t kEzoTx = GPIO_NUM_4;
 inline constexpr gpio_num_t kEzoRx = GPIO_NUM_5;  // 4.7 kΩ pull-up on the board (R106)
 

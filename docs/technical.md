@@ -489,11 +489,16 @@ The base (7.7) is there and the temperature is measured (7.5). 7.1 to 7.4 and 7.
 - **Variant (6.9):** at start the firmware asks with `i` whether an EZO pH or an EZO EC is plugged in.
   "Temperature only" is set in the web UI and not concluded from a missing answer, otherwise a defective
   EZO would look like a missing one. If none answers and nothing is set, the device reports an error.
-- **Connection:** UART through the optocouplers. Depending on the EZO firmware the baud rate is 38400 or
-  9600 as delivered. The firmware tries both, sets 9600 (`Serial,9600`) and switches off continuous
-  output (`C,0`).
-- **Reading:** EZO pH with `R` (about 900 ms), temperature before that with `T,<°C>`. Newer EZO firmware
-  does both in one command (`RT,<°C>`).
+- **Connection:** UART through the optocouplers. An EZO is delivered with 9600 baud, before its firmware 1.5
+  (2014) with 38400. The firmware tries both and sets 9600 (`Baud,9600`, in old versions `Serial,9600`). Then it
+  switches off the readings that the EZO sends every second by itself (`C,0`), and an EZO EC gives conductivity and
+  salinity (`O,EC,1`, `O,S,1`) but nothing else. The EZO keeps these settings, so only what differs is written.
+- **Reading:** first the temperature with `T,<°C>`, then `R` (600 ms to 1 s). `RT,<°C>` does both in one command, but
+  only from firmware 2.12 (EZO pH) or 2.13 (EZO EC) on. The meter does not use it: `T` and `R` work with every version.
+- **Answers** are lines of text without a checksum. New circuits send the value before `*OK`, old ones after it. A line
+  with a character that is not text or with another number of values is dropped. A single wrong digit can get through.
+  In readings the averaging catches it. What stays in use, such as the type of the EZO and its number of calibrated
+  points, is asked until two answers are the same.
 - **Rate:** raw value every 2 s, smoothed with a moving median. Published e.g. every 10–60 s (adjustable)
   and at once when a limit is violated.
 - **State per value:** valid / unstable / probe missing (value outside plausible limits or EZO error) /
@@ -693,7 +698,7 @@ lgal_meter/
 ├─ partitions*.csv        partition table per flash size (can only be changed over USB)
 ├─ components/
 │  ├─ lgal_core/          submodule lgal-core
-│  ├─ meter_hal/          pins per board, ADS1115, PT-1000; planned: EZO (UART, commands, answers)
+│  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
 │  ├─ meter_app/          temperature, REST; planned: pH and conductivity, calibration, alarms, history, MQTT
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              planned
@@ -701,7 +706,7 @@ lgal_meter/
 ├─ main/                  firmware start-up
 ├─ tools/                 provisioning, update upload, release build: they start the tools of the core
 ├─ hardware/              KiCad, enclosure
-├─ tests/                 host/ (tests without a device), lint/ (cppcheck); planned: fuzzers
+├─ tests/                 host/ (tests without a device, chips and EZO are simulated), fuzz/, lint/ (cppcheck)
 └─ docs/
 ```
 
@@ -751,7 +756,8 @@ After changes to `sdkconfig.defaults`, `sdkconfig` must be regenerated (`rm sdkc
   [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) from the license files of ESP-IDF and the components. Run it
   after an update of ESP-IDF or of a component; it stops at a component whose license it does not know.
 - **Checks**, also run by the CI: `tests/host/run.sh` (host tests, only need a C++ compiler; with `SAN=1` under
-  AddressSanitizer and UndefinedBehaviorSanitizer), `tests/lint/cppcheck.sh` (static analysis, needs cppcheck) and
+  AddressSanitizer and UndefinedBehaviorSanitizer), `tests/fuzz/run.sh [rounds] [seed]` (fuzzer of the parsers that
+  see input from outside the device), `tests/lint/cppcheck.sh` (static analysis, needs cppcheck) and
   `python3 components/lgal_core/tools/check_image_size.py <build directory>` (the image fills at most 85 % of its OTA
   slot). The core tests its own parts in its repository.
 
@@ -773,7 +779,6 @@ After changes to `sdkconfig.defaults`, `sdkconfig` must be regenerated (`rm sdkc
    (`LGAL_DEVICE_TYPE`), for now `meter`. An own type per device would have to be set at run time, as one firmware
    serves all three.
 2. **Place of the industrial probe:** sump, pipe (with a low point) or outlet of a calcium reactor?
-3. **EZO firmware:** which versions support `RT`; check with `i`.
 
 ## License
 
