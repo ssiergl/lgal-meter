@@ -7,7 +7,9 @@
 
 *[English](README.md) · Deutsch*
 
-[![Lizenz](https://img.shields.io/badge/license-GPL--3.0%20%7C%20CC%20BY--NC--SA%204.0-blue)](#lizenz)
+[![CI](https://github.com/ssiergl/lgal-meter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ssiergl/lgal-meter/actions/workflows/ci.yml)
+[![Lizenz](https://img.shields.io/badge/Lizenz-GPL--3.0%20%7C%20CC%20BY--NC--SA%204.0-blue)](#lizenz)
+[![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v6.1.1-E7352C)](https://github.com/espressif/esp-idf/releases/tag/v6.1.1)
 
 Offenes Messgerät für Meerwasseraquarien von **LG Aquatic Life**. Es misst rund um die Uhr und soll
 die Werte an seine Weboberfläche, an Home Assistant und später an den
@@ -19,8 +21,8 @@ die Werte an seine Weboberfläche, an Home Assistant und später an den
 
 <p align="center"><img src="hardware/m1v1/enclosure/v1.0/enclosure_v1.0.png" width="70%" alt="Gehäuse des LGAL Meter mit abgenommenem Deckel"></p>
 
-> **Wichtig:** Das ist ein Entwurf. Platine und Gehäuse sind gezeichnet, aber nicht gebaut, und eine
-> Firmware gibt es noch nicht. Vor dem Kauf von Teilen den [Projektstand](#projektstand) lesen.
+> **Wichtig:** Das ist ein Entwurf. Platine und Gehäuse sind gezeichnet, aber nicht gebaut, und die
+> Firmware misst noch nicht. Vor dem Kauf von Teilen den [Projektstand](#projektstand) lesen.
 
 ## Funktionen (geplant)
 
@@ -59,22 +61,29 @@ Pinbelegung und Schaltung (englisch): [CLAUDE.md](CLAUDE.md).
 | [Changelog](CHANGELOG.md) (englisch) | was sich von Version zu Version geändert hat |
 | [Security](SECURITY.md) (englisch) | Lücken vertraulich melden |
 
-Die Bedienungsanleitung kommt mit der Firmware.
+Die Bedienungsanleitung kommt mit der Weboberfläche.
 
 ## Projektstand
 
 Platine v1.0 (12/2026) und ihr Gehäuse sind entworfen. Die Schaltplan- und Layoutprüfung von KiCad meldet
-keine Fehler, gebaut oder getestet ist aber noch nichts. Eine Firmware gibt es noch nicht.
+keine Fehler, gebaut oder getestet ist aber noch nichts.
+
+Die Basis der Firmware ist da: LAN mit WLAN als Ausweich, Setup-WLAN mit Einrichtungsassistent,
+Anmeldung, Wartungsseite, Updates über das Netz, Uhrzeit per NTP mit Uhrenmodul, Messung der
+Versorgung, Statuslicht und Taster. Sie lässt sich bauen, lief aber noch auf keinem Gerät. Messen,
+Weboberfläche und Anzeige folgen.
 
 ## Repository
 
 ```
+components/   Firmware (ESP-IDF-Komponenten); lgal_core/ ist der gemeinsame Core (Submodul lgal-core)
+brand/        Logo und gemeinsames Web-Design (Submodul lgal-brand)
+main/         Start der Firmware
+tools/        Provisionieren, Update-Upload, Release-Build
+tests/        Prüfungen der Firmware-Quellen
 docs/         Dokumentation (englisch), docs/de/ deutsche Fassungen
 hardware/     Gehäuse (STL …) und Platine (Schaltplan, Gerber …), ein Ordner pro Ausführung
 ```
-
-Mit der Firmware kommen die übrigen Ordner des LGAL Doser dazu: `components/`, `brand/`, `main/`,
-`tools/` und `tests/`.
 
 ## Fehler melden
 
@@ -99,7 +108,8 @@ Aquarium, Einrichtung oder anderen Gegenständen.
 
 ## Lizenz
 
-- Firmware und Software: **GPL-3.0-or-later**, siehe [LICENSE](LICENSE).
+- Firmware und Software: **GPL-3.0-or-later**, siehe [LICENSE](LICENSE) und
+  [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 - Hardware (Gehäuse, Schaltplan, Platine, Gerber): **CC BY-NC-SA 4.0**, siehe
   [LICENSE-hardware.md](LICENSE-hardware.md). Kommerzielle Nutzung nur mit schriftlicher
   Erlaubnis.

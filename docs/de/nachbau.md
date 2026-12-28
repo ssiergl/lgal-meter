@@ -10,7 +10,7 @@ Löten, Zusammenbau und Test. Sie richtet sich an Bastler, die löten und mit ei
 können. Alle Teile, die gelötet werden, sind bedrahtet.
 
 > **Stand:** Platine v1.0 (12/2026) und Gehäuse sind entworfen, aber noch niemand hat sie gebaut, und
-> eine Firmware gibt es noch nicht. Bis dahin ist diese Anleitung ein Plan, der sich ändern kann.
+> die Firmware misst noch nicht. Bis dahin ist diese Anleitung ein Plan, der sich ändern kann.
 > KiCad-Projekt, Stückliste, Gerber-Daten und Gehäuse (OpenSCAD-Quelle und STL-Dateien) liegen in
 > [`hardware/`](../../hardware/).
 
@@ -241,10 +241,54 @@ Vor dem Einstecken mit dem Multimeter prüfen, dass 3,3 V und GND der Anzeige ni
 
 ## 5. Firmware aufspielen und provisionieren
 
-Eine Firmware gibt es noch nicht. Sie wird vor dem Einstecken des Boards per USB aufgespielt, wie in der
-[Nachbau-Anleitung des LGAL Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/nachbau.md#5-firmware-aufspielen-und-provisionieren)
-beschrieben. Das Provisionieren liefert auch das Gerätepasswort und den Namen des Setup-WLANs: beides auf
-dem **Typenschild** notieren.
+Die erste Firmware wird per USB aufgespielt, **bevor das ESP-Board in die Platine gesteckt wird**. Danach laufen
+alle Updates über das Netz. Nötig ist die ESP-IDF-Umgebung, siehe
+[technische Dokumentation](technik.md#12-projektstruktur-und-bauen).
+
+Jedes Gerät braucht ein eigenes Geheimnis, aus dem es Gerätepasswort und Engineering-Schlüssel ableitet. Dafür gibt
+es zwei Wege:
+
+**A – mit eigenem Hersteller-Master (empfohlen, wenn man mehrere Geräte baut):**
+
+1. Einmalig eine Datei `factory.secret` mit einer langen Zufallszeile im Projektordner anlegen und sicher
+   aufbewahren. Ein Master, den es für andere LGAL-Geräte schon gibt, passt auch hier: die Datei kopieren.
+
+   ```bash
+   python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret
+   ```
+
+2. Firmware bauen und aufspielen:
+
+   ```bash
+   idf.py -p /dev/cu.usbmodem* flash
+   ```
+
+3. Provisionieren. Das schreibt das Geräte-Geheimnis und zeigt die Werte fürs Typenschild:
+
+   ```bash
+   python3 tools/provision.py -p /dev/cu.usbmodem*
+   ```
+
+   Die Werte lassen sich später jederzeit aus der MAC-Adresse neu berechnen (`tools/ap_password.py <MAC> --engineering`).
+
+**B – ohne Master (Einzelstück):** Beim ersten Start erzeugt das Gerät selbst ein zufälliges Geheimnis und zeigt
+**Gerätepasswort und Engineering-Schlüssel ein einziges Mal** auf der seriellen Konsole. Damit diese Ausgabe nicht
+verloren geht, darf das Board nach dem Flashen nicht sofort starten, sondern erst, wenn der Monitor offen ist. Bauen,
+dann ohne Neustart flashen:
+
+```bash
+idf.py build && (cd build && python -m esptool --chip esp32s3 --after no-reset write-flash "@flash_args")
+```
+
+```bash
+idf.py -p /dev/cu.usbmodem* monitor
+```
+
+Der Monitor startet das Board neu, die Werte erscheinen beim ersten Start. Beide sofort notieren: Niemand kann sie neu
+berechnen. Provisionieren nach Weg A ersetzt sie später.
+
+Danach Gerätepasswort und Namen des Setup-WLANs (`LG-Aquatic-Life-Setup-XXXX`) auf dem **Typenschild** notieren. Den
+Engineering-Schlüssel getrennt aufbewahren, er gehört nicht aufs Typenschild.
 
 ## 6. Zusammenbau
 
@@ -272,7 +316,7 @@ dem **Typenschild** notieren.
 
 ## 7. Inbetriebnahme und Test
 
-Diese Schritte brauchen die Firmware. Geplante Reihenfolge:
+Die Schritte 1, 3 und 4 brauchen Teile der Firmware, die es noch nicht gibt. Geplante Reihenfolge:
 
 1. **Temperatur:** erst mit Festwiderständen statt des PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25,7 °C, 0,1 %), dann
    mit dem PT-1000 gegen ein Referenzthermometer.

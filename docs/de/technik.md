@@ -10,8 +10,8 @@ Entscheidungen, Schaltung und der Plan für die Firmware. Projektüberblick:
 [README](../../README.de.md); Pinbelegung und Schaltung in Kurzform (englisch):
 [CLAUDE.md](../../CLAUDE.md).
 
-> **Stand (12/2026):** Platine v1.0 und Gehäuse sind entworfen, nicht gebaut. Eine Firmware gibt es
-> noch nicht; die Abschnitte 7 bis 9 beschreiben, was geplant ist.
+> **Stand (12/2026):** Platine v1.0 und Gehäuse sind entworfen, nicht gebaut. Die Firmware hat ihre
+> Basis (7.7) und misst noch nicht; die Abschnitte 7.1 bis 7.6, 8 und 9 beschreiben, was geplant ist.
 
 Das Dokument nimmt das pH-Gerät als Beispiel. Es misst pH und Temperatur dauerhaft und meldet die
 Werte an Web-UI, Home Assistant und später an den **LGAL Doser**. Es nimmt eine normale Laborsonde
@@ -234,8 +234,8 @@ wie an das 24-V-Netzteil des Dosers. Der pH-Kanal ist isoliert, eine gemeinsame 
 stört ihn deshalb nicht.
 
 **Einheitliche LGAL-Basis (entschieden):** Ethernet, I²C, LED, Taster und Messung der
-Versorgung liegen auf **denselben GPIOs wie beim Doser d5v1 (Platine v1.1)**. Dann kann
-`lgal_core` die Pins der Basis später selbst mitbringen. Jedes Gerät beschreibt in seinem
+Versorgung liegen auf **denselben GPIOs wie beim Doser d5v1 (Platine v1.1)**. So bringt
+`lgal_core` die Pins der Basis selbst mit (`lgal/base_pins.h`), und jedes Gerät beschreibt in seinem
 Board-Header nur noch seine eigenen Teile.
 
 **Pinbelegung `m1v1`:** siehe die Tabelle in
@@ -497,7 +497,9 @@ unbenutzten Öffnungen unterscheiden sich.
   zum pH- oder Leitfähigkeitsgerät erweitern: Teile nachlöten und die Abdeckung der Öffnung PROBE
   herausnehmen.
 
-## 7. Firmware (geplant)
+## 7. Firmware
+
+Die Basis (7.7) ist da, 7.1 bis 7.6 sind geplant.
 
 ### 7.1 Messen
 
@@ -557,8 +559,9 @@ Steilheit.
 
 ### 7.6 Anzeige
 
-- **Treiber:** ST7796S über `esp_lcd` (ESP-IDF, Treiber als eigene Komponente), Oberfläche mit LVGL. Die Anzeige gehört vorerst
-  zum Gerät, nicht zu `lgal_core`.
+- **Treiber:** ST7796S über `esp_lcd` (ESP-IDF), Oberfläche mit LVGL. Ansteuerung der Anzeige, Helligkeit,
+  Front-Taster und die Grundbilder werden ein zuschaltbarer Teil von `lgal_core`, die Bilder mit Messwerten
+  gehören zum Meter (Abschnitt 10).
 - **Hauptbild:** pH-Wert groß, darunter Temperatur. Zustand als Farbe und Text (gültig,
   instabil, Sonde fehlt, Kalibrierung fällig, Grenzwert verletzt). Kleine Kurve der letzten 24 h.
 - **Kalibrieren:** Läuft der Assistent (7.2), zeigt die Anzeige den aktuellen Schritt: "Sonde in
@@ -589,6 +592,41 @@ Steilheit.
   die Anzeige wieder hell.
 - Bei einem gesteckten EZO EC zeigt das Hauptbild Leitfähigkeit bzw. Salinität statt pH, in der Variante
   „nur Temperatur“ die Temperatur groß. Das Kalibrieren für pH und Leitfähigkeit fehlt dort im Menü.
+
+### 7.7 Basis
+
+Sie kommt aus `lgal_core` und arbeitet wie im Doser: LAN mit WLAN als Ausweich, Setup-WLAN mit
+Einrichtungsassistent, Anmeldung, Wartungsseite, Updates über das Netz mit Rückfall auf die alte Version,
+Uhrzeit per NTP mit dem Uhrenmodul als Rückfall. Ihr Verhalten und ihre API (`/api/v1/auth`, `system`, `net`
+und `ota`) beschreibt die
+[technische Dokumentation des Dosers](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/technik.md#zugang).
+Beim Meter gilt:
+
+- **Startseite:** `/` zeigt die Wartungsseite, bis das Meter eine eigene Web-UI hat.
+- **Versorgungsspannung:** gemessen an GPIO 6, zu sehen in `GET /api/v1/system/info` (`supply` mit `state` und
+  `volts`, daneben die Version der Platine, `board_rev`). Beide Schwellen haben 0,5 V Hysterese.
+
+  | Zustand | Spannung | Bedeutung |
+  |---|---|---|
+  | `ok` | ab 10 V | |
+  | `low` | 7 bis 10 V | Warnung. So tief fällt ein 12-V-Netzteil im normalen Betrieb nie |
+  | `missing` | unter 7 V | Nur Strom über USB: Der 5-V-Regler braucht 8 V. Die 3,3-V-Schiene bekommt dann nur noch Strom über die Pins des ESP32, deshalb bleiben LAN und Uhrenmodul aus. Ist die Einrichtung abgeschlossen, öffnet das Gerät für 30 Minuten das Setup-WLAN, damit es auch ohne LAN erreichbar ist. Kommt die Versorgung zurück, startet es neu |
+
+  Bei einem ESP-Board ohne die Schaltung des Meters gelten 3,3 V an GPIO 6 als vorhandene Versorgung.
+- **Statuslicht**, höchste Priorität zuerst:
+
+  | Farbe | Bedeutung |
+  |---|---|
+  | Rot, schnell blinkend | keine 12–24-V-Versorgung |
+  | Weiß, schnell blinkend | Firmware-Update läuft |
+  | Weiß, langsam pulsierend | Setup-WLAN an |
+  | Gelb, langsam blinkend | Warnung: Versorgung unter 10 V, keine gültige Uhrzeit, Uhrenmodul antwortet nicht, kein Netz |
+  | Grün | bereit, per LAN oder WLAN verbunden |
+  | Weiß aufblendend | Start |
+
+- **Taster SW1**, Aktion beim Loslassen: 3 s gehalten öffnet er das Setup-WLAN für 30 Minuten (Licht weiß), 10 s
+  gehalten setzt er das Gerät auf Werkseinstellungen zurück (Licht rot). Beim Einschalten gedrückt =
+  ESP-Download-Modus.
 
 ## 8. Schnittstellen (geplant)
 
@@ -624,16 +662,19 @@ Live-Werte und Fortschritt des Kalibrier-Assistenten.
 
 ## 10. Gemeinsame Basis: `lgal-core`
 
-[lgal-core](https://github.com/ssiergl/lgal-core) ist ein eigenes Repo und wird wie beim Doser als
-Git-Submodul `components/lgal_core` eingebunden, ebenso `brand/`
-([lgal-brand](https://github.com/ssiergl/lgal-brand)). Weitere gemeinsame Teile kommen erst in den Core,
-wenn das Meter sie wirklich braucht:
+[lgal-core](https://github.com/ssiergl/lgal-core) ist ein eigenes Repo und wie beim Doser als Git-Submodul
+`components/lgal_core` eingebunden, ebenso `brand/` ([lgal-brand](https://github.com/ssiergl/lgal-brand)).
 
-1. allgemeine Tools aus `lgal_doser/tools`: `provision.py`, `make_manifest.py`, `ota_upload.py`,
-   `release.sh`, `sbom.py`, `third_party_notices.py`
-2. CI- und Release-Workflows als wiederverwendbare GitHub-Workflows (`workflow_call`)
-3. Rahmen der Web-UI: Login, Setup, Stil, Sprachen
-4. Pins der LGAL-Basis (6.1) als Header, später eine KiCad-Bibliothek der Basis
+**Was wohin gehört (entschieden):**
+
+| Ort | Was | Beispiele |
+|---|---|---|
+| Core | was jedes Gerät braucht, egal was es tut | Netz, Webserver, Updates, MQTT, Uhrenmodul, Zeitzonen, Versorgungsspannung, Licht, Taster, Pins der Basis (6.1), Gestaltung der Seiten, Tools; als Nächstes der Rahmen der Web-UI (Sprachen, Einstellungen) |
+| Core, zuschaltbar | was nur manche Geräte haben, dann aber gleich. In einem eigenen Ordner im Core; ein Gerät schaltet es mit einer Zeile in seiner `CMakeLists.txt` ein, bei den anderen wird es gar nicht erst gebaut | bisher nur geplant: Anzeige mit Helligkeit, Front-Tastern und Grundbildern |
+| Gerät | was das Gerät ausmacht. Nicht im Core, auch nicht zuschaltbar | EZO, PT-1000, Messen, Kalibrieren, Grenzwerte, Verlauf, Bilder mit Messwerten; beim Doser Pumpen, Dosieren und Zeitpläne |
+
+In den Core kommt ein Teil erst, wenn ein Gerät ihn dort wirklich braucht. Später vielleicht: CI- und
+Release-Workflows als wiederverwendbare GitHub-Workflows (`workflow_call`), eine KiCad-Bibliothek der Basis.
 
 ## 11. Zusammenspiel mit dem Doser (später)
 
@@ -643,25 +684,76 @@ wenn das Meter sie wirklich braucht:
   Regel (dosieren und warnen oder aussetzen).
 - Das Meter bleibt ein reines Messgerät und steuert nichts selbst.
 
-## 12. Projektstruktur (geplant)
+## 12. Projektstruktur und Bauen
 
 ```
 lgal_meter/
 ├─ CMakeLists.txt         wie lgal_doser (BOARD, VARIANT)
-├─ boards/                Board-IDs, z. B. m1v1
+├─ boards/                Modellname je Board-ID, z. B. m1v1
+├─ variants/              Konfiguration je Modulvariante (Flash-Größe)
+├─ partitions*.csv        Partitionstabelle je Flash-Größe (nur per USB änderbar)
 ├─ components/
 │  ├─ lgal_core/          Submodul lgal-core
-│  ├─ meter_hal/          Board-Header, Treiber für EZO (UART, Befehle, Antworten) und ADS1115
-│  ├─ meter_app/          Messung, Kalibrierung, Alarme, Verlauf, REST, MQTT
-│  ├─ meter_display/      ST7796S, LVGL, Bilder der Anzeige
-│  └─ webui/
-├─ brand/                 Submodul lgal-brand
+│  ├─ meter_hal/          Pins je Board; geplant: Treiber für EZO (UART, Befehle, Antworten) und ADS1115
+│  ├─ meter_app/          geplant: Messung, Kalibrierung, Alarme, Verlauf, REST, MQTT
+│  ├─ meter_display/      geplant: Bilder der Anzeige mit Messwerten
+│  └─ webui/              geplant
+├─ brand/                 Submodul lgal-brand: Logo und gemeinsames Web-Design
 ├─ main/                  Start der Firmware
-├─ tools/                 Provisionieren, Update-Upload, Release-Build, Geräte-Mock
+├─ tools/                 Provisionieren, Update-Upload, Release-Build: starten die Tools des Core
 ├─ hardware/              KiCad, Gehäuse
-├─ tests/                 Host-Tests (EZO-Antworten, Kalibrier-Ablauf, Callendar-Van Dusen), Fuzzer
+├─ tests/                 lint/ (cppcheck); geplant: Host-Tests (EZO-Antworten, Kalibrieren, Callendar-Van Dusen), Fuzzer
 └─ docs/
 ```
+
+Framework: **ESP-IDF v6.1.1**, C++, FreeRTOS. Wie man es installiert, steht in der
+[technischen Dokumentation des Dosers](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/technik.md#toolchain).
+
+Dieses Repository mit seinen zwei Submodulen (in einem vorhandenen Checkout: `git submodule update --init`):
+
+```bash
+git clone --recursive https://github.com/ssiergl/lgal-meter.git
+```
+
+Bauen, in einer Shell mit der ESP-IDF-Umgebung (`source ~/esp/esp-idf-v6.1.1/export.sh`):
+
+```bash
+idf.py build
+```
+
+Nach Änderungen an `sdkconfig.defaults` muss `sdkconfig` neu erzeugt werden (`rm sdkconfig && idf.py build`).
+
+- **Board:** `idf.py -DBOARD=m1v1 build`, `m1v1` ist auch die Vorgabe. Die ID liest sich so: m = Meter, erstes Board,
+  v = Platinenversion. Ein Board besteht aus `boards/<id>.cmake` (Modellname) und
+  `components/meter_hal/include/meter/boards/<id>.h` (Pins, Schwellen der Versorgung). `meter/pins.h` nennt die Namen,
+  die ein Board-Header braucht, und lehnt einen GPIO ab, der doppelt vergeben ist oder dem Modul gehört. Jedes Image
+  trägt seine Board-ID, ein Gerät nimmt nur Updates für sein eigenes Board an.
+- **Modulvariante:** Sie unterscheiden sich nur in der Flash-Größe und damit in der Partitionstabelle. Eine andere
+  Variante baut in ein eigenes Verzeichnis: `idf.py -B build-N8R8 -DVARIANT=N8R8 build`.
+
+  | Variante | Flash | Partitionstabelle | App-Slots | Speicher (Verlauf) |
+  |---|---|---|---|---|
+  | `N16R8` (Vorgabe) | 16 MB | `partitions.csv` | 2 × 5 MB | 5,75 MB |
+  | `N8R8` | 8 MB | `partitions_8mb.csv` | 2 × 3 MB | 1,75 MB |
+
+- **Erste Inbetriebnahme:** per USB flashen, dann dem Gerät mit `tools/provision.py` sein Geheimnis geben, siehe
+  [Nachbau-Anleitung](nachbau.md#5-firmware-aufspielen-und-provisionieren). `--board-rev 1.1` speichert zusätzlich die
+  Version der Platine (ohne Angabe 1.0). `tools/ap_password.py` berechnet die Werte des Typenschilds aus der
+  MAC-Adresse neu.
+- **Update über das Netz:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key lgal_...` (oder `--password`)
+  spielt den letzten Build aus dem Ordner `build/` ein; ein anderes Image: `--bin`.
+- **Release:** `tools/release.sh` baut jedes Board in jeder Variante nach `dist/`: das Image für Updates
+  (`lgal_meter-<version>-<board>-<variante>.bin`), eines mit Bootloader und Partitionstabelle für den ersten USB-Flash
+  (`…-full.bin`), die SBOM jedes Builds und das Update-Manifest `manifest.json`. Auf GitHub macht das
+  `.github/workflows/release.yml` für einen Tag `v<version>`, der zu `version.txt` passt, und veröffentlicht nur, wenn
+  die ganze CI bestanden ist. Tags mit Vorabversion (`v0.1.0-rc.1`) gehen in den Beta-Kanal. Es läuft wie beim
+  [Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/technik.md#release).
+- **Lizenzen fremder Software:** `tools/third_party_notices.py` schreibt
+  [THIRD-PARTY-NOTICES.txt](../../THIRD-PARTY-NOTICES.txt) aus den Lizenzdateien von ESP-IDF und den Komponenten. Nach
+  einem Update von ESP-IDF oder einer Komponente ausführen; bei einer Komponente, deren Lizenz es nicht kennt, bricht es ab.
+- **Prüfungen**, auch in der CI: `tests/lint/cppcheck.sh` (statische Analyse, braucht cppcheck) und
+  `python3 components/lgal_core/tools/check_image_size.py <Build-Verzeichnis>` (das Image füllt höchstens 85 % seines
+  OTA-Slots). Der Core prüft seine eigenen Teile in seinem Repository.
 
 ## 13. Meilensteine
 
@@ -677,9 +769,9 @@ lgal_meter/
 
 ## 14. Offene Entscheidungen
 
-1. **Gerätetyp** für Hostname und MQTT (`ph` / `ec` / `temp`): heute ein fester Kconfig-Wert in
-   `lgal_core` (`LGAL_DEVICE_TYPE`), er müsste zur Laufzeit gesetzt werden, weil eine Firmware für alle
-   drei Geräte da ist.
+1. **Gerätetyp** für Hostname und MQTT (`ph` / `ec` / `temp`): ein fester Kconfig-Wert in `lgal_core`
+   (`LGAL_DEVICE_TYPE`), vorerst `meter`. Ein eigener Typ je Gerät müsste zur Laufzeit gesetzt werden, weil
+   eine Firmware für alle drei da ist.
 2. **Einbauort der Industriesonde:** Technikbecken, Rohrleitung (mit Tiefpunkt) oder Ablauf eines
    Kalkreaktors?
 3. **EZO-Firmware:** Welche Versionen können `RT`? Mit `i` prüfen.
