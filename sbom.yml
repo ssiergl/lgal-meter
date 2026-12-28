@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Describes the firmware for the SBOM of every build (esp-idf-sbom, see
+# components/lgal_core/tools/sbom.py). The version comes from version.txt through the build.
+description: LGAL Meter firmware, meter for pH, conductivity / salinity or temperature of aquariums
+supplier: 'Organization: LG Aquatic Life'
+license: GPL-3.0-or-later
+copyright: 2026 Lars Greiss / LG Aquatic Life
+repository: https://github.com/ssiergl/lgal-meter
+document:
+  manufacturer:
+    name: 'Organization: LG Aquatic Life'
+    url: https://github.com/ssiergl/lgal-meter

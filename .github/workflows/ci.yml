@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Static analysis (cppcheck) and the firmware of every board and module variant with its size and
+# SBOM on each push to main and each pull request.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    # GitHub only offers Ubuntu runners; the job itself runs in Debian.
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - name: Install tools
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ca-certificates git cppcheck
+      - uses: actions/checkout@v7
+        with:
+          submodules: true  # components/lgal_core: cppcheck reads the headers of the core
+      - name: cppcheck (firmware)
+        run: sh tests/lint/cppcheck.sh
+  firmware:
+    # in Debian too: the espressif/idf image is based on Ubuntu, the action of the core installs
+    # ESP-IDF in Debian
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    strategy:
+      matrix:
+        board: [m1v1]  # one entry per boards/<id>.cmake
+        variant: [N16R8, N8R8]
+    steps:
+      - name: Install git
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
+      - uses: actions/checkout@v7
+        with:
+          submodules: true  # brand/: the logo and the shared web design; components/lgal_core: the shared core
+      - uses: ./components/lgal_core/.github/actions/esp-idf
+      - name: Build ${{ matrix.board }} ${{ matrix.variant }}
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -B "build-${{ matrix.board }}-${{ matrix.variant }}" -DBOARD=${{ matrix.board }} -DVARIANT=${{ matrix.variant }} build
+      - name: Image size ${{ matrix.board }} ${{ matrix.variant }}
+        run: python3 components/lgal_core/tools/check_image_size.py "build-${{ matrix.board }}-${{ matrix.variant }}"
+      - name: SBOM ${{ matrix.board }} ${{ matrix.variant }}
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          pip install -q esp-idf-sbom==1.5.0
+          python components/lgal_core/tools/sbom.py "build-${{ matrix.board }}-${{ matrix.variant }}" sbom.spdx.json

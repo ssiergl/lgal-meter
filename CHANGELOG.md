@@ -11,6 +11,10 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- Firmware base on the shared core [lgal-core](https://github.com/ssiergl/lgal-core): LAN with Wi-Fi as
+  fallback, setup Wi-Fi with wizard, sign-in, maintenance page, updates over the network, time via NTP
+  with the clock module, supply voltage, status light and button. For board m1v1 with 16 MB or 8 MB of
+  flash. It does not measure yet.
 - Circuit board m1v1 v1.0: KiCad project, bill of materials, schematic PDF, Gerber and drill files.
   Designed, not built.
 - Enclosure for board v1.0: OpenSCAD source and STL files. Designed, not printed.

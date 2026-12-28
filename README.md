@@ -7,7 +7,9 @@
 
 *English · [Deutsch](README.de.md)*
 
+[![CI](https://github.com/ssiergl/lgal-meter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ssiergl/lgal-meter/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0%20%7C%20CC%20BY--NC--SA%204.0-blue)](#license)
+[![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v6.1.1-E7352C)](https://github.com/espressif/esp-idf/releases/tag/v6.1.1)
 
 Open measuring device for reef aquariums by **LG Aquatic Life**. It measures around the clock and
 will report to its web UI, to Home Assistant and later to the
@@ -19,8 +21,8 @@ will report to its web UI, to Home Assistant and later to the
 
 <p align="center"><img src="hardware/m1v1/enclosure/v1.0/enclosure_v1.0.png" width="70%" alt="Enclosure of the LGAL Meter with the lid off"></p>
 
-> **Important:** This is a design. Circuit board and enclosure are drawn but not built, and there is
-> no firmware yet. Read the [project status](#project-status) before you buy parts.
+> **Important:** This is a design. Circuit board and enclosure are drawn but not built, and the
+> firmware does not measure yet. Read the [project status](#project-status) before you buy parts.
 
 ## Features (planned)
 
@@ -60,23 +62,28 @@ Pin assignment and circuit: [CLAUDE.md](CLAUDE.md).
 | [Changelog](CHANGELOG.md) | what changed from version to version |
 | [Security](SECURITY.md) | reporting vulnerabilities privately |
 
-The user guide follows with the firmware. German versions of the README and the guides are in
+The user guide follows with the web UI. German versions of the README and the guides are in
 [README.de.md](README.de.md) and [docs/de/](docs/de/).
 
 ## Project status
 
 Circuit board v1.0 (12/2026) and its enclosure are designed. The electrical and design rule checks
-of KiCad report no errors, but nothing has been built or tested. There is no firmware yet.
+of KiCad report no errors, but nothing has been built or tested.
+
+The firmware has its base: LAN with Wi-Fi as fallback, setup Wi-Fi with a wizard, sign-in, maintenance
+page, updates over the network, time via NTP with the clock module, supply voltage, status light and
+button. It builds, but has not run on a device. Measuring, web UI and display follow.
 
 ## Repository
 
 ```
+components/   firmware (ESP-IDF components); lgal_core/ is the shared core (submodule lgal-core)
+brand/        logo and shared web design (submodule lgal-brand)
+main/         firmware start-up
+tests/        checks of the firmware sources
 docs/         documentation, German versions in docs/de/
 hardware/     enclosure (STL …) and circuit board (schematic, Gerber …), one folder per version
 ```
-
-The firmware will bring the other folders of the LGAL Doser with it: `components/`, `brand/`, `main/`,
-`tools/` and `tests/`.
 
 ## Reporting bugs
 

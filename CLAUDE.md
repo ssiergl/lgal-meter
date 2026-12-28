@@ -4,7 +4,8 @@
 # LGAL Meter – project
 
 Meter for aquariums ("LG Aquatic Life") for pH, conductivity / salinity or temperature only: one
-board, three devices. Board v1.0 (12/2026) is designed, not built; there is no firmware yet.
+board, three devices. Board v1.0 (12/2026) is designed, not built. The firmware has its base (network,
+web pages, updates, clock, supply); measuring, web UI and display follow.
 This file describes the **hardware as designed**. The reasons behind it and the plan for the firmware
 are in [docs/technical.md](docs/technical.md), the source of truth for decisions. If something is
 unclear, ask – do not guess.
@@ -38,6 +39,9 @@ Ethernet, I²C, light, button and supply sense use the **same GPIOs as the LGAL 
 ---
 
 ## 2. ESP32-S3 pin assignment
+
+In the firmware: `components/meter_hal/include/meter/boards/m1v1.h` (the pins of the base come from
+`lgal/base_pins.h` of the core).
 
 | GPIO | Function | Direction | Note |
 |---|---|---|---|
@@ -90,9 +94,10 @@ Ethernet, I²C, light, button and supply sense use the **same GPIOs as the LGAL 
 
 - Same layout and rules as [lgal-doser](https://github.com/ssiergl/lgal-doser); the hardware rules
   are in [hardware/CLAUDE.md](hardware/CLAUDE.md).
-- The firmware will bring the Git submodules `brand/`
-  ([lgal-brand](https://github.com/ssiergl/lgal-brand)) and `components/lgal_core/`
-  ([lgal-core](https://github.com/ssiergl/lgal-core)) with it, as in the Doser.
+- Git submodules as in the Doser: `brand/` ([lgal-brand](https://github.com/ssiergl/lgal-brand)) and
+  `components/lgal_core/` ([lgal-core](https://github.com/ssiergl/lgal-core)). What belongs into the
+  core and what into the meter: section 10 of [docs/technical.md](docs/technical.md).
+- Building and checks: section 12 there.
 
 ---
 

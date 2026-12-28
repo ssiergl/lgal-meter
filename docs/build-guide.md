@@ -10,8 +10,8 @@ and test. It is meant for makers who can solder and measure with a multimeter. A
 are through-hole.
 
 > **Status:** circuit board v1.0 (12/2026) and the enclosure are designed, but nobody has built them
-> yet, and there is no firmware. Until then this guide is a plan: expect changes. KiCad project, bill
-> of materials, Gerber files and enclosure (OpenSCAD source and STL files) are in
+> yet, and the firmware does not measure yet. Until then this guide is a plan: expect changes. KiCad
+> project, bill of materials, Gerber files and enclosure (OpenSCAD source and STL files) are in
 > [`hardware/`](../hardware/).
 
 > **Wrong readings can harm animals.** Test a self-built device against an independent measurement
@@ -243,8 +243,8 @@ Before plugging in, check with the multimeter that 3.3 V and GND of the display 
 
 ## 5. Flashing and provisioning the firmware
 
-There is no firmware yet. It will be flashed over USB before the board is plugged in, as described in
-the [build guide of the LGAL Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/build-guide.md#5-flashing-and-provisioning-the-firmware).
+The firmware is flashed over USB before the ESP board is plugged in, as described in the
+[build guide of the LGAL Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/build-guide.md#5-flashing-and-provisioning-the-firmware).
 Provisioning also gives the device password and the name of the setup Wi-Fi: write both on the
 **rating plate**.
 
@@ -273,7 +273,7 @@ Provisioning also gives the device password and the name of the setup Wi-Fi: wri
 
 ## 7. Start-up and test
 
-These steps need the firmware. Planned order:
+Steps 1, 3 and 4 need parts of the firmware that do not exist yet. Planned order:
 
 1. **Temperature:** first with fixed resistors instead of the PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25.7 °C,
    0.1 %), then with the PT-1000 against a reference thermometer.
