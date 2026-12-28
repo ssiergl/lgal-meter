@@ -7,13 +7,14 @@
 
 #include <cstdint>
 
+#include "meter/config_core.h"
 #include "meter/ezo_core.h"
 #include "meter/trimmed_mean.h"
 
 namespace meter::probe {
 
 enum class State : uint8_t {
-    Off,           // the board has no supply, nothing is measured
+    Off,           // not measured: no supply, or a device without EZO
     Starting,      // no value yet
     Ok,
     Uncalibrated,  // there is a value, but the EZO has not been calibrated: do not trust it
@@ -57,19 +58,19 @@ private:
 };
 
 // Temperature for the compensation (docs/technical.md 5.3): the sensor, for some time its last
-// value when it fails, then a fixed one
+// value when it fails, then the fixed one of the settings
 class Compensation {
 public:
     enum class Source : uint8_t { Sensor, Last, Fixed };
-    static constexpr float kFixed = 25;                    // °C, the EZO assumes the same by itself
-    static constexpr uint32_t kHoldMs = 15 * 60 * 1000;    // water changes slowly
+    static constexpr uint32_t kHoldMs = 15 * 60 * 1000;  // water changes slowly
 
-    void update(bool valid, float celsius, uint32_t now_ms);
+    // valid: the sensor has a value
+    void update(const config::Config& c, bool valid, float celsius, uint32_t now_ms);
     float celsius() const { return celsius_; }
     Source source() const { return source_; }
 
 private:
-    float celsius_ = kFixed;
+    float celsius_ = config::Config{}.fixed_celsius;
     Source source_ = Source::Fixed;
     uint32_t last_ms_ = 0;
 };

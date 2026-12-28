@@ -56,18 +56,18 @@ void Filter::fault(State s) {
     state_ = s;
 }
 
-void Compensation::update(bool valid, float celsius, uint32_t now_ms) {
-    if (valid) {
+void Compensation::update(const config::Config& c, bool valid, float celsius, uint32_t now_ms) {
+    if (!config::uses_sensor(c)) {
+        source_ = Source::Fixed;
+    } else if (valid) {
         celsius_ = celsius;
         last_ms_ = now_ms;
         source_ = Source::Sensor;
     } else if (source_ == Source::Sensor) {
         source_ = Source::Last;
     }
-    if (source_ == Source::Last && now_ms - last_ms_ > kHoldMs) {
-        celsius_ = kFixed;
-        source_ = Source::Fixed;
-    }
+    if (source_ == Source::Last && now_ms - last_ms_ > kHoldMs) source_ = Source::Fixed;
+    if (source_ == Source::Fixed) celsius_ = c.fixed_celsius;
 }
 
 const char* source_name(Compensation::Source s) {

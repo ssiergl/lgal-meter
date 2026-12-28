@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Mutation fuzzer for the parsers of the meter that see input from outside the device: what an
-// EZO circuit, or noise on its line, sends (tests/fuzz/run.sh, engine in
-// components/lgal_core/tests/fuzz/fuzz.h).
+// EZO circuit, or noise on its line, sends, and the settings of a request (tests/fuzz/run.sh,
+// engine in components/lgal_core/tests/fuzz/fuzz.h).
 //
 //   fuzz_parsers [rounds per target] [seed]
 #include <cmath>
@@ -11,9 +11,11 @@
 #include <cstring>
 
 #include "fuzz.h"
+#include "meter/config_core.h"
 #include "meter/ezo_core.h"
 
 using namespace lgal::fuzz;
+namespace config = meter::config;
 namespace ezo = meter::ezo;
 
 namespace {
@@ -58,6 +60,48 @@ std::vector<Bytes> ezo_seeds() {
             bytes("?I,PH,1.0\r*UV\r*WA\r99999999999999999999999999999999999999.9\r")};
 }
 
+std::string text(const config::Config& c) {
+    lgal::Json j;
+    j.obj();
+    config::write(j, c);
+    j.end();
+    return j.str();
+}
+
+bool parse(const std::string& body, config::Config* c) {
+    lgal::JsonToken tok[16];
+    lgal::JsonReader doc;
+    const char* field = nullptr;
+    if (!doc.parse(body.data(), body.size(), tok, 16)) return false;
+    const bool ok = config::parse(doc.root(), c, &field);
+    if (ok == (field != nullptr)) std::abort();
+    return ok;
+}
+
+void t_config(const Bytes& b) {
+    config::Config c;
+    if (!parse(std::string(b.begin(), b.end()), &c)) {
+        if (text(c) != text({})) std::abort();  // refused: nothing has changed
+        return;
+    }
+    if (!config::valid(c)) std::abort();
+    config::Config again;
+    if (!parse(text(c), &again) || text(again) != text(c)) std::abort();
+}
+
+std::vector<Bytes> config_seeds() {
+    return {bytes(R"({"temperature_only":false,"temperature_source":"sensor","fixed_celsius":25.00})"),
+            bytes(R"({"temperature_only":true,"temperature_source":"fixed","fixed_celsius":0})"),
+            bytes(R"({"fixed_celsius":49.995})")};
+}
+
 }  // namespace
 
-int main(int argc, char** argv) { return run(argc, argv, {{"ezo", t_ezo, ezo_seeds(), false}}); }
+int main(int argc, char** argv) {
+    return run(argc, argv,
+               {
+                   {"ezo", t_ezo, ezo_seeds(), false},
+                   {"config", t_config, config_seeds(), true},
+               },
+               {"\"sensor\"", "\"fixed\""});
+}

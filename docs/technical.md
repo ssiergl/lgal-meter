@@ -199,10 +199,12 @@ The EZO gets the temperature of the water before each reading:
 
 - **Sensor** (PT-1000 at the temperature channel), if one is connected.
 - **Last value:** if the sensor fails, its last value holds for 15 minutes. Water changes slowly.
-- **Fixed:** then, or without a sensor from the start, 25.0 °C. The EZO assumes the same by itself.
+- **Fixed value** after that, or when there has been no value since the start: 25 °C unless set otherwise. The EZO
+  assumes the same by itself.
 
-The meter reports which of them it uses, and a failed sensor is a warning (7.5). Planned as settings: another fixed
-value, and an external source through MQTT/HA, later from the Doser too.
+The meter reports which of them it uses, and a failed sensor is a warning (7.5). For a device without a PT-1000 the
+fixed value can be chosen as the only source (`temperature_source`, section 8), then a missing sensor is no fault.
+Planned: an external source through MQTT/HA, later from the Doser too.
 
 ## 6. Hardware
 
@@ -476,7 +478,8 @@ openings differ.
 | **LGAL Meter Temp** (temperature only) | none | without the EZO channel | PT-1000 at TEMP | `cover_terminal`, and `cover_probe` in the PROBE opening |
 
 - **Left out for temperature only:** see the [build guide](build-guide.md#temperature-only). **R106 stays
-  fitted.** It holds GPIO 5 at 3.3 V, otherwise the input would be open.
+  fitted.** It holds GPIO 5 at 3.3 V, otherwise the input would be open. The firmware is the same, the setting
+  `temperature_only` (section 8) tells it that there is no EZO.
 - From pH to conductivity: swap EZO and probe, calibrate again. A temperature device can be extended to
   a pH or conductivity device by soldering in the parts and taking out the cover of the PROBE opening.
 
@@ -488,8 +491,8 @@ planned.
 ### 7.1 Measuring
 
 - **Variant (6.9):** the firmware asks with `i` whether an EZO pH or an EZO EC is plugged in. If none answers, it
-  reports a fault and goes on looking. "Temperature only" will be a setting: it is not concluded from a missing
-  answer, otherwise a defective EZO would look like a missing one.
+  reports a fault and goes on looking. In an LGAL Meter Temp the setting `temperature_only` (section 8) turns this
+  off. It is not concluded from a missing answer, otherwise a defective EZO would look like a missing one.
 - **Connection:** UART through the optocouplers. An EZO is delivered with 9600 baud, before its firmware 1.5
   (2014) with 38400. The firmware tries both and sets 9600 (`Baud,9600`, in old versions `Serial,9600`). Then it
   switches off the readings that the EZO sends every second by itself (`C,0`), and an EZO EC gives conductivity and
@@ -514,7 +517,7 @@ planned.
   | `implausible` | pH below 2 or above 12, or conductivity 0: probe not connected, dry or broken. The input of an EZO pH without a probe is open and can also show an ordinary value, so this does not find every missing probe |
   | `wrong_ezo` | the EZO is made for something else, such as ORP |
   | `no_ezo` | no EZO answers |
-  | `off` | no 12–24 V supply, nothing is measured |
+  | `off` | not measured: no 12–24 V supply, or `temperature_only` is set |
 
 - **Planned:** a hint while the value still moves, and one when the calibration is too old (7.3). Published e.g. every
   10–60 s (adjustable) and at once when a limit is violated.
@@ -563,7 +566,7 @@ The calibration itself is stored in the EZO. The firmware only stores date, poin
   | `no_sensor` | nothing connected or a broken wire: channel 1 beyond its range, no current through channel 2 |
   | `implausible` | below 800 Ω (−51 °C) or above 1400 Ω (104 °C): short circuit, two sensors at once, another type of sensor |
   | `no_converter` | the ADS1115 does not answer |
-  | `off` | no 12–24 V supply, nothing is measured |
+  | `off` | not measured: no 12–24 V supply, or a fixed temperature is set (5.3) |
 
 - **Planned:** adjustment in the web UI, an offset against a reference thermometer (1 point), optionally 2 points
   (offset and slope). Without a sensor the temperature source falls back (5.3).
@@ -660,12 +663,23 @@ In the meter:
 - `firmware`: version of the EZO
 - `ohms`: resistance of the PT-1000. It is also there with `implausible`, to find the cause.
 
+`GET /api/v1/meter/config` gives the settings. `PUT` changes those that are in its body and gives back all of them:
+
+```json
+{"temperature_only": false, "temperature_source": "sensor", "fixed_celsius": 25.00}
+```
+
+- `temperature_only`: `true` in an LGAL Meter Temp, it does not look for an EZO.
+- `temperature_source`: where the EZO gets the temperature of the water from, `sensor` (PT-1000) or `fixed` (5.3).
+  With `temperature_only` the sensor is always used.
+- `fixed_celsius`: 0 to 50 °C
+
 Planned:
 
 | Method | Path | Content |
 |---|---|---|
 | GET | `/api/v1/meter/history` | history |
-| GET/PUT | `/api/v1/meter/config` | rate, temperature source, limits, calibration interval |
+| GET/PUT | `/api/v1/meter/config` | more settings: rate, limits, calibration interval |
 | POST | `/api/v1/meter/temp/cal` | adjustment of the temperature (offset, optionally slope) |
 | POST | `/api/v1/meter/cal` | calibration step (start / point / abort) |
 | GET | `/api/v1/meter/probe` | slope, calibration history |
@@ -723,7 +737,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          submodule lgal-core
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH and conductivity, temperature, REST; planned: calibration, alarms, history, MQTT
+│  ├─ meter_app/          pH and conductivity, temperature, settings, REST; planned: calibration, alarms, history, MQTT
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              planned
 ├─ brand/                 submodule lgal-brand: logo and shared web design

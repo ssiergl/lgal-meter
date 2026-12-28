@@ -8,6 +8,7 @@
 #include "freertos/task.h"
 #include "lgal/i2c_bus.h"
 #include "meter/ads1115.h"
+#include "meter/config.h"
 #include "meter/pins.h"
 
 namespace meter::temperature {
@@ -19,10 +20,10 @@ constexpr TickType_t kRetry = pdMS_TO_TICKS(1000);
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 Status s_status;
 
-void publish(const Filter& filter) {
+void publish(State state, float ohm) {
     Status now;
-    now.state = filter.state();
-    now.ohm = filter.ohm();
+    now.state = state;
+    now.ohm = ohm;
     if (now.state == State::Ok) now.celsius = pt1000::celsius(now.ohm);
     portENTER_CRITICAL(&s_mux);
     const State before = s_status.state;
@@ -30,6 +31,7 @@ void publish(const Filter& filter) {
     portEXIT_CRITICAL(&s_mux);
     if (now.state == before) return;
     if (now.state == State::Ok) ESP_LOGI(TAG, "PT-1000: %.2f °C (%.1f ohm)", now.celsius, now.ohm);
+    else if (!is_fault(now.state)) ESP_LOGI(TAG, "PT-1000: %s", state_name(now.state));
     else if (now.ohm >= 0) ESP_LOGW(TAG, "PT-1000: %s (%.0f ohm)", state_name(now.state), now.ohm);
     else ESP_LOGW(TAG, "PT-1000: %s", state_name(now.state));
 }
@@ -38,6 +40,12 @@ void task(void*) {
     Filter filter;
     bool answers = false;
     for (;;) {
+        if (!config::uses_sensor(config::get())) {
+            filter = {};
+            publish(State::Off, pt1000::kUnknown);
+            vTaskDelay(kRetry);
+            continue;
+        }
         // Ask first while it does not answer: the I²C driver logs every failed transfer
         if (!answers) answers = lgal::i2c::probe(pins::kAdcAddr);
         int16_t sensor = 0, reference = 0;
@@ -46,7 +54,7 @@ void task(void*) {
                       ads1115::read(ads1115::Input::A2_A3, &reference) == ESP_OK;
         if (answers) filter.add(pt1000::evaluate(sensor, reference, pins::kPt1000));
         else filter.failed();
-        publish(filter);
+        publish(filter.state(), filter.ohm());
         if (!answers) vTaskDelay(kRetry);
     }
 }

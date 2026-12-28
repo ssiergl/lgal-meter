@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "meter/config.h"
 #include "meter/pins.h"
 #include "meter/temperature.h"
 
@@ -55,9 +56,17 @@ void task(void*) {
     bool connected = false;
     for (;;) {
         const TickType_t begin = xTaskGetTickCount();
+        const config::Config cfg = config::get();
+        if (!config::uses_probe(cfg)) {
+            filter = {};
+            connected = false;
+            publish(now = {});
+            vTaskDelay(kPeriod);
+            continue;
+        }
         if (!connected) connected = look_for(&filter, &now);
         const temperature::Status t = temperature::status();
-        compensation.update(t.state == temperature::State::Ok, t.celsius, begin * portTICK_PERIOD_MS);
+        compensation.update(cfg, t.state == temperature::State::Ok, t.celsius, begin * portTICK_PERIOD_MS);
         now.compensation = compensation.celsius();
         now.source = compensation.source();
         if (connected) {

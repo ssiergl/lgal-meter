@@ -35,6 +35,7 @@
 #include "lgal/sysapi.h"
 #include "lgal/timesync.h"
 #include "lgal/webfiles.h"
+#include "meter/config.h"
 #include "meter/meter_api.h"
 #include "meter/pins.h"
 #include "meter/probe.h"
@@ -143,6 +144,7 @@ extern "C" void app_main(void) {
     ESP_ERROR_CHECK(lgal::settings::init());
     lgal::device::init();
     lgal::auth::init();
+    meter::config::init();
     print_banner();
 
     // 3. Supply, then what hangs on it

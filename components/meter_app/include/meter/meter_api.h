@@ -4,7 +4,8 @@
 #pragma once
 // REST API of the meter, with sign-in:
 //
-//   GET /api/v1/meter/state   current readings with their state (state_json.h)
+//   GET      /api/v1/meter/state    current readings with their state (state_json.h)
+//   GET/PUT  /api/v1/meter/config   settings (config_core.h); PUT changes the members that are given
 
 #include "esp_err.h"
 #include "esp_http_server.h"

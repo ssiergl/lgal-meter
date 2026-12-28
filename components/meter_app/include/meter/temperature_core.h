@@ -13,7 +13,7 @@
 namespace meter::temperature {
 
 enum class State : uint8_t {
-    Off,          // the board has no supply, nothing is measured
+    Off,          // not measured: no supply, or a fixed temperature is set
     Starting,     // no value yet
     Ok,
     NoSensor,     // nothing connected or a broken wire

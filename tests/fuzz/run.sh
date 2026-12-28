@@ -15,8 +15,11 @@ ${HOST_CXX:-c++} -std=c++20 -O1 -g -fno-omit-frame-pointer -fsanitize=address,un
     -I components/lgal_core/include \
     -I components/lgal_core/tests/fuzz \
     -I components/meter_hal/include \
+    -I components/meter_app/include \
     tests/fuzz/fuzz_parsers.cpp \
     components/meter_hal/src/ezo_core.cpp \
+    components/meter_app/src/config_core.cpp \
+    components/lgal_core/src/json.cpp \
     components/lgal_core/src/json_reader.cpp \
     -o "$OUT/fuzz_parsers"
 ASAN_OPTIONS=detect_leaks=0 "$OUT/fuzz_parsers" "$@"

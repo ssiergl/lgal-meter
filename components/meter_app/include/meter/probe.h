@@ -15,7 +15,7 @@ struct Status {
     ezo::Info ezo;       // the last one found
     int points = 0;      // calibrated
     ezo::Reading value;  // only with has_value(state)
-    float compensation = Compensation::kFixed;
+    float compensation = 25;
     Compensation::Source source = Compensation::Source::Fixed;
 };
 

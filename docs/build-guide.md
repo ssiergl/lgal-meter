@@ -316,16 +316,19 @@ Afterwards write the device password and the name of the setup Wi-Fi (`LG-Aquati
 
 ## 7. Start-up and test
 
-Steps 3 and 4 need parts of the firmware that do not exist yet. Planned order:
+Steps 1, 4 and 5 need parts of the firmware that do not exist yet. Planned order:
 
-1. **Temperature:** first with fixed resistors instead of the PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25.7 °C,
+1. **What is connected:** set "temperature only" for an LGAL Meter Temp, and a fixed temperature for a device without
+   a PT-1000. Otherwise the meter reports the missing part as a fault, and the light stays yellow. So far this only
+   works through the API ([settings](technical.md#8-interfaces)), later in the web UI.
+2. **Temperature:** first with fixed resistors instead of the PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25.7 °C,
    0.1 %), then with the PT-1000 against a reference thermometer. The value is in
    `http://<device>/api/v1/meter/state` after signing in.
-2. **Isolation:** with the PT-1000 plugged in there is still no continuity between GND and GND_ISO.
-3. **pH or conductivity:** calibrate with fresh buffers or standards, then check noise and drift for
+3. **Isolation:** with the PT-1000 plugged in there is still no continuity between GND and GND_ISO.
+4. **pH or conductivity:** calibrate with fresh buffers or standards, then check noise and drift for
    a few hours.
-4. **Display and buttons:** each button does what the display shows above it.
-5. **LAN, Wi-Fi, clock:** as in the LGAL Doser.
+5. **Display and buttons:** each button does what the display shows above it.
+6. **LAN, Wi-Fi, clock:** as in the LGAL Doser.
 
 ## 8. Test run against a reference
 

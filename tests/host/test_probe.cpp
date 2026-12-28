@@ -13,6 +13,7 @@
 
 #include "ezo_sim.h"
 #include "freertos/task.h"
+#include "meter/config.h"
 #include "meter/probe.h"
 #include "meter/state_json.h"
 #include "meter/temperature.h"
@@ -106,22 +107,34 @@ static void test_names() {
 static void test_compensation() {
     std::printf("Probe: temperature for the compensation\n");
     constexpr uint32_t kStart = UINT32_MAX - 60000;  // the counter starts again at 0 in between
+    meter::config::Config cfg;
     Compensation c;
     CHECK(c.source() == Source::Fixed && near(c.celsius(), 25));
-    c.update(false, 0, kStart);  // no sensor since the start
-    CHECK(c.source() == Source::Fixed && near(c.celsius(), 25));
-    c.update(true, 18.5f, kStart);
+    cfg.fixed_celsius = 22;
+    c.update(cfg, false, 0, kStart);  // no sensor since the start
+    CHECK(c.source() == Source::Fixed && near(c.celsius(), 22));
+    c.update(cfg, true, 18.5f, kStart);
     CHECK(c.source() == Source::Sensor && near(c.celsius(), 18.5));
-    c.update(false, 0, kStart + 1);
+    c.update(cfg, false, 0, kStart + 1);
     CHECK(c.source() == Source::Last && near(c.celsius(), 18.5));
-    c.update(false, 0, kStart + Compensation::kHoldMs);
+    c.update(cfg, false, 0, kStart + Compensation::kHoldMs);
     CHECK(c.source() == Source::Last && near(c.celsius(), 18.5));
-    c.update(false, 0, kStart + Compensation::kHoldMs + 1);
-    CHECK(c.source() == Source::Fixed && near(c.celsius(), 25));
-    c.update(false, 0, kStart + 10);  // much later, the counter is there again
+    c.update(cfg, false, 0, kStart + Compensation::kHoldMs + 1);
+    CHECK(c.source() == Source::Fixed && near(c.celsius(), 22));
+    c.update(cfg, false, 0, kStart + 10);  // much later, the counter is there again
     CHECK(c.source() == Source::Fixed);
-    c.update(true, 26, 5);
+    c.update(cfg, true, 26, 5);
     CHECK(c.source() == Source::Sensor && near(c.celsius(), 26));
+
+    cfg.source = meter::config::Source::Fixed;  // at once, and whatever a sensor says
+    c.update(cfg, true, 26, 6);
+    CHECK(c.source() == Source::Fixed && near(c.celsius(), 22));
+    cfg.fixed_celsius = 24;
+    c.update(cfg, false, 0, 7);
+    CHECK(c.source() == Source::Fixed && near(c.celsius(), 24));
+    cfg.source = meter::config::Source::Sensor;  // back: the old value does not count any more
+    c.update(cfg, false, 0, 8);
+    CHECK(c.source() == Source::Fixed);
 }
 
 // ---------------------------------------------------------------------------
@@ -178,10 +191,12 @@ static size_t g_next = 0;
 static double g_next_at = 0;
 static TaskFunction_t g_task = nullptr;
 static temperature::Status g_sensor;
+static meter::config::Config g_config;
 
-namespace meter::temperature {
-Status status() { return g_sensor; }
-}  // namespace meter::temperature
+namespace meter {
+temperature::Status temperature::status() { return g_sensor; }
+config::Config config::get() { return g_config; }
+}  // namespace meter
 
 BaseType_t xTaskCreate(TaskFunction_t fn, const char*, uint32_t, void*, int, void*) {
     g_task = fn;
@@ -298,7 +313,36 @@ static void test_task() {
              ph.type = "ORP";
              ph.power_on();
          }},
-        {20, [&] { CHECK(status().state == State::WrongEzo && status().ezo.kind == Kind::Other); }},
+        {20, [&] {
+             CHECK(status().state == State::WrongEzo && status().ezo.kind == Kind::Other);
+             g_config.temperature_only = true;  // nothing is reported, and nobody asks the EZO
+         }},
+        {5, [&] {
+             CHECK(status().state == State::Off && status().ezo.kind == Kind::None);
+             ph.last_command = "";
+         }},
+        {20, [&] {
+             CHECK(status().state == State::Off && ph.last_command.empty());
+             g_config = {false, meter::config::Source::Fixed, 21};
+             ph = ezosim::Circuit{};
+             ph.power_on();
+         }},
+        {20, [&] {
+             CHECK(shows(State::Uncalibrated, 7.5) && near(ph.temperature, 21) && status().source == Source::Fixed);
+             g_config = {};
+         }},
+        {5, [&] {
+             CHECK(status().source == Source::Sensor);
+             g_config.temperature_only = true;
+         }},
+        {5, [&] {
+             ph = ezosim::Circuit{};  // meanwhile another one: it is looked for again
+             ph.type = "EC";
+             ph.value = 1413;
+             ph.power_on();
+             g_config = {};
+         }},
+        {20, [&] { CHECK(status().ezo.kind == Kind::Ec && shows(State::Uncalibrated, 1413)); }},
     });
 
     // an hour with noise on the line, about one byte of 500 is wrong: readings are lost or have a

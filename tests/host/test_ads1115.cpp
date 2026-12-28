@@ -10,6 +10,7 @@
 #include "freertos/task.h"
 #include "lgal/i2c_bus.h"
 #include "meter/ads1115.h"
+#include "meter/config.h"
 #include "meter/temperature.h"
 #include "rtd_circuit.h"
 
@@ -67,6 +68,9 @@ static bool g_restart = false;  // the chip loses its supply for a moment during
 static int g_refused = 0;       // transfers to a missing chip: ESP-IDF logs each of them
 static uint32_t g_now = 0, g_end = UINT32_MAX;
 static TaskFunction_t g_task = nullptr;
+static config::Config g_config;
+
+config::Config meter::config::get() { return g_config; }
 
 namespace lgal::i2c {
 bool probe(uint8_t addr) { return addr == 0x48 && g_chip.present; }
@@ -203,6 +207,14 @@ static void test_task() {
     g_chip.input = rtd::read(1193.971);
     run(1500);
     CHECK(ok_near(50));
+
+    g_config.source = config::Source::Fixed;  // no sensor wanted: a missing one is no fault
+    g_chip.input = rtd::read(rtd::kOpen);
+    run(3000);
+    CHECK(temperature::status().state == State::Off && temperature::status().ohm == pt1000::kUnknown);
+    g_config.temperature_only = true;
+    run(1500);
+    CHECK(temperature::status().state == State::NoSensor);
 }
 
 int main() {
