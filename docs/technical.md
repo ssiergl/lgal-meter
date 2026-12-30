@@ -904,12 +904,11 @@ Live values and progress of the calibration wizard.
 
 | Place | What | Examples |
 |---|---|---|
-| Core | what every device needs, whatever its job | start with emergency mode, network, web server, updates, MQTT, clock module, time zones, supply voltage, light, button, pins of the base (6.1), frame of the web UI with its design, languages and settings, tools |
+| Core | what every device needs, whatever its job | start with emergency mode, network, web server, updates, MQTT, clock module, time zones, supply voltage, light, button, pins of the base (6.1), frame of the web UI with its design, languages and settings, tools, build settings, steps of the CI and the release |
 | Core, optional | what only some devices have, but in the same way. In a folder of its own in the core; a device switches it on with one line in its `CMakeLists.txt`, the others do not even build it | so far only planned: display with brightness, front buttons and basic pictures |
 | Device | what makes the device. Not in the core, not even as an option | EZO, PT-1000, measuring, calibrating, limits, history, pictures with readings; in the Doser pumps, dosing and schedules |
 
-Parts move into the core only when a device really needs them there. Later perhaps: CI and release workflows as
-reusable GitHub workflows (`workflow_call`), a KiCad library of the base.
+Parts move into the core only when a device really needs them there. Later perhaps: a KiCad library of the base.
 
 ## 11. Working with the Doser (later)
 
@@ -936,6 +935,7 @@ lgal_meter/
 ├─ main/                  start of the firmware: the steps of the core, those of the meter in between
 ├─ tools/                 provisioning, update upload, release build: they start the tools of the core
 ├─ hardware/              KiCad, enclosure
+├─ .github/workflows/     CI and release: they put the steps of the core together
 ├─ tests/                 host/ (tests without a device, chips and EZO are simulated), fuzz/, lint/ (cppcheck)
 └─ docs/
 ```
@@ -984,7 +984,8 @@ The settings of ESP-IDF come from three files, what comes later wins: those of a
   (`lgal_meter-<version>-<board>-<variant>.bin`), one with bootloader and partition table for the first USB flash
   (`…-full.bin`), the SBOM of each build and the update manifest `manifest.json`. On GitHub
   `.github/workflows/release.yml` does it for a tag `v<version>` that matches `version.txt`, and publishes only when
-  the whole CI passed. Tags with a pre-release part (`v0.1.0-rc.1`) go to the beta channel. It works as in the
+  the whole CI passed. When only publishing fails, "Re-run failed jobs" goes on where it stopped. Tags with a
+  pre-release part (`v0.1.0-rc.1`) go to the beta channel. It works as in the
   [Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/technical.md#release).
 - **Licenses of other software:** `tools/third_party_notices.py` writes
   [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) from the license files of ESP-IDF and the components. Run it
@@ -993,7 +994,8 @@ The settings of ESP-IDF come from three files, what comes later wins: those of a
   AddressSanitizer and UndefinedBehaviorSanitizer), `tests/fuzz/run.sh [rounds] [seed]` (fuzzer of the parsers that
   see input from outside the device), `tests/lint/cppcheck.sh` (static analysis, needs cppcheck) and
   `python3 components/lgal_core/tools/check_image_size.py <build directory>` (the image fills at most 85 % of its OTA
-  slot). The core tests its own parts in its repository.
+  slot). The core tests its own parts in its repository. The CI runs in Debian containers; its steps and those of the
+  release are building blocks that the core has for all LGAL devices (`components/lgal_core/.github/actions/`).
 
 ## 13. Milestones
 
