@@ -7,18 +7,13 @@
 
 #include "lgal/json.h"
 #include "meter/condition_core.h"
-#include "meter/probe.h"
-#include "meter/temperature.h"
+#include "meter/readings.h"
 
 namespace meter {
 
 // "temperature":{"state":"ok","celsius":25.43,"ohms":1099.0}
 void write_temperature(lgal::Json& j, const temperature::Status& s);
 
-struct Calibration {
-    int64_t at = 0;    // UTC, 0 = not known
-    bool due = false;  // it is time for the next one
-};
 // "probe":{"state":"ok","kind":"ph","ph":8.213,"condition":"good","calibration":{…},…}, for
 // conductivity "us_cm" and "psu" instead of "ph"; until an EZO is found only state and kind (null)
 void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c);

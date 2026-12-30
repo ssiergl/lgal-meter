@@ -68,6 +68,7 @@ void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c) {
         write_condition_name(j, s.has_slope, s.slope);
         j.obj("calibration").kv("points", s.points);
         write_utc(j, "calibrated_at", c.at);
+        write_utc(j, "due_at", c.due_at);
         j.kv("due", c.due).end();
         j.obj("compensation").kv("celsius", static_cast<double>(s.compensation), 2).kv("source", source_name(s.source)).end();
     }

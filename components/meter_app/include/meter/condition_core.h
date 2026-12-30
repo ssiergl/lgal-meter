@@ -8,6 +8,7 @@
 
 #include <cstdint>
 
+#include "lgal/posix_tz.h"
 #include "meter/cal_core.h"
 
 namespace meter::condition {
@@ -48,8 +49,9 @@ struct Records {
 };
 bool valid(const Records& r);
 
-// Is it time to calibrate again? Never for a conductivity probe, nothing in it wears out.
-// months: 0 = no reminder; now: UTC, 0 = not known
-bool due(Kind kind, int64_t calibrated_at, int months, int64_t now);
+// When is it time to calibrate again? On the same day so many months later (0 = no reminder), as the
+// calendar in this time zone has it. UTC, 0 = never, or it is not known when that was done. Never for a
+// conductivity probe, nothing in it wears out
+int64_t due_at(Kind kind, int64_t calibrated_at, int months, const lgal::tz::Zone& zone);
 
 }  // namespace meter::condition

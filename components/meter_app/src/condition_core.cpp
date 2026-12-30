@@ -3,7 +3,10 @@
 
 #include "meter/condition_core.h"
 
+#include <algorithm>
 #include <cmath>
+
+#include "lgal/civil_time.h"
 
 namespace meter::condition {
 
@@ -53,9 +56,16 @@ bool valid(const Records& r) {
     return true;
 }
 
-bool due(Kind kind, int64_t calibrated_at, int months, int64_t now) {
-    if (kind != Kind::Ph || months <= 0 || calibrated_at <= 0 || now < calibrated_at) return false;
-    return now - calibrated_at >= int64_t(months) * 2629746;  // 30.44 days
+int64_t due_at(Kind kind, int64_t calibrated_at, int months, const lgal::tz::Zone& zone) {
+    if (kind != Kind::Ph || months <= 0 || calibrated_at <= 0) return 0;
+    const int64_t local = lgal::tz::to_local(zone, calibrated_at);
+    const auto t = lgal::civil::from_unix(local);
+    const auto first_of = [&t](int month) {  // 0 = January of the year of the calibration
+        return lgal::civil::days_from_civil(t.year + month / 12, static_cast<unsigned>(month % 12 + 1), 1);
+    };
+    const int month = t.month - 1 + months;
+    const int64_t day = std::min(first_of(month) + t.day, first_of(month + 1)) - 1;  // a short month: its last day
+    return lgal::tz::to_utc(zone, day * 86400 + local % 86400);
 }
 
 }  // namespace meter::condition

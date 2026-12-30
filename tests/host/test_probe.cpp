@@ -21,6 +21,7 @@
 #include "meter/condition.h"
 #include "meter/config.h"
 #include "meter/probe.h"
+#include "meter/readings.h"
 #include "meter/state_json.h"
 #include "meter/temperature.h"
 
@@ -189,11 +190,12 @@ static void test_json() {
     s.compensation = 25.43f;
     s.source = Source::Sensor;
     CHECK(json(s) == R"({"probe":{"state":"ok","kind":"ph","ph":8.213,"condition":null,)"
-                     R"("calibration":{"points":3,"calibrated_at":null,"due":false},)"
+                     R"("calibration":{"points":3,"calibrated_at":null,"due_at":null,"due":false},)"
                      R"("compensation":{"celsius":25.43,"source":"sensor"},"firmware":"2.17"}})");
     s.has_slope = true;
     s.slope = {91.3f, 92.1f, -9.4f, true};
-    CHECK(json(s, {1798500000, true}).find(R"("condition":"good","calibration":{"points":3,"calibrated_at":1798500000,"due":true},)") !=
+    CHECK(json(s, {1798500000, 1801178400, true})
+              .find(R"("condition":"good","calibration":{"points":3,"calibrated_at":1798500000,"due_at":1801178400,"due":true},)") !=
           std::string::npos);
     s.state = State::Implausible;
     CHECK(json(s).find(R"("ph":null)") != std::string::npos);
@@ -244,6 +246,7 @@ config::Config config::get() { return g_config; }
 Variant variant() { return g_variant; }
 }  // namespace meter
 lgal::timesync::Status lgal::timesync::status() { return g_time; }
+const char* lgal::timesync::timezone() { return "CET-1CEST,M3.5.0,M10.5.0/3"; }
 bool lgal::ota::in_progress() { return g_updating; }
 
 BaseType_t xTaskCreate(TaskFunction_t fn, const char*, uint32_t, void*, int, void*) {
@@ -474,6 +477,24 @@ static void dip(double solution, float celsius) {
     ezosim::g_ezo.probe.dip(solution, static_cast<double>(celsius));
     sensor(celsius);
 }
+// The next calibration is due after the months of the settings, and only a clock that is right can say so
+static void reminds(int64_t calibrated_at) {
+    const auto time = g_time;
+    const meter::config::Config settings = g_config;
+    const int64_t next = calibrated_at + 90 * 86400 - 3600;  // from 29 December to 29 March, then it is summer time
+    const auto due = [](int64_t utc, bool valid) {
+        g_time.utc = utc;
+        g_time.valid = valid;
+        return meter::readings().calibration.due;
+    };
+    g_config.remind_months = 3;
+    CHECK(meter::readings().calibration.at == calibrated_at && meter::readings().calibration.due_at == next);
+    CHECK(!due(next - 1, true) && due(next, true) && !due(next, false));
+    g_config.remind_months = 0;
+    CHECK(meter::readings().calibration.at == calibrated_at && meter::readings().calibration.due_at == 0 && !due(next, true));
+    g_time = time;
+    g_config = settings;
+}
 
 static void test_calibrating() {
     std::printf("Probe: calibrating\n");
@@ -547,6 +568,7 @@ static void test_calibrating() {
         {45, [&] {
              CHECK(status().state == State::Ok && near(status().value.value, 8.2, 0.003) && status().points == 2);
              CHECK(condition::records().count == 1);
+             reminds(1798500000);
          }},
 
         // one point again

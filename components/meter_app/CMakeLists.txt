@@ -15,6 +15,7 @@ idf_component_register(
         "src/probe.cpp"
         "src/temperature_core.cpp"
         "src/temperature.cpp"
+        "src/readings.cpp"
         "src/state_json.cpp"
         "src/meter_api.cpp"
         "src/variant.cpp"

@@ -8,6 +8,7 @@
 #include <string>
 
 #include "flash_sim.h"
+#include "lgal/civil_time.h"
 #include "meter/condition.h"
 #include "meter/state_json.h"
 
@@ -50,13 +51,29 @@ static void test_rating() {
 
 static void test_due() {
     std::printf("Condition: reminder\n");
-    constexpr int64_t kDone = 1798500000, kMonth = 2629746;
-    CHECK(!due(Kind::Ph, kDone, 12, kDone) && !due(Kind::Ph, kDone, 12, kDone + 12 * kMonth - 1));
-    CHECK(due(Kind::Ph, kDone, 12, kDone + 12 * kMonth) && due(Kind::Ph, kDone, 3, kDone + 4 * kMonth));
-    CHECK(!due(Kind::Ph, kDone, 0, kDone + 100 * kMonth));  // no reminder
-    CHECK(!due(Kind::Ph, 0, 12, kDone) && !due(Kind::Ph, kDone, 12, 0));  // one of the times is not known
-    CHECK(!due(Kind::Ph, kDone, 12, kDone - 13 * kMonth));  // the clock is behind
-    CHECK(!due(Kind::Ec, kDone, 12, kDone + 100 * kMonth) && !due(Kind::None, kDone, 12, kDone + 100 * kMonth));
+    lgal::tz::Zone berlin, utc;
+    CHECK(lgal::tz::parse("CET-1CEST,M3.5.0,M10.5.0/3", &berlin));
+    // so many months after a day at half past eleven in the evening
+    const auto after = [&berlin](int year, int month, int day, int months) {
+        const int64_t at = lgal::tz::to_utc(berlin, lgal::civil::to_unix({year, month, day, 23, 30, 0, 0}));
+        const auto t = lgal::civil::from_unix(lgal::tz::to_local(berlin, due_at(Kind::Ph, at, months, berlin)));
+        char text[40];
+        std::snprintf(text, sizeof text, "%04d-%02d-%02d %02d:%02d", t.year, t.month, t.day, t.hour, t.minute);
+        return std::string(text);
+    };
+    CHECK(after(2026, 12, 29, 12) == "2027-12-29 23:30" && after(2026, 12, 29, 1) == "2027-01-29 23:30");
+    CHECK(after(2026, 12, 29, 6) == "2027-06-29 23:30" && after(2027, 6, 29, 6) == "2027-12-29 23:30");  // summer time
+    CHECK(after(2026, 11, 30, 1) == "2026-12-30 23:30" && after(2026, 1, 1, 24) == "2028-01-01 23:30");
+    // the month is shorter, so it is its last day
+    CHECK(after(2026, 8, 31, 6) == "2027-02-28 23:30" && after(2027, 8, 31, 6) == "2028-02-29 23:30");
+    CHECK(after(2026, 3, 31, 1) == "2026-04-30 23:30" && after(2028, 2, 29, 12) == "2029-02-28 23:30");
+    CHECK(after(2026, 12, 31, 1) == "2027-01-31 23:30");
+
+    constexpr int64_t kDone = 1798500000;  // 2026-12-28 23:20 UTC
+    CHECK(due_at(Kind::Ph, kDone, 12, utc) == kDone + 365 * 86400);
+    CHECK(due_at(Kind::Ph, kDone, 0, utc) == 0);  // no reminder
+    CHECK(due_at(Kind::Ph, 0, 12, utc) == 0);     // not known when that was
+    CHECK(due_at(Kind::Ec, kDone, 12, utc) == 0 && due_at(Kind::None, kDone, 12, utc) == 0);
 }
 
 static Record record(int64_t utc, Kind kind = Kind::Ph) {

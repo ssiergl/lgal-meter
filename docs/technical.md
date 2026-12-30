@@ -639,9 +639,9 @@ pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
   bottle should be used up within 1 to 3 months (Hanna).
 - **Last calibrations:** the meter keeps the last 8 in flash, each with its date, points and slope. One that was given
   up is not among them. There is no date when the meter did not know the time.
-- **Reminder:** 12 months after the last calibration, or after another time (`remind_months`, section 8). Only for pH,
-  a conductivity probe does not wear out (7.2). The meter only knows calibrations that were done with it, not those of
-  an EZO that comes from another device.
+- **Reminder:** 12 months after the last calibration, or after another time (`remind_months`, section 8), on the same
+  day of the month. Only for pH, a conductivity probe does not wear out (7.2). The meter only knows calibrations that
+  were done with it, not those of an EZO that comes from another device.
 
 ### 7.4 Alarms and history
 
@@ -768,7 +768,7 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
 {
   "probe": {
     "state": "ok", "kind": "ph", "ph": 8.213, "condition": "good",
-    "calibration": {"points": 2, "calibrated_at": 1798470000, "due": false},
+    "calibration": {"points": 2, "calibrated_at": 1798470000, "due_at": 1830006000, "due": false},
     "compensation": {"celsius": 25.43, "source": "sensor"}, "firmware": "2.17"
   },
   "temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}
@@ -780,8 +780,8 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
   missing. With `wrong_ezo` only `firmware` follows.
 - `ph`: with an EZO EC `us_cm` (conductivity in µS/cm) and `psu` (salinity) are there instead.
 - `condition`: rating of the pH probe (7.3), `null` with an EZO EC or without a calibration
-- `calibration`: how many points the EZO has, when that was done (UTC in seconds, `null` if not known) and whether it is
-  `due` again (7.3)
+- `calibration`: how many points the EZO has, when that was done (UTC in seconds, `null` if not known), when the next one
+  is due (`due_at`, `null` without a reminder, 7.3) and whether that time has come (`due`)
 - `compensation`: the temperature that the EZO works with, and its `source`: `sensor`, `last` or `fixed` (5.3)
 - `firmware`: version of the EZO
 - `ohms`: resistance of the PT-1000. It is also there with `implausible`, to find the cause.

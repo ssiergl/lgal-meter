@@ -8,14 +8,12 @@
 #include "lgal/events.h"
 #include "lgal/http.h"
 #include "lgal/json.h"
-#include "lgal/timesync.h"
 #include "meter/cal.h"
 #include "meter/cal_json.h"
 #include "meter/condition.h"
 #include "meter/config.h"
-#include "meter/probe.h"
+#include "meter/readings.h"
 #include "meter/state_json.h"
-#include "meter/temperature.h"
 
 namespace meter::api {
 
@@ -24,15 +22,11 @@ namespace http = lgal::http;
 
 esp_err_t get_state(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
-    const probe::Status p = probe::status();
-    const auto time = lgal::timesync::status();
-    Calibration c;
-    c.at = condition::calibrated_at(p.ezo.kind, p.points);
-    c.due = condition::due(p.ezo.kind, c.at, config::get().remind_months, time.valid ? time.utc : 0);
+    const Readings r = readings();
     lgal::Json j;
     j.obj();
-    write_probe(j, p, c);
-    write_temperature(j, temperature::status());
+    write_probe(j, r.probe, r.calibration);
+    write_temperature(j, r.temperature);
     j.end();
     return http::send_json(req, j.c_str());
 }
