@@ -71,8 +71,9 @@ keine Fehler, gebaut oder getestet ist aber noch nichts.
 Die Basis der Firmware ist da: LAN mit WLAN als Ausweich, Setup-WLAN mit Einrichtungsassistent,
 Anmeldung, Wartungsseite, Updates über das Netz, Uhrzeit per NTP mit Uhrenmodul, Messung der
 Versorgung, Statuslicht und Taster. Sie misst pH oder Leitfähigkeit und die Temperatur und führt durch
-das Kalibrieren. Sie lässt sich bauen, lief aber noch auf keinem Gerät. Home Assistant über MQTT,
-Weboberfläche und Anzeige folgen.
+das Kalibrieren. In Home Assistant meldet sie sich über MQTT an, bisher noch ohne die Messwerte. Sie lässt
+sich bauen, lief aber noch auf keinem Gerät. Die Messwerte in Home Assistant, Weboberfläche und Anzeige
+folgen.
 
 ## Repository
 

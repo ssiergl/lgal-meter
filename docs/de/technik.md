@@ -45,8 +45,9 @@ Scientific Gen 3 Industrial pH Probe mit PT-1000.
   einer Buchsenleiste, keine Teilbestückung (6.8).
 - **Drei Geräte aus einer Platine:** pH, Leitfähigkeit / Salinität oder nur Temperatur. Nur das
   EZO-Modul und die Bestückung unterscheiden sich (6.9). Die Netze im EZO-Kanal sind neutral benannt.
-- **Name: LGAL Meter**, je nach Variante „LGAL Meter pH“, „LGAL Meter EC“ oder „LGAL Meter Temp“.
-  Board-ID `m1v1`.
+- **Name: LGAL Meter**, je nach Variante „LGAL Meter pH“, „LGAL Meter EC“ oder „LGAL Meter Temp“. Auch am
+  Hostnamen ist die Variante zu erkennen: `lgal-meter-ph-xxxx`. Sie wird über USB hinterlegt und lässt sich später
+  ändern (6.9). Board-ID `m1v1`.
 - **Betriebsspannung 12–24 V** über die Recom-Regler wie beim Doser (6.1).
 - **Anzeige am Gerät:** IPS-TFT 3,5" (ST7796S, SPI) mit Messwert, Temperatur, Zustand,
   24-h-Kurve und Anleitung beim Kalibrieren (6.5, 7.6).
@@ -493,11 +494,16 @@ unbenutzten Öffnungen unterscheiden sich.
 | **LGAL Meter Temp** (nur Temperatur) | keins | ohne EZO-Kanal | PT-1000 an TEMP | `cover_terminal`, dazu `cover_probe` in der Öffnung PROBE |
 
 - **Bei „nur Temperatur“ entfallende Teile:** siehe [Nachbau-Anleitung](nachbau.md#nur-temperatur). **R106
-  bleibt bestückt.** Er hält GPIO 5 auf 3,3 V, sonst wäre der Eingang offen. Die Firmware ist dieselbe, die
-  Einstellung `temperature_only` (Abschnitt 8) sagt ihr, dass es keinen EZO gibt.
-- Umbau von pH auf Leitfähigkeit: EZO und Sonde tauschen, neu kalibrieren. Ein Temperaturgerät lässt sich
-  zum pH- oder Leitfähigkeitsgerät erweitern: Teile nachlöten und die Abdeckung der Öffnung PROBE
-  herausnehmen.
+  bleibt bestückt.** Er hält GPIO 5 auf 3,3 V, sonst wäre der Eingang offen.
+- **Die Firmware ist für alle drei dieselbe.** `tools/provision.py --kind ph` (oder `ec`, `temp`) hinterlegt über
+  USB, welches davon ein Gerät ist, zusammen mit seinem Geheimnis. Danach richten sich seine Namen (7.7) und welcher
+  EZO zu ihm gehört (7.1). Updates und der Werksreset ändern daran nichts.
+- **Später ändern:** derselbe Befehl mit der anderen Variante, geflasht werden muss dafür nichts. Die Einstellungen
+  bleiben, mit demselben Hersteller-Master auch die Passwörter. Der Hostname ändert sich, und für Home Assistant ist
+  das Meter dann ein neues Gerät: Das alte kann dort gelöscht werden.
+- Umbau von pH auf Leitfähigkeit: EZO und Sonde tauschen, die neue Variante hinterlegen, kalibrieren. Ein
+  Temperaturgerät lässt sich zum pH- oder Leitfähigkeitsgerät erweitern: Teile nachlöten und die Abdeckung der
+  Öffnung PROBE herausnehmen.
 
 ## 7. Firmware
 
@@ -506,10 +512,10 @@ und die Temperatur gemessen (7.5). 7.4 und 7.6 sind geplant.
 
 ### 7.1 Messen
 
-- **Variante (6.9):** Die Firmware fragt mit `i`, ob ein EZO pH oder ein EZO EC steckt. Antwortet keiner, meldet sie
-  einen Fehler und sucht weiter. Bei einem LGAL Meter Temp schaltet die Einstellung `temperature_only` (Abschnitt 8)
-  das ab. Aus einer fehlenden Antwort wird es nicht geschlossen, sonst sähe ein defekter EZO genauso aus wie ein
-  fehlender.
+- **Variante (6.9):** Die Firmware fragt den EZO mit `i`, wofür er gemacht ist, und benutzt nur den, der zur Variante
+  des Geräts gehört. Antwortet keiner, meldet sie einen Fehler und sucht weiter. Ein LGAL Meter Temp sucht gar nicht
+  erst. Aus einer fehlenden Antwort wird das nicht geschlossen, sonst sähe ein defekter EZO genauso aus wie ein
+  fehlender. Ein Gerät ohne hinterlegte Variante arbeitet mit dem EZO, den es findet.
 - **Verbindung:** UART über die Optokoppler. Ab Werk hat ein EZO 9600 Baud, vor seiner Firmware 1.5 (2014) waren es
   38400. Die Firmware probiert beide und stellt auf 9600 (`Baud,9600`, in alten Versionen `Serial,9600`). Dann schaltet
   sie die Messwerte ab, die der EZO von sich aus jede Sekunde schickt (`C,0`), und ein EZO EC gibt nur noch
@@ -535,9 +541,9 @@ und die Temperatur gemessen (7.5). 7.4 und 7.6 sind geplant.
   | `calibrating` | Die Sonde ist nicht im Wasser des Beckens (7.2), deshalb gibt es keinen Wert |
   | `uncalibrated` | Es gibt einen Wert, aber der EZO ist nicht kalibriert: nicht darauf verlassen |
   | `implausible` | pH unter 2 oder über 12, oder Leitfähigkeit 0: Sonde nicht angeschlossen, trocken oder defekt. Der Eingang eines EZO pH ohne Sonde ist offen und kann auch einen gewöhnlichen Wert zeigen, so wird also nicht jede fehlende Sonde erkannt |
-  | `wrong_ezo` | Der EZO ist für etwas anderes gemacht, z. B. Redox |
+  | `wrong_ezo` | Der EZO gehört nicht zu dieser Variante: ein EZO EC in einem LGAL Meter pH, oder einer für etwas anderes, z. B. Redox |
   | `no_ezo` | Kein EZO antwortet |
-  | `off` | nicht gemessen: keine 12–24-V-Versorgung, oder `temperature_only` ist eingestellt |
+  | `off` | nicht gemessen: keine 12–24-V-Versorgung, oder ein LGAL Meter Temp |
 
 - **Geplant:** ein Hinweis, solange der Wert noch wandert. Veröffentlicht wird z. B. alle 10–60 s (einstellbar) und
   sofort bei einer Grenzwertverletzung.
@@ -725,16 +731,20 @@ unter und über pH 7 in % und ihren Versatz in pH 7 in mV. Das Meter macht darau
 
 Sie kommt aus `lgal_core` und arbeitet wie im Doser: LAN mit WLAN als Ausweich, Setup-WLAN mit
 Einrichtungsassistent, Anmeldung, Wartungsseite, Updates über das Netz mit Rückfall auf die alte Version,
-Uhrzeit per NTP mit dem Uhrenmodul als Rückfall. Ihr Verhalten und ihre API (`/api/v1/auth`, `system`, `net`
-und `ota`) beschreibt die
+Uhrzeit per NTP mit dem Uhrenmodul als Rückfall. Ihr Verhalten und ihre API (`/api/v1/auth`, `system`, `net`,
+`ota` und `mqtt`) beschreibt die
 [technische Dokumentation des Dosers](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/technik.md#zugang).
 Beim Meter gilt:
 
+- **Namen:** Der Hostname ist `lgal-meter-ph-xxxx`, je nach Variante (6.9) mit `ec` oder `temp`, und `xxxx` kommt aus
+  der MAC-Adresse. Das gilt, bis das Gerät in den Einstellungen einen eigenen Namen bekommt. Die Variante steht auch im
+  Modellnamen („LGAL Meter pH“) und in `GET /api/v1/system/info` als `kind`. Ohne hinterlegte Variante heißt es
+  `lgal-meter-xxxx`.
 - **Start:** Die Schritte sind die aller LGAL-Geräte (`lgal/start.h` im Core), `main/main.cpp` setzt die des Meters
   dazwischen. Ein Teil, das nicht startet, fehlt nur, und das Meter misst ohne es weiter: LAN oder WLAN, Uhrenmodul,
   Webserver.
 - **Notbetrieb:** Ein Gerät, das immer wieder abstürzt, misst kaum noch. Nach drei Abstürzen in Folge, jeweils weniger
-  als 10 Minuten nach dem Start, startet das Meter ohne Netzwerk und alles, was daran hängt (LAN, WLAN, Webserver,
+  als 10 Minuten nach dem Start, startet das Meter ohne Netzwerk und alles, was daran hängt (LAN, WLAN, Webserver, MQTT,
   Updates), und misst weiter. Nach einer Stunde startet es mit Netzwerk neu, sofort, wenn der Taster 3 s gehalten wird
   oder der Strom weg war. Stürzt es ohne Netzwerk auch dreimal ab, liegt es nicht daran, und es startet wieder mit
   Netzwerk. Vor der Einrichtung gibt es keinen Notbetrieb, denn die braucht das Netzwerk (`lgal/emergency.h`).
@@ -789,7 +799,8 @@ mit `key_not_allowed`.
 ```
 
 - `state`: siehe 7.1 und 7.5
-- `kind`: `ph`, `ec` oder `other` (`wrong_ezo`). Bis ein EZO gefunden ist, steht hier `null`, und der Rest fehlt.
+- `kind`: wofür der EZO gemacht ist, `ph`, `ec` oder `other`. Bis einer gefunden ist, steht hier `null`, und der Rest
+  fehlt. Bei `wrong_ezo` folgt nur noch `firmware`.
 - `ph`: Mit einem EZO EC stehen hier stattdessen `us_cm` (Leitfähigkeit in µS/cm) und `psu` (Salinität).
 - `condition`: Bewertung der pH-Sonde (7.3), `null` mit einem EZO EC oder ohne Kalibrierung
 - `calibration`: wie viele Punkte der EZO hat, wann das war (UTC in Sekunden, `null` wenn nicht bekannt) und ob es
@@ -822,12 +833,11 @@ mit `key_not_allowed`.
 `GET /api/v1/meter/config` liefert die Einstellungen. `PUT` ändert die, die in der Anfrage stehen, und gibt alle zurück:
 
 ```json
-{"temperature_only": false, "temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12}
+{"temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12}
 ```
 
-- `temperature_only`: `true` bei einem LGAL Meter Temp, dann sucht es keinen EZO.
-- `temperature_source`: woher der EZO die Temperatur des Wassers bekommt, `sensor` (PT-1000) oder `fixed` (5.3). Mit
-  `temperature_only` wird immer der Fühler benutzt.
+- `temperature_source`: woher der EZO die Temperatur des Wassers bekommt, `sensor` (PT-1000) oder `fixed` (5.3). Ein
+  LGAL Meter Temp benutzt immer den Fühler.
 - `fixed_celsius`: 0 bis 50 °C
 - `remind_months`: nach so vielen Monaten ist die Kalibrierung einer pH-Sonde wieder fällig (`due`), 1 bis 24, 0 = nie
 
@@ -902,14 +912,39 @@ Geplant:
 | GET/PUT | `/api/v1/meter/config` | weitere Einstellungen: Messtakt, Grenzen |
 | POST | `/api/v1/meter/temp/cal` | Abgleich der Temperatur (Offset, optional Steigung) |
 
-### WebSocket `/api/v1/ws` (geplant)
+### WebSocket `/api/v1/ws`
 
-Live-Werte und Fortschritt des Kalibrier-Assistenten.
+Er kommt aus dem Core und liefert bisher nur die Uhrzeit. Geplant: Live-Werte und Fortschritt des
+Kalibrier-Assistenten.
 
-### MQTT / Home Assistant (geplant)
+### MQTT / Home Assistant
 
-- Wie beim Doser: Sensoren für pH, Temperatur, Steilheit, Tage seit der Kalibrierung und
-  Alarmzustand.
+Steht in den Einstellungen ein Broker (`PUT /api/v1/mqtt`, später in der Web-UI), meldet sich das Meter in Home
+Assistant an. Bisher hat es dort, was jedes LGAL-Gerät hat (`lgal/ha.h` im Core): Alarm, Warnung,
+Versorgungsspannung und das Update der Firmware. Die Topics liegen unter `lg-aquatic-life/meter/lgal-meter-ph-xxxx`,
+wenn in den Einstellungen kein anderes Basis-Topic steht:
+
+| Topic | Inhalt |
+|---|---|
+| `<base>/status` | `online` oder `offline` |
+| `<base>/state` | `{"critical": false, "warning": true, "conditions": ["probe_no_ezo"], "supply_v": 23.9}` |
+| `<base>/update` | installierte und neueste Version, Fortschritt eines Updates |
+| `<base>/update/set` | `install` startet das Update, wenn das Steuern über MQTT in den Einstellungen erlaubt ist |
+
+`critical` und `warning` sind das, was auch das Statuslicht zeigt (7.7). Nur ein fehlendes Netzwerk zeigt das Licht
+allein. `conditions` sagt, warum:
+
+| Grund | Bedeutung |
+|---|---|
+| `supply_missing` | keine 12–24-V-Versorgung. Bisher der einzige Alarm, alle anderen sind Warnungen |
+| `supply_low` | Versorgung unter 10 V |
+| `rtc_fault`, `time_invalid` | das Uhrenmodul antwortet nicht, es gibt keine gültige Uhrzeit |
+| `probe_uncalibrated`, `probe_implausible`, `probe_wrong_ezo`, `probe_no_ezo` | Zustand der Sonde (7.1) |
+| `temperature_no_sensor`, `temperature_implausible`, `temperature_no_converter` | Zustand der Temperatur (7.5) |
+
+Geplant:
+
+- pH oder Leitfähigkeit und Salinität, Temperatur, Zustand der Sonde, letzte und nächste Kalibrierung.
 - In `lgal_ha` kommt ein eigenes Gerätemodul dazu, neben `doser.py` und `doser_entities.py`.
 
 ## 9. Web-UI (geplant)
@@ -935,7 +970,7 @@ Live-Werte und Fortschritt des Kalibrier-Assistenten.
 | Gerät | was das Gerät ausmacht. Nicht im Core, auch nicht zuschaltbar | EZO, PT-1000, Messen, Kalibrieren, Grenzwerte, Verlauf, Bilder mit Messwerten; beim Doser Pumpen, Dosieren und Zeitpläne |
 
 Jedes Gerät nutzt alles, was der Core hat, also auch MQTT mit Home Assistant. Nur bei den zuschaltbaren Teilen hat es
-die Wahl. Im Meter fehlen MQTT (8) und die Web-UI (9) noch.
+die Wahl. Im Meter fehlt die Web-UI (9) noch.
 
 In den Core kommt ein Teil erst, wenn ein Gerät ihn dort wirklich braucht. Später vielleicht: eine KiCad-Bibliothek der
 Basis.
@@ -959,7 +994,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          Submodul lgal-core
 │  ├─ meter_hal/          Pins je Board, Treiber: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH und Leitfähigkeit, Temperatur, Kalibrieren, Einstellungen, REST; geplant: Alarme, Verlauf, MQTT
+│  ├─ meter_app/          pH und Leitfähigkeit, Temperatur, Kalibrieren, Einstellungen, Alarme, REST; geplant: Grenzwerte, Verlauf
 │  ├─ meter_display/      geplant: Bilder der Anzeige mit Messwerten
 │  └─ webui/              Texte des Meters für die Seiten des Core; geplant: eigene Seiten
 ├─ brand/                 Submodul lgal-brand: Logo und gemeinsames Web-Design
@@ -1004,11 +1039,11 @@ Die Einstellungen von ESP-IDF kommen aus drei Dateien, was später kommt, gilt: 
   | `N16R8` (Vorgabe) | 16 MB | `partitions.csv` | 2 × 5 MB | 5,75 MB |
   | `N8R8` | 8 MB | `partitions_8mb.csv` | 2 × 3 MB | 1,75 MB |
 
-- **Erste Inbetriebnahme:** per USB flashen, dann dem Gerät mit `tools/provision.py` sein Geheimnis geben, siehe
-  [Nachbau-Anleitung](nachbau.md#5-firmware-aufspielen-und-provisionieren). `--board-rev 1.1` speichert zusätzlich die
-  Version der Platine (ohne Angabe 1.0). `tools/ap_password.py` berechnet die Werte des Typenschilds aus der
-  MAC-Adresse neu.
-- **Update über das Netz:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key` fragt nach einem API-Schlüssel,
+- **Erste Inbetriebnahme:** per USB flashen, dann dem Gerät mit `tools/provision.py --kind` sein Geheimnis und seine
+  Variante (6.9) geben, siehe [Nachbau-Anleitung](nachbau.md#5-firmware-aufspielen-und-provisionieren).
+  `--board-rev 1.1` speichert zusätzlich die Version der Platine (ohne Angabe 1.0). `tools/ap_password.py` berechnet die
+  Werte des Typenschilds aus der MAC-Adresse neu.
+- **Update über das Netz:** `python3 tools/ota_upload.py lgal-meter-ph-xxxx.local --key` fragt nach einem API-Schlüssel,
   der alles darf (`--password`: nach dem Admin-Passwort), und spielt den letzten Build aus dem Ordner `build/` ein; ein
   anderes Image: `--bin`.
 - **Release:** `tools/release.sh` baut jedes Board in jeder Variante nach `dist/`: das Image für Updates
@@ -1042,10 +1077,7 @@ Die Einstellungen von ESP-IDF kommen aus drei Dateien, was später kommt, gilt: 
 
 ## 14. Offene Entscheidungen
 
-1. **Gerätetyp** für Hostname und MQTT (`ph` / `ec` / `temp`): ein fester Kconfig-Wert in `lgal_core`
-   (`LGAL_DEVICE_TYPE`), vorerst `meter`. Ein eigener Typ je Gerät müsste zur Laufzeit gesetzt werden, weil
-   eine Firmware für alle drei da ist.
-2. **Einbauort der Industriesonde:** Technikbecken, Rohrleitung (mit Tiefpunkt) oder Ablauf eines
+1. **Einbauort der Industriesonde:** Technikbecken, Rohrleitung (mit Tiefpunkt) oder Ablauf eines
    Kalkreaktors?
 
 ## Lizenz

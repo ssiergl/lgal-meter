@@ -85,7 +85,8 @@ Ein LGAL Meter Temp hat keinen EZO, und diese Teile entfallen: R101–R105, C101
 U102, U104, PS101, J101, die Buchsenleisten von U103 und die IC-Sockel von U101 und U104. **R106 bleibt
 bestückt**, er hält den Eingang GPIO 5 auf einem festen Pegel. Das Gehäuse ist das gleiche; eine zweite
 kleine Abdeckung (`cover_probe`) verschließt die Öffnung PROBE. Ein Temperaturgerät lässt sich später
-erweitern: die fehlenden Teile nachlöten und diese Abdeckung herausnehmen.
+erweitern: die fehlenden Teile nachlöten, diese Abdeckung herausnehmen und
+[die neue Variante hinterlegen](#5-firmware-aufspielen-und-provisionieren).
 
 ### Beispiel: Artikelnummern bei Reichelt
 
@@ -263,13 +264,18 @@ es zwei Wege:
    idf.py -p /dev/cu.usbmodem* flash
    ```
 
-3. Provisionieren. Das schreibt das Geräte-Geheimnis und zeigt die Werte fürs Typenschild:
+3. Provisionieren. Das schreibt das Geräte-Geheimnis, hinterlegt, welches der drei Geräte es ist, und zeigt die Werte
+   fürs Typenschild. `--kind` ist `ph`, `ec` oder `temp`:
 
    ```bash
-   python3 tools/provision.py -p /dev/cu.usbmodem*
+   python3 tools/provision.py -p /dev/cu.usbmodem* --kind ph
    ```
 
    Die Werte lassen sich später jederzeit aus der MAC-Adresse neu berechnen (`tools/ap_password.py <MAC> --engineering`).
+
+**Soll später ein anderes Gerät daraus werden**, etwa ein LGAL Meter EC statt pH, Schritt 3 mit dem anderen `--kind`
+noch einmal ausführen. Geflasht werden muss nichts. Die Einstellungen bleiben, mit derselben `factory.secret` auch die
+Passwörter. Nur der Hostname ändert sich.
 
 **B – ohne Master (Einzelstück):** Beim ersten Start erzeugt das Gerät selbst ein zufälliges Geheimnis und zeigt
 **Gerätepasswort und Engineering-Schlüssel ein einziges Mal** auf der seriellen Konsole. Damit diese Ausgabe nicht
@@ -286,6 +292,9 @@ idf.py -p /dev/cu.usbmodem* monitor
 
 Der Monitor startet das Board neu, die Werte erscheinen beim ersten Start. Beide sofort notieren: Niemand kann sie neu
 berechnen. Provisionieren nach Weg A ersetzt sie später.
+
+Auf diesem Weg weiß das Gerät nicht, welches der drei es ist. Es arbeitet mit dem EZO, den es findet, sein Hostname ist
+`lgal-meter-xxxx`, und einen fehlenden EZO meldet es immer. Ein LGAL Meter Temp braucht deshalb Weg A.
 
 Danach Gerätepasswort und Namen des Setup-WLANs (`LG-Aquatic-Life-Setup-XXXX`) auf dem **Typenschild** notieren. Den
 Engineering-Schlüssel getrennt aufbewahren, er gehört nicht aufs Typenschild.
@@ -318,9 +327,9 @@ Engineering-Schlüssel getrennt aufbewahren, er gehört nicht aufs Typenschild.
 
 Die Schritte 1, 4 und 5 brauchen Teile der Firmware, die es noch nicht gibt. Geplante Reihenfolge:
 
-1. **Was angeschlossen ist:** Bei einem LGAL Meter Temp „nur Temperatur“ einstellen, bei einem Gerät ohne PT-1000 eine
-   feste Temperatur. Sonst meldet das Meter das fehlende Teil als Fehler, und das Licht bleibt gelb. Bisher geht das
-   nur über die API ([Einstellungen](technik.md#8-schnittstellen)), später in der Web-UI.
+1. **Ohne PT-1000:** eine feste Temperatur einstellen. Sonst meldet das Meter den fehlenden Fühler als Fehler, und das
+   Licht bleibt gelb. Bisher geht das nur über die API ([Einstellungen](technik.md#8-schnittstellen)), später in der
+   Web-UI.
 2. **Temperatur:** erst mit Festwiderständen statt des PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25,7 °C, 0,1 %), dann
    mit dem PT-1000 gegen ein Referenzthermometer. Den Wert zeigt nach der Anmeldung
    `http://<Gerät>/api/v1/meter/state`.
