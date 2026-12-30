@@ -14,7 +14,7 @@ struct Status {
     float ohm = pt1000::kUnknown;
 };
 
-void start();     // after lgal::i2c::init()
+bool start();     // after lgal::i2c::init(). false: nothing measures, whatever is connected
 Status status();  // any task
 
 }  // namespace meter::temperature

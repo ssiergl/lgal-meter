@@ -22,7 +22,7 @@ struct Status {
     Compensation::Source source = Compensation::Source::Fixed;
 };
 
-void start();
+bool start();     // false: nothing measures, whatever is connected
 Status status();  // any task
 
 }  // namespace meter::probe

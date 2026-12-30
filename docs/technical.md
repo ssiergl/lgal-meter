@@ -716,6 +716,8 @@ In the meter:
   server, updates) and goes on measuring. After an hour it restarts with the network, at once when the button is held for
   3 s or after a power cut. If it crashes three times without the network as well, that is not the cause, and it starts
   with it again. Before the setup there is no emergency mode, as the setup needs the network (`lgal/emergency.h`).
+- **New firmware** is only kept when the meter can be reached with it and measures, otherwise the previous one comes
+  back. A sensor or an EZO that does not answer is no reason for that.
 - **Start page:** `/` shows the maintenance page until the meter has a web UI of its own.
 - **Supply voltage:** measured at GPIO 6, shown by `GET /api/v1/system/info` (`supply` with `state` and `volts`, next
   to the revision of the board, `board_rev`). Both thresholds have 0.5 V of hysteresis.

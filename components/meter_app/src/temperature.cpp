@@ -60,14 +60,16 @@ void task(void*) {
 }
 }  // namespace
 
-void start() {
+bool start() {
     const esp_err_t err = ads1115::init(pins::kAdcAddr);
     if (err != ESP_OK) ESP_LOGE(TAG, "ADS1115: %s", esp_err_to_name(err));
     portENTER_CRITICAL(&s_mux);
     s_status.state = err == ESP_OK ? State::Starting : State::NoConverter;
     portEXIT_CRITICAL(&s_mux);
-    if (err == ESP_OK && xTaskCreate(task, "temperature", 4096, nullptr, 3, nullptr) != pdPASS)
-        ESP_LOGE(TAG, "task not started");
+    if (err != ESP_OK) return false;
+    const bool ok = xTaskCreate(task, "temperature", 4096, nullptr, 3, nullptr) == pdPASS;
+    if (!ok) ESP_LOGE(TAG, "task not started");
+    return ok;
 }
 
 Status status() {

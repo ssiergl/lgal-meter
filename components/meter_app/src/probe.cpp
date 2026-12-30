@@ -93,15 +93,17 @@ void task(void*) {
 }
 }  // namespace
 
-void start() {
+bool start() {
     cal::init();
     const esp_err_t err = ezo::init(pins::kEzoUart, pins::kEzoTx, pins::kEzoRx);
     if (err != ESP_OK) ESP_LOGE(TAG, "UART: %s", esp_err_to_name(err));
     portENTER_CRITICAL(&s_mux);
     s_status.state = err == ESP_OK ? State::Starting : State::NoEzo;
     portEXIT_CRITICAL(&s_mux);
-    if (err == ESP_OK && xTaskCreate(task, "probe", 5120, nullptr, 3, nullptr) != pdPASS)
-        ESP_LOGE(TAG, "task not started");
+    if (err != ESP_OK) return false;
+    const bool ok = xTaskCreate(task, "probe", 5120, nullptr, 3, nullptr) == pdPASS;
+    if (!ok) ESP_LOGE(TAG, "task not started");
+    return ok;
 }
 
 Status status() {

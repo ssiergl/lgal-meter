@@ -38,9 +38,10 @@ extern "C" void app_main(void) {
     supply.limits = meter::pins::kSupplyLimits;
     const bool powered = lgal::start::check_supply(supply);
     lgal::start::clock_module();
+    bool measures = true;
     if (powered) {  // else the A/D converter and the EZO are off as well
-        meter::temperature::start();
-        meter::probe::start();
+        const bool temperature = meter::temperature::start(), probe = meter::probe::start();
+        measures = temperature && probe;
     }
 
     // Without a network (it does not start, emergency mode) the meter goes on measuring
@@ -48,7 +49,7 @@ extern "C" void app_main(void) {
     lgal::start::time_sync();
     if (const httpd_handle_t server = lgal::start::web_server()) meter::api::register_handlers(server);
 
-    lgal::start::confirm_update();
+    lgal::start::confirm_update([measures] { return measures; });
     lgal::start::watch_button();
     lgal::start::ready();
     for (;;) {
