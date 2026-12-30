@@ -11,7 +11,7 @@ add({
     'nosupply': 'No 12–24 V supply – nothing is measured, LAN and clock module are off. Connect the power supply; the device then restarts by itself.',
     // Settings
     'set.mode.hint': 'Simple shows what daily use needs. Pro adds details of the probe, more choices when calibrating and the options of the network and MQTT. Settings made in Pro stay active in Simple. Stored in this browser.',
-    'led.s.critical': 'Red, fast blinking – alarm: no 12–24 V supply, emergency mode (measuring without the network)',
+    'led.s.critical': 'Red, fast blinking – alarm: a value beyond its limit, no 12–24 V supply, or emergency mode (measuring without the network)',
     'led.s.service': 'Magenta pulsing – a calibration is running',
     'led.s.warning': 'Yellow, slow blinking – warning: no usable value of the probe or the temperature, probe not calibrated, no network, no valid time, clock module faulty or supply too low',
     'led.n.service': 'Magenta – calibration',

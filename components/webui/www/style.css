@@ -13,14 +13,22 @@
 
 /* ---- cards of the meter ---- */
 /* what a card holds stands below each other with the same space in between */
-.meter > .card > * { margin: 0; }
-.meter > .card > * + * { margin-top: 12px; }
+.meter .card > * { margin: 0; }
+.meter .card > * + * { margin-top: 12px; }
 .meter .stats dd { font-weight: 600; }
 /* cards that belong together stand side by side, on a phone below each other; one alone takes the whole row */
 .grid.meter + .grid.meter { margin-top: var(--gap); }
 @media (min-width: 600px) {
   .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pair > :only-child { grid-column: 1 / -1; }
+}
+/* below the readings: two columns of cards, on a phone one, there the settings come last */
+.detail { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.detail .col { display: grid; gap: var(--gap); min-width: 0; }
+@media (max-width: 760px) {
+  .detail { grid-template-columns: minmax(0, 1fr); }
+  .detail .col { display: contents; }
+  .detail .probe-settings { order: 1; }
 }
 
 /* ---- the page of the probe ---- */
@@ -35,3 +43,8 @@
 .steady p { margin: 6px 0 0; }
 .typed { align-items: start; }
 .typed .field { margin: 0; }
+
+/* ---- limits ---- */
+/* the two limits of a value side by side, in a narrow card below each other */
+.li-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(130px, 40%), 1fr)); gap: 12px; }
+.li-fields .field { margin: 0; }

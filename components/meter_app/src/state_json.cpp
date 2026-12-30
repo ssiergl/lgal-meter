@@ -14,6 +14,11 @@ void write_condition_name(lgal::Json& j, bool has_slope, const ezo::Slope& s) {
     else j.null("condition");
 }
 
+void write_limit(lgal::Json& j, limits::Side s) {
+    if (const char* name = limits::side_name(s)) j.kv("limit", name);
+    else j.null("limit");
+}
+
 void write_utc(lgal::Json& j, const char* key, int64_t utc) {
     if (utc) j.kv(key, utc);
     else j.null(key);
@@ -36,10 +41,11 @@ void write_slope(lgal::Json& j, bool has_slope, const ezo::Slope& s) {
 }
 }  // namespace
 
-void write_temperature(lgal::Json& j, const temperature::Status& s) {
+void write_temperature(lgal::Json& j, const temperature::Status& s, limits::Side limit) {
     j.obj("temperature").kv("state", temperature::state_name(s.state));
     if (s.state == temperature::State::Ok) j.kv("celsius", static_cast<double>(s.celsius), 2);
     else j.null("celsius");
+    write_limit(j, limit);
     if (s.ohm >= 0) j.kv("ohms", static_cast<double>(s.ohm), 1);
     else j.null("ohms");
     j.end();
@@ -58,7 +64,7 @@ void write_values(lgal::Json& j, const probe::Status& s, ezo::Kind kind) {
     write_condition_name(j, s.has_slope, s.slope);
 }
 
-void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c) {
+void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c, limits::Side limit) {
     j.obj("probe").kv("state", probe::state_name(s.state));
     const char* kind = ezo::kind_name(s.ezo.kind);
     if (!kind) {
@@ -68,6 +74,7 @@ void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c) {
     j.kv("kind", kind);
     if (s.state != probe::State::WrongEzo) {
         write_values(j, s, s.ezo.kind);
+        write_limit(j, limit);
         j.obj("calibration").kv("points", s.points);
         write_utc(j, "calibrated_at", c.at);
         write_utc(j, "due_at", c.due_at);
@@ -75,6 +82,12 @@ void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c) {
         j.obj("compensation").kv("celsius", static_cast<double>(s.compensation), 2).kv("source", source_name(s.source)).end();
     }
     j.kv("firmware", s.ezo.firmware).end();
+}
+
+void write_alarms(lgal::Json& j, const alarms::Output& o) {
+    j.obj("alarms").kv("critical", o.critical).kv("warning", o.warning).arr("conditions");
+    for (const std::string& c : o.conditions) j.v(c.c_str());
+    j.end().end();
 }
 
 void write_condition(lgal::Json& j, const probe::Status& s, const condition::Records& r) {

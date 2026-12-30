@@ -5,6 +5,7 @@
 // Settings of the meter: what is connected to this device. Pure logic, host-tested
 // (tests/host/test_config.cpp) and fuzzed (tests/fuzz); config.h stores them.
 
+#include <cmath>
 #include <cstdint>
 
 #include "lgal/json.h"
@@ -18,11 +19,21 @@ enum class Source : uint8_t { Sensor, Fixed };
 // Water of the tank: it says which side of pH 7 has to be right, and how much salt a solution has
 enum class Water : uint8_t { Sea, Fresh };
 
+// Limits of a value, NAN = none. Beyond them the meter gives an alarm (limits_core.h)
+struct Range {
+    float low = NAN, high = NAN;
+};
+// All that a meter can measure; a device only looks at its own
+struct Limits {
+    Range ph = {}, salinity = {}, conductivity = {}, celsius = {};
+};
+
 struct Config {
     Source source = Source::Sensor;
     float fixed_celsius = 25;    // for Source::Fixed, and when the sensor fails
     uint8_t remind_months = 12;  // to calibrate a pH probe again, 0 = no reminder
     Water water = Water::Sea;
+    Limits limits = {};
 };
 
 inline constexpr float kMinCelsius = 0, kMaxCelsius = 50;

@@ -60,16 +60,44 @@ def test_states(contract, kind):
 
 
 def test_settings(mock):
-    config = {"temperature_source": "sensor", "fixed_celsius": 25, "remind_months": 12, "water": "sea"}
+    none = {"low": None, "high": None}
+    config = {"temperature_source": "sensor", "fixed_celsius": 25, "remind_months": 12, "water": "sea",
+              "limits": {"ph": none, "psu": none, "us_cm": none, "celsius": none}}
     assert mock.json("GET", CONFIG) == (200, config)
     for wrong in ({"temperature_source": "x"}, {"fixed_celsius": 51}, {"remind_months": 25}, {"remind_months": 1.5}, {"water": "tap"}):
         assert mock.json("PUT", CONFIG, wrong)[1]["error"] == {"code": "invalid_param", "message": next(iter(wrong))}
     fixed = {"temperature_source": "fixed", "fixed_celsius": 24.5}
     assert mock.json("PUT", CONFIG, fixed) == (200, {**config, **fixed})
     state = mock.json("GET", STATE)[1]
-    assert state["temperature"] == {"state": "off", "celsius": None, "ohms": None}
+    assert state["temperature"] == {"state": "off", "celsius": None, "limit": None, "ohms": None}
     assert state["probe"]["compensation"] == {"celsius": 24.5, "source": "fixed"}
     assert mock.json("PUT", CONFIG, config) == (200, config)
+
+
+def test_limits(contract, mock):
+    source = (ROOT / "components/meter_app/src/config_core.cpp").read_text(encoding="utf-8")
+    largest = {name: int(value) if value.isdigit() else 50 for name, value in re.findall(r'\{"(\w+)", &Limits::\w+, (\w+), \d\}', source)}
+    assert set(largest) == {"ph", "psu", "us_cm", "celsius"}
+    put = lambda name, **both: mock.json("PUT", CONFIG, {"limits": {name: both}})  # noqa: E731
+    for name, top in largest.items():
+        assert put(name, low=0, high=top)[1]["limits"][name] == {"low": 0, "high": top}
+        assert put(name, low=None)[1]["limits"][name] == {"low": None, "high": top}
+        for wrong in ({"high": top + 1}, {"low": -0.1}, {"low": top}, {"low": "1"}):
+            assert put(name, **wrong)[1]["error"] == {"code": "invalid_param", "message": name}
+        assert put(name, high=None)[1]["limits"][name] == {"low": None, "high": None}
+    assert mock.json("PUT", CONFIG, {"limits": None})[1]["error"]["message"] == "limits"
+    # a value beyond them
+    put("ph", low=8.5)
+    put("celsius", high=24)
+    state = mock.json("GET", STATE)[1]
+    assert contract.unknown_fields(state) == []
+    assert (state["probe"]["limit"], state["temperature"]["limit"]) == ("low", "high")
+    assert state["alarms"] == {"critical": True, "warning": False, "conditions": ["ph_low", "temperature_high"]}
+    # a value that cannot be relied on has no limit
+    mock.json("POST", "/mock/meter", {"probe": "uncalibrated", "temperature": "no_sensor"})
+    state = mock.json("GET", STATE)[1]
+    assert (state["probe"]["limit"], state["temperature"]["limit"]) == (None, None)
+    assert state["alarms"] == {"critical": False, "warning": True, "conditions": ["probe_uncalibrated", "temperature_no_sensor"]}
 
 
 class Calibrating:

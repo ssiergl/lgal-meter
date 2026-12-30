@@ -23,8 +23,9 @@ namespace http = lgal::http;
 
 void write_state(lgal::Json& j) {
     const Readings r = readings();
-    write_probe(j, r.probe, r.calibration);
-    write_temperature(j, r.temperature);
+    write_probe(j, r.probe, r.calibration, r.limits.probe);
+    write_temperature(j, r.temperature, r.limits.temperature);
+    write_alarms(j, alarms_of(r));
 }
 
 // The members of the meter in the status message of the WebSocket
@@ -70,8 +71,8 @@ esp_err_t put_config(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     std::string body;
     lgal::JsonReader doc;
-    lgal::JsonToken tok[16];
-    if (!http::read_json(req, 256, &body, &doc, tok, 16)) return ESP_OK;
+    lgal::JsonToken tok[48];
+    if (!http::read_json(req, 512, &body, &doc, tok, 48)) return ESP_OK;
     config::Config c = config::get();
     const char* field = nullptr;
     if (!config::parse(doc.root(), &c, &field)) return http::send_error(req, "400 Bad Request", "invalid_param", field);

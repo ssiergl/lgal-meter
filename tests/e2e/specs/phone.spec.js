@@ -19,7 +19,7 @@ for (const lang of ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'tr', 'zh']) {
         await expect(page.locator('html')).toHaveAttribute('lang', lang);
         await proMode(page);
         const found = [];
-        await expect(page.locator('main .card').first()).toBeVisible();
+        await expect(page.locator('main .limits')).toBeVisible();
         if (kind !== 'temp') await page.locator('.probe-settings [role=radio]').nth(3).click();  // fixed temperature
         found.push(...(await overflow(page)).map(o => `probe: ${o}`));
         if (kind !== 'temp') {

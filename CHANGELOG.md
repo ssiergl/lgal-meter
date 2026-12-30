@@ -20,6 +20,8 @@ All notable changes to the LGAL Meter. The format follows
   when a value can be stored and how good the probe is afterwards. It goes on after a reload, and the old calibration
   comes back when it is given up. In the pro view with one to three solutions, the cell constant and a temperature of
   one's own.
+- Limits for pH, salinity or conductivity and the temperature: a value that is beyond one for a minute is an alarm,
+  with the red light, in the web UI and in Home Assistant. They are off until they are set.
 - Settings of the probe in the web UI, on its page: water of the tank, temperature from the sensor or a fixed one,
   and after how many months a pH probe has to be calibrated again.
 - Live values over the WebSocket (`/api/v1/ws`): the readings and how far a calibration is.

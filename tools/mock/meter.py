@@ -40,7 +40,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.environ.setdefault("MOCK_KIND", "ph")
 sys.path.append(str(ROOT / "components/lgal_core/tools/mock"))
 import server  # noqa: E402
-from sys_mock import DEMO, KIND, env, err, supply_state  # noqa: E402
+import sys_mock  # noqa: E402
+from sys_mock import DEMO, KIND, TIME, env, err, supply_state  # noqa: E402
 
 DAY = 86400
 WORK_S = 0.6  # the EZO takes so long for its work: reading out, storing, giving back, deleting
@@ -57,6 +58,10 @@ REFUSED = dict(re.findall(r'\{"(\w+)", "([^"]+)"\}', CAL))
 
 # Slope in % and offset in mV that lead to a rating (condition_core.cpp)
 SLOPES = {"good": (97.3, -4.2), "aging": (88.1, -12.6), "worn": (79.4, -33.0), "doubtful": (106.8, 3.1)}
+
+
+# The largest limits (config_core.cpp), the smallest are 0
+LIMITS = {"ph": 14, "psu": 50, "us_cm": 500000, "celsius": 50}
 
 
 def at_celsius(us_cm, celsius):
@@ -113,7 +118,8 @@ class Meter(server.Device):
 
     def __init__(self):
         super().__init__()
-        self.config = {"temperature_source": "sensor", "fixed_celsius": 25.0, "remind_months": 12, "water": env("WATER") or "sea"}
+        self.config = {"temperature_source": "sensor", "fixed_celsius": 25.0, "remind_months": 12, "water": env("WATER") or "sea",
+                       "limits": {name: {"low": None, "high": None} for name in LIMITS}}
         self.temperature = env("TEMPERATURE") or "ok"
         self.had_sensor = self.temperature == "ok"
         self.points, self.slope, self.k = 2, SLOPES["good"], 1.0
@@ -127,6 +133,8 @@ class Meter(server.Device):
         self.solution, self.refuse, self.result, self.restorable = None, False, "good", True
         self.news = None  # after a calibration: what the EZO has now, until the meter has asked for it
         self.back_at = 0  # the probe is in the water of the tank again
+        led_json = sys_mock.led_json  # the light of the core shows a warning all the time
+        sys_mock.led_json = lambda: {**led_json(), "shown": self.light()}
 
     def set_probe(self, state):
         # an EZO of the other kind is the wrong one, in a device without a kind only one for something else
@@ -193,6 +201,13 @@ class Meter(server.Device):
             return {"celsius": self.config["fixed_celsius"], "source": "fixed"}
         return {"celsius": self.celsius(), "source": "sensor" if self.temperature == "ok" else "last"}
 
+    def limit(self, name, value):
+        """Which limit it is beyond: here at once, on the device after a minute"""
+        low, high = (self.config["limits"][name][side] for side in ("low", "high"))
+        if value is None:
+            return None
+        return "low" if low is not None and value < low else "high" if high is not None and value > high else None
+
     def probe_json(self):
         state = self.probe_state()
         if state == "off" or not self.ezo:
@@ -205,17 +220,44 @@ class Meter(server.Device):
         if self.ezo == "ec":
             psu = 0.2 if self.config["water"] == "fresh" else 35.02
             values = {"us_cm": self.water() if there else None, "psu": round(psu + self.wave(0.02), 2) if there else None}
-        return {"state": state, "kind": self.ezo, **values, "condition": self.condition(), "calibration": self.calibration_json(),
+        name = "ph" if self.ezo == "ph" else "us_cm" if self.config["water"] == "fresh" else "psu"
+        limit = self.limit(name, values[name] if state == "ok" else None)
+        return {"state": state, "kind": self.ezo, **values, "condition": self.condition(), "limit": limit, "calibration": self.calibration_json(),
                 "compensation": self.compensation_json(), "firmware": firmware}
 
     def temperature_json(self):
         state, t = self.temperature_state(), self.celsius()
         ohms = round(1000 * (1 + t * (3.9083e-3 - 5.775e-7 * t)), 1)
         ohms = {"ok": ohms, "calibrating": ohms, "implausible": 452.3}.get(state)
-        return {"state": state, "celsius": t if state == "ok" else None, "ohms": ohms}
+        t = t if state == "ok" else None
+        return {"state": state, "celsius": t, "limit": self.limit("celsius", t), "ohms": ohms}
+
+    def alarms_json(self, probe, temperature):
+        """What there is to report (alarms.cpp)"""
+        value = {"psu": "salinity", "us_cm": "conductivity", "ph": "ph"}[
+            "ph" if probe["kind"] != "ec" else "us_cm" if self.config["water"] == "fresh" else "psu"]
+        supply = supply_state()
+        critical = ["supply_missing"] if supply == "missing" else []
+        critical += [f"{name}_{part['limit']}" for name, part in ((value, probe), ("temperature", temperature)) if part.get("limit")]
+        warning = ["supply_low"] if supply == "low" else []
+        warning += ["rtc_fault"] if not TIME["rtc_ok"] and supply != "missing" else []
+        warning += ["time_invalid"] if not TIME["valid"] else []
+        warning += [f"{name}_{part['state']}" for name, part in (("probe", probe), ("temperature", temperature))
+                    if part["state"] not in ("ok", "starting", "off", "calibrating")]
+        return {"critical": bool(critical), "warning": bool(warning), "conditions": critical + warning}
 
     def state_json(self):
-        return {"probe": self.probe_json(), "temperature": self.temperature_json()}
+        probe, temperature = self.probe_json(), self.temperature_json()
+        return {"probe": probe, "temperature": temperature, "alarms": self.alarms_json(probe, temperature)}
+
+    def light(self):
+        """What the status light shows (report() in main.cpp)"""
+        alarms = self.state_json()["alarms"]
+        if alarms["critical"]:
+            return "critical"
+        if self.probe_state() == "calibrating":
+            return "service"
+        return "warning" if alarms["warning"] else "idle_lan"
 
     def live(self):
         return {**self.state_json(), "cal": self.cal_json()}
@@ -405,12 +447,28 @@ class Meter(server.Device):
 
     # --- requests ---
 
+    def other_limits(self, given):
+        """The limits with the given ones in them, and the one that is wrong"""
+        limits = {name: dict(both) for name, both in self.config["limits"].items()}
+        if not isinstance(given, dict):
+            return limits, "limits"
+        for name in (name for name in LIMITS if name in given):
+            if not isinstance(given[name], dict):
+                return limits, name
+            both = limits[name]
+            both.update({side: v for side, v in given[name].items() if side in both})
+            if not all(v is None or number(v, 0, LIMITS[name]) for v in both.values()) or None not in both.values() and both["low"] >= both["high"]:
+                return limits, name
+        return limits, None
+
     def put_config(self, h, body):
         allowed = {"temperature_source": lambda v: v in ("sensor", "fixed"), "fixed_celsius": lambda v: number(v, 0, 50),
                    "remind_months": lambda v: number(v, 0, 24) and v == int(v), "water": lambda v: v in ("sea", "fresh")}
-        if wrong := next((k for k, valid in allowed.items() if k in body and not valid(body[k])), None):
-            return err(h, 400, "invalid_param", wrong)
-        self.config.update({k: v for k, v in body.items() if k in allowed})
+        wrong = next((k for k, valid in allowed.items() if k in body and not valid(body[k])), None)
+        limits, wrong_limit = self.other_limits(body.get("limits", {}))
+        if wrong or wrong_limit:
+            return err(h, 400, "invalid_param", wrong or wrong_limit)
+        self.config.update({k: v for k, v in body.items() if k in allowed}, limits=limits)
         return h.send(200, self.config)
 
     def post_cal(self, h, body):

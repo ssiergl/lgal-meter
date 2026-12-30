@@ -11,6 +11,8 @@ idf_component_register(
         "src/condition.cpp"
         "src/config_core.cpp"
         "src/config.cpp"
+        "src/limits_core.cpp"
+        "src/limits.cpp"
         "src/probe_core.cpp"
         "src/probe.cpp"
         "src/temperature_core.cpp"

@@ -23,7 +23,7 @@ test('water, temperature and reminder of a pH meter', async ({ page }) => {
   await save(page).click();
   await expect(message(c)).toHaveText('Settings saved.');
   await expect(save(page)).toBeDisabled();
-  expect(await config(page)).toEqual({ temperature_source: 'fixed', fixed_celsius: 24.5, remind_months: 0, water: 'fresh' });
+  expect(await config(page)).toMatchObject({ temperature_source: 'fixed', fixed_celsius: 24.5, remind_months: 0, water: 'fresh' });
   // the other cards know it at once
   await expect(fact(card(page, 'Condition'), 'Calibrated on')).toBeVisible();
   await expect(fact(card(page, 'Condition'), 'Due again on')).toHaveCount(0);
@@ -53,7 +53,7 @@ test('a wrong temperature is not stored, and discarding brings the old settings 
   await radio(page, '6').click();
   await save(page).click();
   await expect(message(c)).toHaveText('Settings saved.');
-  expect(await config(page)).toEqual({ temperature_source: 'sensor', fixed_celsius: 25, remind_months: 6, water: 'sea' });
+  expect(await config(page)).toMatchObject({ temperature_source: 'sensor', fixed_celsius: 25, remind_months: 6, water: 'sea' });
 });
 
 test('a reminder that was set over the API is one of the choices', async ({ page }) => {
@@ -81,9 +81,9 @@ test.describe('LGAL Meter EC', () => {
 test.describe('LGAL Meter Temp', () => {
   test.use({ state: { KIND: 'temp' } });
 
-  test('has nothing to set', async ({ page }) => {
+  test('has nothing to set but its limits', async ({ page }) => {
     await open(page);
-    await expect(page.locator('main h2')).toHaveText(['Temperature']);
+    await expect(page.locator('main h2')).toHaveText(['Temperature', 'Limits']);
   });
 });
 
@@ -92,7 +92,7 @@ test.describe('a device without a stored kind and without an EZO', () => {
 
   test('has its settings nevertheless', async ({ page }) => {
     await open(page);
-    await expect(page.locator('main h2')).toHaveText(['Probe', 'Temperature', 'Settings']);
+    await expect(page.locator('main h2')).toHaveText(['Probe', 'Temperature', 'Settings', 'Limits']);
     await expect(settings(page)).toContainText('It decides which solutions are needed for calibrating.');
     await radio(page, 'Fresh water').click();
     await save(page).click();
@@ -100,8 +100,24 @@ test.describe('a device without a stored kind and without an EZO', () => {
   });
 });
 
+test('what is typed in one card stays when another one is saved', async ({ page }) => {
+  await open(page);
+  const limit = card(page, 'Limits').getByLabel('pH, at most');
+  await limit.fill('8.6');
+  await radio(page, 'Fresh water').click();
+  await save(page).click();
+  await expect(message(settings(page))).toHaveText('Settings saved.');
+  await expect(limit).toHaveValue('8.6');
+  await radio(page, 'never').click();
+  await card(page, 'Limits').getByRole('button', { name: 'Save' }).click();
+  await expect(message(card(page, 'Limits'))).toHaveText('Limits saved.');
+  await expect(radio(page, 'never')).toBeChecked();
+  expect(await config(page)).toMatchObject({ water: 'fresh', remind_months: 12, limits: { ph: { low: null, high: 8.6 } } });
+});
+
 test('the settings page has only what belongs to the device', async ({ page }) => {
   await open(page, '#/settings');
   await expect(card(page, 'Status LED')).toBeVisible();
+  await expect(card(page, 'Limits')).toHaveCount(0);
   await expect(page.locator('main').getByText('Reminder to calibrate')).toHaveCount(0);
 });

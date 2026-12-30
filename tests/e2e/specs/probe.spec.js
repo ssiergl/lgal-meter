@@ -52,7 +52,7 @@ test.describe('LGAL Meter Temp', () => {
     await open(page);
     await expect(page.locator('header .dev-name')).toHaveText('LGAL Meter Temp');
     await expect(value(page, 'Temperature')).toHaveText(/^25\.[34] °C$/);
-    await expect(page.locator('main .card')).toHaveCount(1);
+    await expect(page.locator('main h2')).toHaveText(['Temperature', 'Limits']);
   });
 });
 
@@ -193,7 +193,7 @@ test('without an EZO that can be used there is no condition', async ({ page }) =
   await open(page);
   await change(page, { probe: 'wrong_ezo' });
   await expect(chip(page, 'pH')).toHaveText('Wrong EZO');
-  await expect(page.locator('main h2')).toHaveText(['pH', 'Temperature', 'Settings']);
+  await expect(page.locator('main h2')).toHaveText(['pH', 'Temperature', 'Settings', 'Limits']);
 });
 
 test.describe('without the 12–24 V supply', () => {

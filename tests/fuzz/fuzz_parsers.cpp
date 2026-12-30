@@ -81,10 +81,10 @@ std::string text(const config::Config& c) {
 }
 
 bool parse(const std::string& body, config::Config* c) {
-    lgal::JsonToken tok[16];
+    lgal::JsonToken tok[48];
     lgal::JsonReader doc;
     const char* field = nullptr;
-    if (!doc.parse(body.data(), body.size(), tok, 16)) return false;
+    if (!doc.parse(body.data(), body.size(), tok, 48)) return false;
     const bool ok = config::parse(doc.root(), c, &field);
     if (ok == (field != nullptr)) std::abort();
     return ok;
@@ -104,7 +104,8 @@ void t_config(const Bytes& b) {
 std::vector<Bytes> config_seeds() {
     return {bytes(R"({"temperature_source":"sensor","fixed_celsius":25.00,"remind_months":12,"water":"sea"})"),
             bytes(R"({"temperature_source":"fixed","fixed_celsius":0})"),
-            bytes(R"({"fixed_celsius":49.995,"remind_months":0,"water":"fresh"})")};
+            bytes(R"({"fixed_celsius":49.995,"remind_months":0,"water":"fresh"})"),
+            bytes(R"({"limits":{"ph":{"low":7.8,"high":8.6},"psu":{"low":33},"us_cm":{"high":500000},"celsius":{"low":null}}})")};
 }
 
 // A calibration with so many of its three points stored

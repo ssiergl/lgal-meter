@@ -11,6 +11,7 @@ using namespace meter::alarms;
 using Supply = lgal::supply::State;
 using Probe = meter::probe::State;
 using Temperature = meter::temperature::State;
+using meter::limits::Side;
 
 static int g_checks = 0, g_fail = 0;
 #define CHECK(cond)                                                          \
@@ -51,6 +52,16 @@ static void test_one() {
     CHECK(report({.temperature = Temperature::NoConverter}) == "yellow temperature_no_converter");
 }
 
+static void test_limits() {
+    std::printf("Alarms: a value beyond its limits\n");
+    CHECK(report({.limits = {"ph", Side::Low}}) == "red ph_low");
+    CHECK(report({.limits = {"salinity", Side::High}}) == "red salinity_high");
+    CHECK(report({.limits = {"conductivity", Side::Low, Side::High}}) == "red conductivity_low temperature_high");
+    CHECK(report({.limits = {"ph", Side::Within, Side::Low}}) == "red temperature_low");
+    // the clock module is only expected to be off without the supply
+    CHECK(report({.rtc_ok = false, .limits = {"ph", Side::High}}) == "red+yellow ph_high rtc_fault");
+}
+
 static void test_several() {
     std::printf("Alarms: several at once\n");
     // no supply: nothing is measured, and the clock module is off
@@ -63,6 +74,7 @@ static void test_several() {
 
 int main() {
     test_one();
+    test_limits();
     test_several();
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

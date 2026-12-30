@@ -491,7 +491,7 @@ openings differ.
 ## 7. Firmware
 
 The base (7.7) is there, pH or conductivity is measured (7.1) and calibrated (7.2), the pH probe is rated (7.3), and
-the temperature is measured (7.5). 7.4 and 7.6 are planned.
+the temperature is measured (7.5). 7.6 and the history (7.4) are planned.
 
 ### 7.1 Measuring
 
@@ -644,10 +644,16 @@ pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
   day of the month. Only for pH, a conductivity probe does not wear out (7.2). The meter only knows calibrations that
   were done with it, not those of an EZO that comes from another device.
 
-### 7.4 Alarms and history
+### 7.4 Limits and history
 
-- Upper and lower limit for pH and temperature, with hysteresis. Reported by light, MQTT/HA and web UI.
-- History in flash (e.g. 1-minute values for 30 days), export as CSV.
+- **Limits:** a lower and an upper one for pH, salinity (in fresh water the conductivity) and temperature. They are
+  settings (section 8) and off until somebody sets them, because the right values depend on the tank.
+- A value beyond its limit is an **alarm** after 60 s, so that a hand in the tank is none: the light blinks red (7.7),
+  Home Assistant and the web UI say which value it is. It ends when the value is back a little further than the limit
+  (0.05 pH, 0.3 PSU, 1 % of the conductivity, 0.2 °C), so that it does not go on and off all the time.
+- Without a value that can be relied on (calibration, a fault, a probe that is not calibrated) there is no such alarm.
+  Those states report themselves. A fixed temperature has no limits either.
+- Planned: history in flash (e.g. 1-minute values for 30 days), export as CSV.
 
 ### 7.5 Temperature
 
@@ -745,7 +751,7 @@ In the meter:
 
   | Colour | Meaning |
   |---|---|
-  | red, fast blinking | no 12–24 V supply, or the emergency mode |
+  | red, fast blinking | no 12–24 V supply, a value beyond its limit (7.4), or the emergency mode |
   | white, fast blinking | firmware update running |
   | magenta, pulsing | a calibration is running. Without an answer of the EZO the light is yellow |
   | white, slowly pulsing | setup Wi-Fi on |
@@ -768,11 +774,12 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
 ```json
 {
   "probe": {
-    "state": "ok", "kind": "ph", "ph": 8.213, "condition": "good",
+    "state": "ok", "kind": "ph", "ph": 8.213, "condition": "good", "limit": null,
     "calibration": {"points": 2, "calibrated_at": 1798470000, "due_at": 1830006000, "due": false},
     "compensation": {"celsius": 25.43, "source": "sensor"}, "firmware": "2.17"
   },
-  "temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}
+  "temperature": {"state": "ok", "celsius": 25.43, "limit": null, "ohms": 1099.0},
+  "alarms": {"critical": false, "warning": false, "conditions": []}
 }
 ```
 
@@ -781,11 +788,13 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
   missing. With `wrong_ezo` only `firmware` follows.
 - `ph`: with an EZO EC `us_cm` (conductivity in µS/cm) and `psu` (salinity) are there instead.
 - `condition`: rating of the pH probe (7.3), `null` with an EZO EC or without a calibration
+- `limit`: `low` or `high` while the value is beyond this limit (7.4)
 - `calibration`: how many points the EZO has, when that was done (UTC in seconds, `null` if not known), when the next one
   is due (`due_at`, `null` without a reminder, 7.3) and whether that time has come (`due`)
 - `compensation`: the temperature that the EZO works with, and its `source`: `sensor`, `last` or `fixed` (5.3)
 - `firmware`: version of the EZO
 - `ohms`: resistance of the PT-1000. It is also there with `implausible`, to find the cause.
+- `alarms`: what the meter has to report, the same as over MQTT (see there)
 
 `GET /api/v1/meter/probe` gives what is behind the rating, and the last calibrations, the newest first:
 
@@ -810,7 +819,13 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
 `GET /api/v1/meter/config` gives the settings. `PUT` changes those that are in its body and gives back all of them:
 
 ```json
-{"temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12, "water": "sea"}
+{
+  "temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12, "water": "sea",
+  "limits": {
+    "ph": {"low": 7.80, "high": 8.60}, "psu": {"low": null, "high": null},
+    "us_cm": {"low": null, "high": null}, "celsius": {"low": 24.00, "high": 27.00}
+  }
+}
 ```
 
 - `temperature_source`: where the EZO gets the temperature of the water from, `sensor` (PT-1000) or `fixed` (5.3).
@@ -818,6 +833,9 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
 - `fixed_celsius`: 0 to 50 °C
 - `remind_months`: after so many months the calibration of a pH probe is `due` again, 1 to 24, 0 = never
 - `water`: `sea` or `fresh`, it decides with which solutions a calibration starts (7.2)
+- `limits`: `low` and `high` of each value (7.4), `null` = none. The device only looks at the values it has. Largest
+  ones: 14 for `ph`, 50 for `psu`, 500 000 for `us_cm`, 50 for `celsius`. `PUT` also takes single ones, e.g.
+  `{"limits": {"ph": {"high": 8.5}}}`.
 
 `GET /api/v1/meter/cal` shows how far a calibration (7.2) is. While none is running, only `state` and `failure` are
 there:
@@ -888,16 +906,18 @@ Planned:
 | Method | Path | Content |
 |---|---|---|
 | GET | `/api/v1/meter/history` | history |
-| GET/PUT | `/api/v1/meter/config` | more settings: rate, limits |
 | POST | `/api/v1/meter/temp/cal` | adjustment of the temperature (offset, optionally slope) |
 
 ### WebSocket `/api/v1/ws`
 
-It comes from the core. Its status message has the readings (`probe` and `temperature` as in `/api/v1/meter/state`) and
-how far a calibration is (`cal`, as `/api/v1/meter/cal` gives it):
+It comes from the core. Its status message has the readings (`probe`, `temperature` and `alarms` as in
+`/api/v1/meter/state`) and how far a calibration is (`cal`, as `/api/v1/meter/cal` gives it):
 
 ```json
-{"type": "status", "seq": 42, "utc": 1798470000, "time_valid": true, "probe": {}, "temperature": {}, "cal": {}}
+{
+  "type": "status", "seq": 42, "utc": 1798470000, "time_valid": true,
+  "probe": {}, "temperature": {}, "alarms": {}, "cal": {}
+}
 ```
 
 The device sends it after connecting, on every change (it looks every 250 ms) and at least every 10 s. It takes up to
@@ -941,8 +961,9 @@ not known is `null`:
 
 | Condition | Meaning |
 |---|---|
-| `supply_missing` | no 12–24 V supply. So far the only alarm, all others are warnings |
-| `supply_low` | supply below 10 V |
+| `supply_missing` | alarm: no 12–24 V supply |
+| `ph_low`, `ph_high`, also with `salinity_`, `conductivity_` and `temperature_` | alarm: the value is beyond this limit (7.4) |
+| `supply_low` | supply below 10 V. This and all others are warnings |
 | `rtc_fault`, `time_invalid` | the clock module does not answer, there is no valid time |
 | `probe_uncalibrated`, `probe_implausible`, `probe_wrong_ezo`, `probe_no_ezo` | state of the probe (7.1) |
 | `temperature_no_sensor`, `temperature_implausible`, `temperature_no_converter` | state of the temperature (7.5) |
@@ -967,14 +988,14 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 | Topic | Behaviour |
 |---|---|
 | View | **Simple** or **Pro**, stored per browser. Pro adds the details, here and on the pages of the core |
-| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and, if something is wrong, with what to do about it. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes. All that is set for the probe is here as well: in the card "Settings" (section 8) the water, the temperature of the sensor or a fixed one and, with an EZO pH, the reminder |
+| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and its limits (7.4) and, if something is wrong, with what to do about it. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes. All that is set for the probe is here as well: the limits of the values that this device has (7.4), and in the card "Settings" (section 8) the water, the temperature of the sensor or a fixed one and, with an EZO pH, the reminder |
 | Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, another temperature than that of the sensor, storing without waiting, slope and offset, deleting the calibration |
 | Settings | Only what belongs to the whole device: the cards of the core. In the Doser it is the same, there each pump head has its settings on its own page |
 | LGAL Meter EC | It shows the salinity in PSU and the conductivity below it, in fresh water (`water`, section 8) only the conductivity |
-| LGAL Meter Temp | It only shows the temperature, there is nothing to set |
+| LGAL Meter Temp | It only shows the temperature with its limits, there is nothing else to set |
 | Live values | Over the WebSocket (section 8). Without this connection the page asks every 2 s |
 
-Planned: a chart of the last 24 hours, limits (7.4), adjustment of the temperature (7.5) and the display (7.6).
+Planned: a chart of the last 24 hours, adjustment of the temperature (7.5) and the display (7.6).
 
 ### Mock server (without a device)
 

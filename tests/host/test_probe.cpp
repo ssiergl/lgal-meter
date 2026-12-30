@@ -16,6 +16,7 @@
 #include "flash_sim.h"
 #include "freertos/task.h"
 #include "lgal/ota.h"
+#include "lgal/supply.h"
 #include "lgal/timesync.h"
 #include "meter/cal.h"
 #include "meter/condition.h"
@@ -171,10 +172,10 @@ static void test_compensation() {
 }
 
 // ---------------------------------------------------------------------------
-static std::string json(const Status& s, const meter::Calibration& c = {}) {
+static std::string json(const Status& s, const meter::Calibration& c = {}, meter::limits::Side limit = {}) {
     lgal::Json j;
     j.obj();
-    meter::write_probe(j, s, c);
+    meter::write_probe(j, s, c, limit);
     j.end();
     return j.str();
 }
@@ -189,14 +190,15 @@ static void test_json() {
     s.value = {8.2134f, 0};
     s.compensation = 25.43f;
     s.source = Source::Sensor;
-    CHECK(json(s) == R"({"probe":{"state":"ok","kind":"ph","ph":8.213,"condition":null,)"
+    CHECK(json(s) == R"({"probe":{"state":"ok","kind":"ph","ph":8.213,"condition":null,"limit":null,)"
                      R"("calibration":{"points":3,"calibrated_at":null,"due_at":null,"due":false},)"
                      R"("compensation":{"celsius":25.43,"source":"sensor"},"firmware":"2.17"}})");
     s.has_slope = true;
     s.slope = {91.3f, 92.1f, -9.4f, true};
     CHECK(json(s, {1798500000, 1801178400, true})
-              .find(R"("condition":"good","calibration":{"points":3,"calibrated_at":1798500000,"due_at":1801178400,"due":true},)") !=
+              .find(R"("condition":"good","limit":null,"calibration":{"points":3,"calibrated_at":1798500000,"due_at":1801178400,"due":true},)") !=
           std::string::npos);
+    CHECK(json(s, {}, meter::limits::Side::High).find(R"("limit":"high",)") != std::string::npos);
     s.state = State::Implausible;
     CHECK(json(s).find(R"("ph":null)") != std::string::npos);
 
@@ -245,8 +247,10 @@ temperature::Status temperature::status() { return g_sensor; }
 config::Config config::get() { return g_config; }
 Variant variant() { return g_variant; }
 }  // namespace meter
+meter::limits::Status meter::limits::status() { return {"ph", Side::Low, Side::High}; }
 lgal::timesync::Status lgal::timesync::status() { return g_time; }
 const char* lgal::timesync::timezone() { return "CET-1CEST,M3.5.0,M10.5.0/3"; }
+lgal::supply::State lgal::supply::state() { return State::Low; }
 bool lgal::ota::in_progress() { return g_updating; }
 
 BaseType_t xTaskCreate(TaskFunction_t fn, const char*, uint32_t, void*, int, void*) {

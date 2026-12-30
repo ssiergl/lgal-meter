@@ -13,7 +13,7 @@ import { addData, emit, state } from 'lgal/lib/store.js';
 const often = () => (liveOpen() ? 60000 : 2000);
 addData('meter', 'api/v1/meter/state', often);
 addData('cal', 'api/v1/meter/cal', often);
-addData('config', 'api/v1/meter/config', 60000);
+export const loadConfig = addData('config', 'api/v1/meter/config', 60000);
 export const loadDetails = addData('details', 'api/v1/meter/probe', 60000);
 
 onLive('status', m => {

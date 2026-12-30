@@ -6,6 +6,8 @@
 
 #include <cstdint>
 
+#include "meter/alarms.h"
+#include "meter/limits.h"
 #include "meter/probe.h"
 #include "meter/temperature.h"
 
@@ -21,8 +23,12 @@ struct Readings {
     probe::Status probe;
     Calibration calibration;
     temperature::Status temperature;
+    limits::Status limits;
 };
 
 Readings readings();  // any task
+
+// What there is to report about them, for the light, Home Assistant and the web UI
+alarms::Output alarms_of(const Readings& r);
 
 }  // namespace meter

@@ -73,9 +73,9 @@ of KiCad report no errors, but nothing has been built or tested.
 
 The firmware has its base: LAN with Wi-Fi as fallback, setup Wi-Fi with a wizard, sign-in, maintenance
 page, updates over the network, time via NTP with the clock module, supply voltage, status light and
-button. It measures pH or conductivity and the temperature, leads through calibrating and shows the readings
-in its web UI and in Home Assistant over MQTT. It builds, but has not run on a device. The display, limits with
-alarms and a chart of the readings follow.
+button. It measures pH or conductivity and the temperature, leads through calibrating, shows the readings
+in its web UI and in Home Assistant over MQTT and gives an alarm when a value is beyond its limits. It builds,
+but has not run on a device. The display and a chart of the readings follow.
 
 You can try the web UI in the browser without a device:
 

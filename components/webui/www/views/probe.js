@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The page of the meter: the readings, how good the probe is, when it was calibrated and with what
+// The page of the meter: the readings and their limits, how good the probe is, when it was calibrated and with what
 // (docs/technical.md 7.3), its settings, and calibrating it. One device has one probe, so everything is here.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from 'lgal/lib/html.js';
@@ -9,10 +9,11 @@ import { add, t } from 'lgal/lib/i18n.js';
 import { usePrefs } from 'lgal/lib/prefs.js';
 import { useStore } from 'lgal/lib/store.js';
 import { ask, useMsg } from 'lgal/lib/ui.js';
-import { calibrate, loadDetails } from '../lib/data.js';
+import { calibrate, loadConfig, loadDetails } from '../lib/data.js';
 import { calibrationDates, Facts, Head, slopeRows, slopes } from '../lib/parts.js';
-import { date, digits, kindOf, probeHint, probeValue, rating, solution, stateChip, temperatureHint } from '../lib/readings.js';
+import { date, digits, kindOf, limitsOf, probeHint, probeValue, rating, solution, stateChip, temperatureHint } from '../lib/readings.js';
 import { Calibration } from './calibrate.js';
+import { Limits } from './limits.js';
 import { Settings } from './settings.js';
 
 add({
@@ -34,13 +35,15 @@ add({
   },
 });
 
-function Reading({ cls, title, state, text, unit, more, hint, facts }) {
+function Reading({ cls, title, state, text, unit, more, hint, limits, facts }) {
+  const rows = [limits.range && [t('lm.range'), limits.range], ...facts].filter(Boolean);
   return html`<section class=${'card reading ' + cls}>
-    <${Head} title=${title} chip=${stateChip(state)}/>
+    <${Head} title=${title} chip=${limits.chip || stateChip(state)}/>
     <p class="big num">${text}${unit && html`<span class="unit"> ${unit}</span>`}</p>
     ${more && html`<p class="small mut">${more}</p>`}
+    ${limits.hint && html`<p class="small err">${limits.hint}</p>`}
     ${hint && html`<p class="small">${hint}</p>`}
-    ${facts && html`<${Facts} rows=${facts}/>`}
+    ${rows.length > 0 && html`<${Facts} rows=${rows}/>`}
   </section>`;
 }
 
@@ -89,24 +92,33 @@ export function Probe() {
   // the details are not among the live values: they change with these
   const changes = JSON.stringify([probe?.state, probe?.kind, probe?.condition, probe?.calibration]);
   useEffect(() => { loadDetails(); }, [changes]);
+  // the limits as well: somebody may have changed them elsewhere
+  useEffect(() => { loadConfig(); }, [probe?.limit, s.meter?.temperature.limit]);
   if (!s.info || !probe || !s.config || !s.details || !s.cal) return html`<div class="empty">…</div>`;
   const { temperature } = s.meter, { compensation: comp, calibration } = probe, { calibrations } = s.details;
   const temp = kindOf(s) === 'temp';
   return html`<div class="page-head"><h1>${t('nav.home')}</h1></div>
     <div class="grid meter pair">
       ${!temp && html`<${Reading} cls="water" state=${probe.state} ...${probeValue(s)} hint=${probeHint(s)}
-        facts=${pro && comp && [[t('pb.with'), t('pb.' + comp.source, { v: digits(comp.celsius, 1) })], [t('pb.ezo'), probe.firmware]]}/>`}
+        limits=${limitsOf(s, 'probe')}
+        facts=${pro && comp ? [[t('pb.with'), t('pb.' + comp.source, { v: digits(comp.celsius, 1) })], [t('pb.ezo'), probe.firmware]] : []}/>`}
       ${(temp || s.config.temperature_source === 'sensor') && html`<${Reading} cls="warmth" state=${temperature.state} title=${t('m.temperature')}
         text=${digits(temperature.celsius, 1)} unit=${temperature.celsius === null ? '' : '°C'} hint=${temperatureHint(temperature)}
-        facts=${pro && temperature.ohms !== null && [[t('pb.ohms'), digits(temperature.ohms, 1) + ' Ω']]}/>`}
+        limits=${limitsOf(s, 'temperature')} facts=${pro && temperature.ohms !== null ? [[t('pb.ohms'), digits(temperature.ohms, 1) + ' Ω']] : []}/>`}
+      ${temp && html`<${Limits} s=${s}/>`}
     </div>
-    ${!temp && html`<div class="grid meter pair">
-      ${calibration && html`<${Condition} s=${s} pro=${pro} onCalibrate=${() => setOpen(true)}/>`}
-      <${Settings} s=${s}/>
-      ${pro && calibration && calibrations.length > 0 && html`<section class="card">
-        <h2>${t('pb.earlier')}</h2>
-        <${Facts} rows=${calibrations.map(c => [date(c.calibrated_at), inShort(c)])}/>
-      </section>`}
+    ${!temp && html`<div class="detail meter">
+      <div class="col">
+        ${calibration && html`<${Condition} s=${s} pro=${pro} onCalibrate=${() => setOpen(true)}/>`}
+        <${Settings} s=${s}/>
+      </div>
+      <div class="col">
+        <${Limits} s=${s}/>
+        ${pro && calibration && calibrations.length > 0 && html`<section class="card">
+          <h2>${t('pb.earlier')}</h2>
+          <${Facts} rows=${calibrations.map(c => [date(c.calibrated_at), inShort(c)])}/>
+        </section>`}
+      </div>
     </div>`}
     ${open && html`<${Calibration} s=${s} pro=${pro} onClose=${() => setOpen(false)}/>`}`;
 }

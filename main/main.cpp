@@ -13,15 +13,14 @@
 #include "lgal/led.h"
 #include "lgal/ota.h"
 #include "lgal/start.h"
-#include "lgal/supply.h"
-#include "lgal/timesync.h"
-#include "meter/alarms.h"
 #include "meter/cal.h"
 #include "meter/config.h"
 #include "meter/ha.h"
+#include "meter/limits.h"
 #include "meter/meter_api.h"
 #include "meter/pins.h"
 #include "meter/probe.h"
+#include "meter/readings.h"
 #include "meter/temperature.h"
 #include "webui/webui.h"
 
@@ -35,11 +34,10 @@ bool may_update(std::string& reason) {
 
 // The light, and the same in Home Assistant
 void report() {
-    const auto time = lgal::timesync::status();
-    const meter::probe::State probe = meter::probe::status().state;
-    lgal::led::set(lgal::led::State::Service, probe == meter::probe::State::Calibrating);
-    const meter::alarms::Output now = meter::alarms::evaluate(
-        {lgal::supply::state(), time.valid, time.rtc_ok, probe, meter::temperature::status().state});
+    meter::limits::update();
+    const meter::Readings r = meter::readings();
+    lgal::led::set(lgal::led::State::Service, r.probe.state == meter::probe::State::Calibrating);
+    const meter::alarms::Output now = meter::alarms_of(r);
     lgal::start::status_light(now.critical, now.warning, now.conditions);
 }
 }  // namespace

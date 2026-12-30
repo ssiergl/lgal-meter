@@ -20,6 +20,8 @@ add({
     'why.no_sensor': 'No sensor is connected, or its cable is broken.',
     'why.implausible_t': 'The sensor is not a PT-1000, has a short circuit, or two are connected at once.',
     'why.no_converter': 'The module for the temperature (ADS1115) does not answer. Switch the device off and check whether it is plugged in correctly.',
+    // Beyond a limit
+    'lm.low': 'Too low', 'lm.high': 'Too high', 'lm.below': 'Below the limit of {v}.', 'lm.above': 'Above the limit of {v}.', 'lm.range': 'Limits', 'lm.both': '{low} to {high}',
     // Rating of the probe
     'pr.good': 'good', 'pr.aging': 'aging', 'pr.worn': 'worn', 'pr.doubtful': 'doubtful', 'pr.calibrated': 'calibrated', 'pr.uncalibrated': 'not calibrated',
     'pr.unknown': 'not known',
@@ -39,6 +41,31 @@ export const conductivity = us => (us >= 10000 ? [digits(us / 1000, 1), 'mS/cm']
 // What the device measures besides the temperature: 'ph', 'ec' or 'temp' (nothing). Without a stored kind
 // it is what the EZO is made for: also 'other', or null as long as there is none.
 export const kindOf = s => s.info?.device.kind || s.meter.probe.kind;
+
+// The values that can have limits, by their name in the API. digits: of a limit; shown: of a reading
+export const kLimits = {
+  ph: { name: 'ph', unit: 'pH', digits: 2, shown: 2, max: 14 },
+  psu: { name: 'salinity', unit: 'PSU', digits: 2, shown: 1, max: 50 },
+  us_cm: { name: 'conductivity', unit: 'µS/cm', digits: 0, shown: 0, max: 500000 },
+  celsius: { name: 'temperature', unit: '°C', digits: 2, shown: 1, max: 50 },
+};
+// Which of them the probe of this device has, null without one
+const limitOfProbe = s => ({ ph: 'ph', ec: s.config.water === 'fresh' ? 'us_cm' : 'psu' }[kindOf(s)] || null);
+// and all of the device. A fixed temperature needs no limit.
+export const limited = s => [limitOfProbe(s), (kindOf(s) === 'temp' || s.config.temperature_source === 'sensor') && 'celsius'].filter(Boolean);
+
+// What a card says about the limits of its value: chip and hint while it is beyond one, and what they are
+export function limitsOf(s, part) {
+  const key = part === 'probe' ? limitOfProbe(s) : 'celsius', side = s.meter[part].limit;
+  if (!key) return {};
+  const text = v => digits(v, kLimits[key].shown, kLimits[key].digits), unit = key === 'ph' ? '' : ' ' + kLimits[key].unit;
+  const { low, high } = s.config.limits[key], from = low !== null && text(low), to = high !== null && text(high);
+  return {
+    chip: side && { cls: 'err', text: t('lm.' + side) },
+    hint: side && t(side === 'low' ? 'lm.below' : 'lm.above', { v: (side === 'low' ? from : to) + unit }),
+    range: from && to ? t('lm.both', { low: from, high: to }) + unit : from ? `≥ ${from}${unit}` : to ? `≤ ${to}${unit}` : '',
+  };
+}
 
 // The value of the probe: title, text, unit, and more to say about it
 export function probeValue(s) {

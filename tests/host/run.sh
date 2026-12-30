@@ -33,7 +33,8 @@ suite() {
 }
 
 suite pt1000 meter_hal/src/pt1000.cpp
-suite temperature meter_app/src/temperature_core.cpp meter_app/src/state_json.cpp meter_app/src/probe_core.cpp \
+suite temperature meter_app/src/temperature_core.cpp meter_app/src/state_json.cpp meter_app/src/limits_core.cpp \
+    meter_app/src/probe_core.cpp \
     meter_app/src/condition_core.cpp meter_app/src/cal_core.cpp meter_app/src/cal_json.cpp meter_app/src/config_core.cpp \
     meter_hal/src/ezo_core.cpp lgal_core/src/posix_tz.cpp lgal_core/src/json.cpp lgal_core/src/json_reader.cpp
 suite ads1115 meter_hal/src/ads1115.cpp meter_hal/src/pt1000.cpp meter_app/src/temperature.cpp \
@@ -43,15 +44,19 @@ suite cal meter_app/src/cal_core.cpp meter_app/src/cal_json.cpp meter_app/src/co
     lgal_core/src/json.cpp lgal_core/src/json_reader.cpp
 suite probe meter_app/src/probe.cpp meter_app/src/probe_core.cpp meter_app/src/cal.cpp meter_app/src/cal_core.cpp \
     meter_app/src/cal_json.cpp meter_app/src/condition.cpp meter_app/src/condition_core.cpp meter_app/src/state_json.cpp \
-    meter_app/src/config_core.cpp meter_app/src/readings.cpp meter_app/src/temperature_core.cpp meter_hal/src/ezo.cpp \
+    meter_app/src/config_core.cpp meter_app/src/readings.cpp meter_app/src/limits_core.cpp meter_app/src/alarms.cpp \
+    meter_app/src/temperature_core.cpp meter_hal/src/ezo.cpp \
     meter_hal/src/ezo_core.cpp lgal_core/src/posix_tz.cpp lgal_core/src/json.cpp lgal_core/src/json_reader.cpp
 suite condition meter_app/src/condition.cpp meter_app/src/condition_core.cpp meter_app/src/state_json.cpp \
+    meter_app/src/limits_core.cpp \
     meter_app/src/cal_core.cpp meter_app/src/cal_json.cpp meter_app/src/config_core.cpp meter_app/src/probe_core.cpp \
     meter_app/src/temperature_core.cpp meter_hal/src/ezo_core.cpp lgal_core/src/posix_tz.cpp lgal_core/src/json.cpp \
     lgal_core/src/json_reader.cpp
-suite ha meter_app/src/ha_core.cpp meter_app/src/state_json.cpp meter_app/src/config_core.cpp meter_app/src/probe_core.cpp \
+suite ha meter_app/src/ha_core.cpp meter_app/src/state_json.cpp meter_app/src/limits_core.cpp \
+    meter_app/src/config_core.cpp meter_app/src/probe_core.cpp \
     meter_app/src/temperature_core.cpp meter_app/src/condition_core.cpp meter_app/src/cal_core.cpp meter_app/src/cal_json.cpp \
     meter_hal/src/ezo_core.cpp lgal_core/src/ha_core.cpp lgal_core/src/ws_core.cpp lgal_core/src/posix_tz.cpp \
     lgal_core/src/json.cpp lgal_core/src/json_reader.cpp
-suite alarms meter_app/src/alarms.cpp meter_app/src/probe_core.cpp meter_app/src/temperature_core.cpp
+suite limits meter_app/src/limits_core.cpp
+suite alarms meter_app/src/alarms.cpp meter_app/src/limits_core.cpp meter_app/src/probe_core.cpp meter_app/src/temperature_core.cpp
 suite config meter_app/src/config.cpp meter_app/src/config_core.cpp lgal_core/src/json.cpp lgal_core/src/json_reader.cpp
