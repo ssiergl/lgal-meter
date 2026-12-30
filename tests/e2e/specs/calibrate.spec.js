@@ -7,7 +7,7 @@ import { calibrate, card, change, chip, expect, fact, get, open, proMode, test }
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const dialog = page => page.getByRole('dialog');
-const radio = (page, name) => page.getByRole('radio', { name, exact: true });
+const radio = (page, name) => dialog(page).getByRole('radio', { name, exact: true });
 const says = page => dialog(page).locator('.steady [role=status]');
 const error = page => page.locator('main .msg.err');
 const need = page => fact(card(page, 'Calibrate'), 'You need');

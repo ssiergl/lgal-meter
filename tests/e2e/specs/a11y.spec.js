@@ -3,7 +3,7 @@
 
 // The pages of the meter are accessible, in the light and the dark theme (checks.js of the core)
 import { accessibility } from '../../../components/lgal_core/tests/e2e/checks.js';
-import { change, chip, expect, open, proMode, test } from './fixtures.js';
+import { card, change, chip, expect, open, proMode, test } from './fixtures.js';
 
 for (const theme of ['light', 'dark']) {
   test.describe(theme, () => {
@@ -14,9 +14,10 @@ for (const theme of ['light', 'dark']) {
       await open(page);
       await proMode(page);
       await expect(chip(page, 'Condition')).toBeVisible();
+      await card(page, 'Settings').getByRole('radio', { name: 'fixed value' }).click();
       const found = await accessibility(page, 'probe');
       // calibrating: before it starts, a point that does not fit its solution, the end
-      const go = page.locator('main button[type=submit]');
+      const go = page.getByRole('dialog').locator('button[type=submit]');
       await page.locator('main .card button').first().click();
       found.push(...await accessibility(page, 'start'));
       await change(page, { solution: 4 });

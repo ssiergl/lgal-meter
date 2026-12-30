@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The page of the meter: the readings, how good the probe is, when it was calibrated and with what
-// (docs/technical.md 7.3), and calibrating it. One device has one probe, so everything is here.
+// (docs/technical.md 7.3), its settings, and calibrating it. One device has one probe, so everything is here.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from 'lgal/lib/html.js';
 import { add, t } from 'lgal/lib/i18n.js';
@@ -13,6 +13,7 @@ import { calibrate, loadDetails } from '../lib/data.js';
 import { calibrationDates, Facts, Head, slopeRows, slopes } from '../lib/parts.js';
 import { date, digits, kindOf, probeHint, probeValue, rating, solution, stateChip, temperatureHint } from '../lib/readings.js';
 import { Calibration } from './calibrate.js';
+import { Settings } from './settings.js';
 
 add({
   en: {
@@ -99,9 +100,10 @@ export function Probe() {
         text=${digits(temperature.celsius, 1)} unit=${temperature.celsius === null ? '' : '°C'} hint=${temperatureHint(temperature)}
         facts=${pro && temperature.ohms !== null && [[t('pb.ohms'), digits(temperature.ohms, 1) + ' Ω']]}/>`}
     </div>
-    ${calibration && html`<div class="grid meter pair">
-      <${Condition} s=${s} pro=${pro} onCalibrate=${() => setOpen(true)}/>
-      ${pro && calibrations.length > 0 && html`<section class="card">
+    ${!temp && html`<div class="grid meter pair">
+      ${calibration && html`<${Condition} s=${s} pro=${pro} onCalibrate=${() => setOpen(true)}/>`}
+      <${Settings} s=${s}/>
+      ${pro && calibration && calibrations.length > 0 && html`<section class="card">
         <h2>${t('pb.earlier')}</h2>
         <${Facts} rows=${calibrations.map(c => [date(c.calibrated_at), inShort(c)])}/>
       </section>`}

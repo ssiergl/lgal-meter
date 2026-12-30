@@ -324,11 +324,10 @@ Afterwards write the device password and the name of the setup Wi-Fi (`LG-Aquati
 
 ## 7. Start-up and test
 
-Steps 1 and 5 need parts of the firmware that do not exist yet. Planned order:
+Step 5 needs parts of the firmware that do not exist yet.
 
-1. **Without a PT-1000:** set a fixed temperature. Otherwise the meter reports the missing sensor as a fault, and the
-   light stays yellow. So far this only works through the API ([settings](technical.md#8-interfaces)), later in the web
-   UI.
+1. **Without a PT-1000:** choose a fixed temperature in the web UI (page "Probe", card "Settings"). Otherwise the
+   meter reports the missing sensor as a fault, and the light stays yellow.
 2. **Temperature:** first with fixed resistors instead of the PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25.7 °C,
    0.1 %), then with the PT-1000 against a reference thermometer. The web UI shows the value, in the
    pro view also the resistance.

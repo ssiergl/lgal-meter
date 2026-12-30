@@ -11,8 +11,7 @@ circuit in short: [CLAUDE.md](../CLAUDE.md).
 
 > **Status (12/2026):** circuit board v1.0 and enclosure are designed, not built. The firmware has its
 > base (7.7), measures pH or conductivity (7.1) and the temperature (7.5), leads through calibrating (7.2), rates
-> the pH probe (7.3) and shows the readings in its web UI (9); the rest of sections 7, 8 and 9 describes what is
-> planned.
+> the pH probe (7.3) and has a web UI (9); the rest of sections 7, 8 and 9 describes what is planned.
 
 The document takes the pH device as its example. It measures pH and temperature all the time and
 reports the values to its web UI, Home Assistant and later to the **LGAL Doser**. It takes a normal lab
@@ -968,14 +967,14 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 | Topic | Behaviour |
 |---|---|
 | View | **Simple** or **Pro**, stored per browser. Pro adds the details, here and on the pages of the core |
-| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and, if something is wrong, with what to do about it. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes |
+| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and, if something is wrong, with what to do about it. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes. All that is set for the probe is here as well: in the card "Settings" (section 8) the water, the temperature of the sensor or a fixed one and, with an EZO pH, the reminder |
 | Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, another temperature than that of the sensor, storing without waiting, slope and offset, deleting the calibration |
+| Settings | Only what belongs to the whole device: the cards of the core. In the Doser it is the same, there each pump head has its settings on its own page |
 | LGAL Meter EC | It shows the salinity in PSU and the conductivity below it, in fresh water (`water`, section 8) only the conductivity |
-| LGAL Meter Temp | It only shows the temperature |
+| LGAL Meter Temp | It only shows the temperature, there is nothing to set |
 | Live values | Over the WebSocket (section 8). Without this connection the page asks every 2 s |
 
-Planned: the settings of the meter. Later a chart of the last 24 hours, limits (7.4), adjustment of the temperature
-(7.5) and the display (7.6).
+Planned: a chart of the last 24 hours, limits (7.4), adjustment of the temperature (7.5) and the display (7.6).
 
 ### Mock server (without a device)
 

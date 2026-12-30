@@ -39,7 +39,8 @@ export const slopeRows = slope => [...slopes(slope),
   ...((slope?.offset_mv ?? null) === null ? [] : [[t('pr.offset'), digits(slope.offset_mv, 1) + ' mV']])];
 
 // Choice of the water of the tank
-export function Water({ value, onChange }) {
+export function Water({ value, onChange, hint }) {
   return html`<div class="field"><span class="lbl">${t('wa.water')}</span>
-    <${Seg} value=${value} onChange=${onChange} options=${[['sea', t('wa.sea')], ['fresh', t('wa.fresh')]]}/></div>`;
+    <${Seg} value=${value} onChange=${onChange} options=${[['sea', t('wa.sea')], ['fresh', t('wa.fresh')]]}/>
+    ${hint && html`<p class="small mut">${hint}</p>`}</div>`;
 }

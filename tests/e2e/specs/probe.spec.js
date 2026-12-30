@@ -193,7 +193,7 @@ test('without an EZO that can be used there is no condition', async ({ page }) =
   await open(page);
   await change(page, { probe: 'wrong_ezo' });
   await expect(chip(page, 'pH')).toHaveText('Wrong EZO');
-  await expect(page.locator('main h2')).toHaveText(['pH', 'Temperature']);
+  await expect(page.locator('main h2')).toHaveText(['pH', 'Temperature', 'Settings']);
 });
 
 test.describe('without the 12–24 V supply', () => {

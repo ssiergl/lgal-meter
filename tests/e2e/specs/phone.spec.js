@@ -20,10 +20,11 @@ for (const lang of ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'tr', 'zh']) {
         await proMode(page);
         const found = [];
         await expect(page.locator('main .card').first()).toBeVisible();
+        if (kind !== 'temp') await page.locator('.probe-settings [role=radio]').nth(3).click();  // fixed temperature
         found.push(...(await overflow(page)).map(o => `probe: ${o}`));
         if (kind !== 'temp') {
           // calibrating: before it starts, both points, the end
-          const go = page.locator('main button[type=submit]'), celsius = page.locator('#cal-celsius');
+          const go = page.getByRole('dialog').locator('button[type=submit]'), celsius = page.locator('#cal-celsius');
           await page.locator('main .card button').first().click();
           await expect(page.getByRole('dialog')).toBeVisible();
           for (const card of ['start', 'point 1', 'point 2', 'end']) {
