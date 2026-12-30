@@ -1,0 +1,28 @@
+/* SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* LGAL Meter web UI – the styles of this device, loaded after the shared design (tokens, cards, buttons,
+   background: /ui/lgal.css of the brand repository) and the styles of the frame and the shared pages
+   (/ui/core/style.css of the core). */
+/* colours of the readings: pH or conductivity, temperature */
+:root { --r-water: #38c6d9; --r-warmth: #f59e6b; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) { --r-water: #0d93aa; --r-warmth: #e07a3f; }
+}
+:root[data-theme="light"] { --r-water: #0d93aa; --r-warmth: #e07a3f; }
+
+/* ---- the page of the probe ---- */
+/* both readings side by side, below them the probe; a reading alone takes the whole row; on a phone all in
+   one column */
+@media (min-width: 600px) {
+  .readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .readings > .wide, .readings > :only-child, .readings > :first-child:has(+ .wide) { grid-column: 1 / -1; }
+}
+.reading { border-top: 3px solid var(--rc); }
+.reading.water { --rc: var(--r-water); }
+.reading.warmth { --rc: var(--r-warmth); }
+.readings p { margin: 8px 0 0; }
+.big { font-size: 44px; font-weight: 700; line-height: 1.1; }
+.big .unit { font-size: 15px; font-weight: 500; color: var(--mut); }
+.readings .stats { margin: 12px 0 0; }
+.readings .stats dd { font-weight: 600; }

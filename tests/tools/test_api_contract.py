@@ -1,0 +1,168 @@
+# SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The contract between the firmware, its web pages and its mock (tests/tools/api_contract.py of the core)
+# for the meter, and what the meter adds: the states of its readings, its settings and calibrating.
+import pathlib
+import re
+import sys
+import time
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "components/lgal_core/tests/tools"))
+pytest.register_assert_rewrite("api_contract")
+import api_contract  # noqa: E402
+from api_contract import *  # noqa: E402, F403 - the tests every device takes over
+
+STATE, CONFIG, CAL = (f"/api/v1/meter/{name}" for name in ("state", "config", "cal"))
+
+
+@pytest.fixture(scope="module")
+def contract():
+    return api_contract.Contract(ROOT, ROOT / "tools/mock/meter.py")
+
+
+def names(source, enum):
+    """The names the firmware gives the values of an enum: case State::NoEzo: return "no_ezo";"""
+    text = (ROOT / "components/meter_app/src" / source).read_text(encoding="utf-8")
+    found = re.findall(rf'case (?:\w+::)*{enum}::\w+: return "(\w+)";', text)
+    assert found, f"no {enum} in {source}"
+    return found
+
+
+PROBE, TEMPERATURE = names("probe_core.cpp", "State"), names("temperature_core.cpp", "State")
+
+
+def test_pages_have_a_text_for_every_name(contract):
+    wanted = [f"st.{name}" for name in {*PROBE, *TEMPERATURE}]
+    wanted += [f"pr.{name}" for name in names("condition_core.cpp", "Rating")]
+    wanted += [f"pb.{name}" for name in names("probe_core.cpp", "Source")]
+    assert [key for key in wanted if f"'{key}': '" not in contract.pages] == []
+
+
+@pytest.mark.parametrize("kind", ["ph", "ec", "temp", ""])
+def test_states(contract, kind):
+    with contract.running(MOCK_KIND=kind) as client:
+        for what, states in (("probe", PROBE), ("temperature", TEMPERATURE)):
+            for state in states:
+                assert client.code("POST", "/mock/meter", {what: state}) == 200
+                answer = client.json("GET", STATE)[1]
+                assert contract.unknown_fields(answer) == []
+                reading = answer[what]
+                assert reading["state"] == ("off" if what == "probe" and kind == "temp" else state)
+                values = [v for k, v in reading.items() if k in ("ph", "us_cm", "psu", "celsius")]
+                assert all((v is not None) == (reading["state"] in ("ok", "uncalibrated")) for v in values)
+
+
+def test_settings(mock):
+    config = {"temperature_source": "sensor", "fixed_celsius": 25, "remind_months": 12, "water": "sea"}
+    assert mock.json("GET", CONFIG) == (200, config)
+    for wrong in ({"temperature_source": "x"}, {"fixed_celsius": 51}, {"remind_months": 25}, {"remind_months": 1.5}, {"water": "tap"}):
+        assert mock.json("PUT", CONFIG, wrong)[1]["error"] == {"code": "invalid_param", "message": next(iter(wrong))}
+    fixed = {"temperature_source": "fixed", "fixed_celsius": 24.5}
+    assert mock.json("PUT", CONFIG, fixed) == (200, {**config, **fixed})
+    state = mock.json("GET", STATE)[1]
+    assert state["temperature"] == {"state": "off", "celsius": None, "ohms": None}
+    assert state["probe"]["compensation"] == {"celsius": 24.5, "source": "fixed"}
+    assert mock.json("PUT", CONFIG, config) == (200, config)
+
+
+class Calibrating:
+    """Requests for a calibration, and waiting for what comes of them"""
+
+    def __init__(self, contract, client):
+        self.contract, self.client = contract, client
+
+    def __call__(self, action, **more):
+        """-> 200, or why it is refused"""
+        status, answer = self.client.json("POST", CAL, {"action": action, **more})
+        return status if status == 200 else answer["error"]["code"] if status == 409 else answer["error"]["message"]
+
+    def until(self, state, steady=0):
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            cal = self.client.json("GET", CAL)[1]
+            assert self.contract.unknown_fields(cal) == []
+            if cal["state"] == state and (cal.get("steady") or 0) >= steady:
+                return cal
+            time.sleep(0.02)
+        raise AssertionError(cal)
+
+
+@pytest.fixture
+def calibrating(contract, request):
+    with contract.running(MOCK_STEADY="0.3", MOCK_KIND=request.param) as client:
+        yield Calibrating(contract, client)
+
+
+@pytest.mark.parametrize("calibrating", ["ph"], indirect=True)
+def test_calibrating_ph(calibrating):
+    cal, client = calibrating, calibrating.client
+    assert [cal(a) for a in ("set", "store", "cancel", "finish")] == ["no_calibration"] * 4
+    assert [cal("start", points=p) for p in (["dry"], ["mid", "single"])] == ["points"] * 2
+    assert cal("start", k=1) == "k"
+    assert cal("start", water="fresh") == 200
+    assert (cal("start"), cal("store")) == ("calibration_running", "busy")
+    assert client.json("GET", STATE)[1]["probe"]["state"] == "calibrating"
+    assert client.code("POST", "/api/v1/ota/release/install") == "calibration_running"
+    first = cal.until("waiting")
+    assert [(s["point"], s["value"], s["stored"]) for s in first["steps"]] == [("mid", 7, False), ("low", 4, False)]
+    assert (first["step"], first["expected"], first["solution"]) == (0, 7, {"celsius": 22, "source": "sensor"})
+    assert (cal("store"), cal("finish"), cal("set", value=9)) == ("not_steady", "points_missing", "value")
+    assert (cal("set", value=7.02, celsius=20), cal.until("waiting", 100)["solution"]) == (200, {"celsius": 20, "source": "typed"})
+    assert cal("store") == 200
+    # still in the first solution
+    client.json("POST", "/mock/meter", {"solution": 7.02})
+    second = cal.until("waiting", 100)
+    assert (second["step"], second["fits"], cal("store")) == (1, False, "wrong_solution")
+    client.json("POST", "/mock/meter", {"solution": None, "refuse": True})
+    cal.until("waiting", 100)
+    assert cal("store") == 200
+    assert cal.until("waiting")["failure"] == "not_stored"
+    client.json("POST", "/mock/meter", {"refuse": False})
+    cal.until("waiting", 100)
+    assert cal("store") == 200
+    assert (cal.until("done")["step"], cal("store"), cal("finish")) == (None, "all_stored", 200)
+    assert cal.until("idle") == {"state": "idle", "failure": None}
+    done = client.json("GET", "/api/v1/meter/probe")[1]
+    assert done["slope"]["acid"] and done["slope"]["base"] is None
+    assert [s["value"] for s in done["calibrations"][0]["steps"]] == [7.02, 4]
+
+
+@pytest.mark.parametrize("calibrating", ["ec"], indirect=True)
+def test_calibrating_conductivity(calibrating):
+    cal, client = calibrating, calibrating.client
+    assert [cal("start", points=p) for p in (["dry"], ["dry", "low"], ["mid"])] == ["points"] * 3
+    assert cal("start", points=["dry", "low", "high"], k=1.2) == 200
+    dry = cal.until("waiting", 100)
+    assert (dry["expected"], dry["reading"], dry["fits"], cal("store")) == (None, 0, True, 200)
+    low = cal.until("waiting", 100)
+    assert [s["value"] for s in low["steps"]] == [None, 12880, 80000]
+    assert low["expected"] == pytest.approx(12120, abs=30)  # at 22 °C
+    assert cal("store") == 200
+    cal.until("waiting", 100)
+    assert (cal("set", value=20000), cal("cancel")) == ("value", 200)  # less than twice the first one
+    cal.until("idle")
+    before = client.json("GET", "/api/v1/meter/probe")[1]
+    assert (before["k"], before["slope"], len(before["calibrations"])) == (1, None, 2)
+
+
+@pytest.mark.parametrize("calibrating", ["ph"], indirect=True)
+def test_deleting_the_calibration(calibrating):
+    cal, client = calibrating, calibrating.client
+    assert cal("clear") == 200
+    cal.until("idle")
+    time.sleep(1.1)  # until there is a value again
+    probe = client.json("GET", STATE)[1]["probe"]
+    assert (probe["state"], probe["condition"], probe["calibration"]["points"]) == ("uncalibrated", None, 0)
+    # the other points need the first one
+    assert (cal("start", points=["low"]), cal("start")) == ("points", 200)
+
+
+@pytest.mark.parametrize("kind", ["temp", "ph"])
+def test_no_calibrating_without_an_ezo(contract, kind):
+    with contract.running(MOCK_KIND=kind, MOCK_PROBE="no_ezo") as client:
+        assert client.code("POST", CAL, {"action": "start"}) == "no_ezo"
+        assert client.code("POST", CAL, {"action": "clear"}) == "no_ezo"

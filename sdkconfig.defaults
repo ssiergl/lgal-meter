@@ -14,6 +14,8 @@ CONFIG_IDF_TARGET="esp32s3"
 CONFIG_LGAL_DEVICE_TYPE="meter"
 CONFIG_LGAL_DEVICE_KINDS="ph=pH,ec=EC,temp=Temp"
 CONFIG_LGAL_PRODUCT_NAME="LG Aquatic Life Meter"
+# Folder of the pages the meter adds to the web UI of the core
+CONFIG_LGAL_WEB_UI_DIR="components/webui/www"
 
 # The SPI lines to the W5500 are up to 10 cm long on board m1v1 (default 20 MHz): stay at
 # 10 MHz until a higher clock has been tried on the built board

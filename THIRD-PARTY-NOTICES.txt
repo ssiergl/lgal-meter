@@ -49,6 +49,10 @@ texts follow the list.
   License: Apache-2.0
   Copyright: Espressif Systems (Shanghai) CO LTD
 
+- htm (web UI) 3.1.1
+  License: Apache-2.0
+  Copyright: Google Inc.
+
 - MQTT message encoder (in espressif/mqtt) 1.2.0
   License: BSD-3-Clause
   Copyright: Stephen Robinson
@@ -84,6 +88,10 @@ texts follow the list.
 - GCC runtime (libstdc++, libgcc)
   License: GPL-3.0 with GCC Runtime Library Exception
   Copyright: Free Software Foundation
+
+- Preact and preact/hooks (web UI) 11.3.0
+  License: MIT
+  Copyright: Jason Miller
 
 
 =============================================================================
@@ -6648,7 +6656,34 @@ Covered by the GCC Runtime Library Exception 3.1; no notice is required for the 
 
 
 =============================================================================
-Apache License 2.0 - for ESP-IDF (framework, drivers, Wi-Fi/PHY libraries), Mbed TLS (in ESP-IDF), espressif/mdns, espressif/mqtt, espressif/w5500, espressif/wiznet_common
+Preact and preact/hooks (web UI) - MIT
+=============================================================================
+
+The MIT License (MIT)
+
+Copyright (c) 2015-present Jason Miller
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+=============================================================================
+Apache License 2.0 - for ESP-IDF (framework, drivers, Wi-Fi/PHY libraries), Mbed TLS (in ESP-IDF), espressif/mdns, espressif/mqtt, espressif/w5500, espressif/wiznet_common, htm (web UI)
 =============================================================================
 
                                  Apache License

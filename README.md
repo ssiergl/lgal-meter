@@ -12,7 +12,7 @@
 [![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v6.1.1-E7352C)](https://github.com/espressif/esp-idf/releases/tag/v6.1.1)
 
 Open measuring device for reef aquariums by **LG Aquatic Life**. It measures around the clock and
-will report to its web UI, to Home Assistant and later to the
+reports to its web UI, to Home Assistant and later to the
 [LGAL Doser](https://github.com/ssiergl/lgal-doser). One circuit board makes three devices:
 
 - **LGAL Meter pH:** pH and temperature, with an Atlas Scientific EZO pH
@@ -30,6 +30,7 @@ will report to its web UI, to Home Assistant and later to the
   that pumps and heaters in the water do not disturb the measurement. For a lab probe (SMA, or BNC
   with an adapter) or an industrial probe with built-in PT-1000.
 - **Temperature** from a PT-1000 for temperature compensation and display.
+- **Web UI** right on the device, no cloud and no app: **simple** and **pro** view, dark and light theme.
 - **3.5" display** with value, temperature, 24-hour chart and calibration guide; two buttons.
 - **Networked:** LAN as the main connection, Wi-Fi as fallback, time via NTP with a clock module as
   fallback.
@@ -73,16 +74,26 @@ of KiCad report no errors, but nothing has been built or tested.
 The firmware has its base: LAN with Wi-Fi as fallback, setup Wi-Fi with a wizard, sign-in, maintenance
 page, updates over the network, time via NTP with the clock module, supply voltage, status light and
 button. It measures pH or conductivity and the temperature, leads through calibrating and shows the readings
-in Home Assistant over MQTT. It builds, but has not run on a device. Web UI and display follow.
+in its web UI and in Home Assistant over MQTT. It builds, but has not run on a device. More pages of the web
+UI and the display follow.
+
+You can try the web UI in the browser without a device:
+
+```bash
+python3 tools/mock/meter.py
+```
+
+Then open `http://localhost:8767/`, password `test-admin-pw`. More in the
+[technical documentation](docs/technical.md#mock-server-without-a-device).
 
 ## Repository
 
 ```
-components/   firmware (ESP-IDF components); lgal_core/ is the shared core (submodule lgal-core)
+components/   firmware (ESP-IDF components) and web UI; lgal_core/ is the shared core (submodule lgal-core)
 brand/        logo and shared web design (submodule lgal-brand)
 main/         firmware start-up
-tools/        provisioning, update upload, release build
-tests/        host tests and checks of the firmware sources
+tools/        provisioning, update upload, release build, device mock
+tests/        host tests, checks of the firmware sources, browser tests of the web UI
 docs/         documentation, German versions in docs/de/
 hardware/     enclosure (STL …) and circuit board (schematic, Gerber …), one folder per version
 ```

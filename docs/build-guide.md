@@ -330,8 +330,8 @@ Steps 1, 4 and 5 need parts of the firmware that do not exist yet. Planned order
    light stays yellow. So far this only works through the API ([settings](technical.md#8-interfaces)), later in the web
    UI.
 2. **Temperature:** first with fixed resistors instead of the PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25.7 °C,
-   0.1 %), then with the PT-1000 against a reference thermometer. The value is in
-   `http://<device>/api/v1/meter/state` after signing in.
+   0.1 %), then with the PT-1000 against a reference thermometer. The web UI shows the value, in the
+   pro view also the resistance.
 3. **Isolation:** with the PT-1000 plugged in there is still no continuity between GND and GND_ISO.
 4. **pH or conductivity:** calibrate with fresh buffers or standards, then check noise and drift for
    a few hours.

@@ -10,8 +10,9 @@ circuit and the plan for the firmware. Project overview: [README](../README.md);
 circuit in short: [CLAUDE.md](../CLAUDE.md).
 
 > **Status (12/2026):** circuit board v1.0 and enclosure are designed, not built. The firmware has its
-> base (7.7), measures pH or conductivity (7.1) and the temperature (7.5), leads through calibrating (7.2) and rates
-> the pH probe (7.3); the rest of sections 7, 8 and 9 describes what is planned.
+> base (7.7), measures pH or conductivity (7.1) and the temperature (7.5), leads through calibrating (7.2), rates
+> the pH probe (7.3) and shows the readings in its web UI (9); the rest of sections 7, 8 and 9 describes what is
+> planned.
 
 The document takes the pH device as its example. It measures pH and temperature all the time and
 reports the values to its web UI, Home Assistant and later to the **LGAL Doser**. It takes a normal lab
@@ -731,7 +732,6 @@ In the meter:
 - **New firmware** is only kept when the meter can be reached with it and measures, otherwise the previous one comes
   back. A sensor or an EZO that does not answer is no reason for that. While somebody calibrates no update starts
   (`409`, `calibration_running`), and during an update no calibration: an update ends in a restart.
-- **Start page:** `/` shows the maintenance page until the meter has a web UI of its own.
 - **Supply voltage:** measured at GPIO 6, shown by `GET /api/v1/system/info` (`supply` with `state` and `volts`, next
   to the revision of the board, `board_rev`). Both thresholds have 0.5 V of hysteresis.
 
@@ -906,7 +906,7 @@ The device sends it after connecting, on every change (it looks every 250 ms) an
 
 ### MQTT / Home Assistant
 
-With a broker in the settings (`PUT /api/v1/mqtt`, later in the web UI) the meter announces itself in Home Assistant.
+With a broker in the settings (web UI or `PUT /api/v1/mqtt`) the meter announces itself in Home Assistant.
 These entities are its own:
 
 | Entity | Device | |
@@ -950,14 +950,52 @@ not known is `null`:
 
 Planned: `lgal_ha` gets its own device module, next to `doser.py` and `doser_entities.py`.
 
-## 9. Web UI (planned)
+## 9. Web UI
 
-- **Start page:** large pH value, temperature, state, chart of the last 24 hours.
-- **Calibrating:** wizard from 7.2.
-- **Probe:** slope, history, reminder.
-- **Settings:** temperature source, temperature adjustment, limits, rate, brightness and night times of the
-  display.
-- Network, update and system come from `lgal_core`.
+`http://lgal-meter-ph-xxxx.local/` opens it (names: 7.7). It has two parts:
+
+- The **frame**, the same on every LGAL device, comes from the [core](https://github.com/ssiergl/lgal-core#web-ui)
+  (`components/lgal_core/www/ui/`): header, menu and languages, the pages for settings and maintenance, and the
+  engineering area. They work as in the
+  [Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/technical.md#web-ui-m5).
+- The **pages of the meter** are in `components/webui/www/`. `app.js` hands them to the frame, `lib/data.js` adds the
+  readings to the data it loads, and `lib/texts.js` replaces the texts of the core that say more on the meter, e.g.
+  that nothing is measured without the 12–24 V supply.
+
+Both are packed into the firmware, so UI and API always match. There is no Node build, `idf.py build` is enough. The
+look comes from `brand/web/`, and `style.css` only has what is the meter's own.
+
+| Topic | Behaviour |
+|---|---|
+| View | **Simple** or **Pro**, stored per browser. Pro adds the details, here and on the pages of the core |
+| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and, if something is wrong, with what to do about it. Below them the rating of the probe (7.3), the date of its last calibration and of the next one. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000 |
+| LGAL Meter EC | It shows the salinity in PSU and the conductivity below it, in fresh water (`water`, section 8) only the conductivity |
+| LGAL Meter Temp | It only shows the temperature |
+| Live values | Over the WebSocket (section 8). Without this connection the page asks every 2 s |
+
+Planned: the probe with its calibrations, calibrating step by step (7.2) and the settings of the meter. Later a chart of
+the last 24 hours, limits (7.4), adjustment of the temperature (7.5) and the display (7.6).
+
+### Mock server (without a device)
+
+`tools/mock/meter.py` plays the meter on the computer, for trying out the web UI and for its tests. It only needs
+Python:
+
+```bash
+python3 tools/mock/meter.py
+```
+
+Then open `http://localhost:8767/`, password `test-admin-pw`, engineering key `test-eng-key`. The pages come straight
+from their folders, after a change a reload is enough. Water, probe and temperature are made up. A calibration follows
+the rules of the firmware, only faster: a reading stands still after 3 s. The environment sets which of the three
+devices it is and the state it starts in:
+
+```bash
+MOCK_KIND=ec MOCK_TEMPERATURE=no_sensor python3 tools/mock/meter.py
+```
+
+The file lists these variables, the
+[mock of the core](https://github.com/ssiergl/lgal-core#pages-without-a-device) those of every device.
 
 ## 10. Shared base: `lgal-core`
 
@@ -974,7 +1012,7 @@ Planned: `lgal_ha` gets its own device module, next to `doser.py` and `doser_ent
 | Device | what makes the device. Not in the core, not even as an option | EZO, PT-1000, measuring, calibrating, limits, history, pictures with readings; in the Doser pumps, dosing and schedules |
 
 Every device uses all that the core has, so MQTT with Home Assistant as well. Only the optional parts are a matter of
-choice. In the meter the web UI (9) is still to come.
+choice.
 
 Parts move into the core only when a device really needs them there. Later perhaps: a KiCad library of the base.
 
@@ -998,13 +1036,15 @@ lgal_meter/
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
 │  ├─ meter_app/          pH, conductivity, temperature, calibrating, settings, alarms, REST, MQTT; planned: limits, history
 │  ├─ meter_display/      planned: pictures of the display with readings
-│  └─ webui/              texts of the meter for the pages of the core; planned: pages of its own
+│  └─ webui/              web UI: pages of the meter for the frame of the core
 ├─ brand/                 submodule lgal-brand: logo and shared web design
 ├─ main/                  start of the firmware: the steps of the core, those of the meter in between
-├─ tools/                 provisioning, update upload, release build: they start the tools of the core
+├─ tools/                 provisioning, update upload, release build: they start the tools of the core;
+│                         mock/ (the meter without a device)
 ├─ hardware/              KiCad, enclosure
 ├─ .github/workflows/     CI and release: they put the steps of the core together
-├─ tests/                 host/ (tests without a device, chips and EZO are simulated), fuzz/, lint/ (cppcheck)
+├─ tests/                 host/ (tests without a device, chips and EZO are simulated), fuzz/, lint/ (cppcheck),
+│                         tools/ (mock and firmware), e2e/ (web UI in the browser)
 └─ docs/
 ```
 
@@ -1058,12 +1098,22 @@ The settings of ESP-IDF come from three files, what comes later wins: those of a
 - **Licenses of other software:** `tools/third_party_notices.py` writes
   [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) from the license files of ESP-IDF and the components. Run it
   after an update of ESP-IDF or of a component; it stops at a component whose license it does not know.
-- **Checks**, also run by the CI: `tests/host/run.sh` (host tests, only need a C++ compiler; with `SAN=1` under
-  AddressSanitizer and UndefinedBehaviorSanitizer), `tests/fuzz/run.sh [rounds] [seed]` (fuzzer of the parsers that
-  see input from outside the device), `tests/lint/cppcheck.sh` (static analysis, needs cppcheck) and
-  `python3 components/lgal_core/tools/check_image_size.py <build directory>` (the image fills at most 85 % of its OTA
-  slot). The core tests its own parts in its repository. The CI runs in Debian containers; its steps and those of the
-  release are building blocks that the core has for all LGAL devices (`components/lgal_core/.github/actions/`).
+- **Checks**, also run by the CI:
+
+  | Check | Command | |
+  |---|---|---|
+  | Host tests | `tests/host/run.sh` | They only need a C++ compiler. With `SAN=1` they run under AddressSanitizer and UndefinedBehaviorSanitizer |
+  | Fuzzer | `tests/fuzz/run.sh [rounds] [seed]` | The parsers that see input from outside the device |
+  | Static analysis | `tests/lint/cppcheck.sh` | Needs cppcheck |
+  | Image size | `python3 components/lgal_core/tools/check_image_size.py <build directory>` | The image fills at most 85 % of its OTA slot |
+  | Mock and firmware | `python3 -m pytest tests/tools` | Addresses, names, error codes and the access of API keys are the same in the mock and in the sources of the firmware. The browser tests only see the mock |
+  | Web UI in the browser | `npx --prefix components/lgal_core/tests/e2e playwright test -c tests/e2e` | The pages of the meter in Chromium, WebKit (Safari, iPhone) and Firefox: what they show and do, accessibility, the size of a phone. How to install Playwright is in `components/lgal_core/tests/e2e/config.js` |
+  | Translations | `python3 components/lgal_core/tools/check_translations.py` | Every language of the web UI has all texts |
+  | ESLint | see `components/lgal_core/tests/lint/eslint.config.js`, for `components/webui/www`, `brand/web` and `tests/e2e` | Wrong names and other mistakes in the JavaScript |
+
+  The core tests its own parts in its repository, its pages as well. The CI runs in Debian containers; its steps and
+  those of the release are building blocks that the core has for all LGAL devices
+  (`components/lgal_core/.github/actions/`).
 
 ## 13. Milestones
 

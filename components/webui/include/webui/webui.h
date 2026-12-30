@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
-// Web UI of the meter. Its pages follow, so far there are only its texts for those of the core.
+// Web UI: the pages of the meter are in www/, the frame around them in components/lgal_core/www/. The core
+// packs both into the firmware and serves them (lgal/webfiles.h).
 
 namespace webui {
 

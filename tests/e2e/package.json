@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "description": "Browser tests of the pages of the meter against its mock, see playwright.config.js",
+  "license": "GPL-3.0-or-later",
+  "type": "module"
+}

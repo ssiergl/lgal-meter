@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# www/ is packed into the firmware and served by lgal_core (CONFIG_LGAL_WEB_UI_DIR)
 idf_component_register(
     SRCS "src/webui.cpp"
     INCLUDE_DIRS "include"

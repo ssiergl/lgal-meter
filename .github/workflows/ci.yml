@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Host tests, a short fuzz run, static analysis (cppcheck) and the firmware of every board and module
-# variant with its size and SBOM on each push to main and each pull request. The release workflow
-# calls it too and publishes only when all of it passed.
+# Host tests, a short fuzz run, the checks (translations, mock, ESLint, cppcheck), the browser tests of
+# the web UI (Playwright against the mock) and the firmware of every board and module variant with its
+# size and SBOM on each push to main and each pull request. The release workflow calls it too and
+# publishes only when all of it passed.
 #
 # The steps are the building blocks of the core that all LGAL devices use
 # (components/lgal_core/.github/actions); here stands what the meter has. GitHub only offers Ubuntu
@@ -39,8 +40,24 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
-          submodules: true  # cppcheck reads the headers of the core
+          submodules: true  # cppcheck reads the headers of the core, the mock serves its pages
       - uses: ./components/lgal_core/.github/actions/checks
+        with:
+          python-tests: tests/tools
+          web-ui: components/webui/www brand/web tests/e2e
+  e2e:
+    # the web UI in Chromium and WebKit (desktop and phone size) and Firefox against tools/mock/meter.py
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    steps:
+      - name: Install git
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
+      - uses: actions/checkout@v7
+        with:
+          submodules: true  # the mock serves the logo, the shared web design and the pages of the core
+      - uses: ./components/lgal_core/.github/actions/e2e
   firmware:
     runs-on: ubuntu-24.04
     container: debian:trixie
