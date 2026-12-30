@@ -11,8 +11,9 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
-- Home Assistant over MQTT: the meter announces itself with its alarm and its warning, each with the reasons,
-  its supply voltage and the update of its firmware. The readings follow.
+- Home Assistant over MQTT: the meter announces itself with pH or conductivity and salinity, the temperature,
+  the condition of the probe, the last and the next calibration, its alarm and its warning with the reasons,
+  its supply voltage and the update of its firmware.
 - The name of a device tells which of the three it is: `lgal-meter-ph-xxxx`, `lgal-meter-ec-xxxx` or
   `lgal-meter-temp-xxxx` in the network, "LGAL Meter pH" and so on in the web pages. `tools/provision.py --kind`
   stores it over USB and can change it later, the settings stay. An EZO that belongs to another variant is

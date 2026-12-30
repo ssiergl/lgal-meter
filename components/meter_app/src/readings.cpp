@@ -13,6 +13,7 @@ Readings readings() {
     Readings r;
     r.probe = probe::status();
     r.temperature = temperature::status();
+    r.temperature.state = temperature::of_water(r.temperature.state, r.probe.state == probe::State::Calibrating);
     r.calibration.at = condition::calibrated_at(r.probe.ezo.kind, r.probe.points);
     lgal::tz::Zone zone;
     lgal::tz::parse(lgal::timesync::timezone(), &zone);

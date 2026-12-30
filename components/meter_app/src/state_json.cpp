@@ -45,6 +45,19 @@ void write_temperature(lgal::Json& j, const temperature::Status& s) {
     j.end();
 }
 
+void write_values(lgal::Json& j, const probe::Status& s, ezo::Kind kind) {
+    const auto value = [&](const char* key, float v, int decimals) {
+        if (probe::has_value(s.state)) j.kv(key, static_cast<double>(v), decimals);
+        else j.null(key);
+    };
+    if (kind == ezo::Kind::Ph) value("ph", s.value.value, 3);
+    if (kind == ezo::Kind::Ec) {
+        value("us_cm", s.value.value, ezo::decimals(s.value.value));
+        value("psu", s.value.salinity, 2);
+    }
+    write_condition_name(j, s.has_slope, s.slope);
+}
+
 void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c) {
     j.obj("probe").kv("state", probe::state_name(s.state));
     const char* kind = ezo::kind_name(s.ezo.kind);
@@ -53,19 +66,8 @@ void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c) {
         return;
     }
     j.kv("kind", kind);
-    const bool known = probe::has_value(s.state);
-    const auto value = [&](const char* key, float v, int decimals) {
-        if (known) j.kv(key, static_cast<double>(v), decimals);
-        else j.null(key);
-    };
-    const bool usable = s.state != probe::State::WrongEzo;
-    if (usable && s.ezo.kind == ezo::Kind::Ph) value("ph", s.value.value, 3);
-    if (usable && s.ezo.kind == ezo::Kind::Ec) {
-        value("us_cm", s.value.value, ezo::decimals(s.value.value));
-        value("psu", s.value.salinity, 2);
-    }
-    if (usable) {
-        write_condition_name(j, s.has_slope, s.slope);
+    if (s.state != probe::State::WrongEzo) {
+        write_values(j, s, s.ezo.kind);
         j.obj("calibration").kv("points", s.points);
         write_utc(j, "calibrated_at", c.at);
         write_utc(j, "due_at", c.due_at);

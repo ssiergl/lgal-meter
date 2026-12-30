@@ -526,8 +526,7 @@ the temperature is measured (7.5). 7.4 and 7.6 are planned.
   | `no_ezo` | no EZO answers |
   | `off` | not measured: no 12–24 V supply, or an LGAL Meter Temp |
 
-- **Planned:** a hint while the value still moves. Published e.g. every 10–60 s (adjustable) and at once when a limit
-  is violated.
+- **Planned:** a hint while the value still moves.
 
 ### 7.2 Calibrating
 
@@ -567,7 +566,8 @@ pH 9. One point or three can be chosen as well, and a single one can be repeated
    the conductivity, and the temperature of the sensor by less than 0.1 °C.
 4. Compare the value with the bottle and store the point.
 5. The same with the next solution. After the last one the meter rates the pH probe and keeps the date (7.3).
-6. Put the probe back into the water and finish. Until then there is no value of the tank, the state is `calibrating`.
+6. Put the probe back into the water and finish. Until then there are no values of the tank: the state of the probe and
+   of the temperature is `calibrating`.
 
 **Temperature of the solution:**
 
@@ -662,6 +662,7 @@ pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
   |---|---|
   | `ok` | |
   | `starting` | no value yet |
+  | `calibrating` | the sensor is in a solution (7.2), what it measures is not the temperature of the tank |
   | `no_sensor` | nothing connected or a broken wire: channel 1 beyond its range, no current through channel 2 |
   | `implausible` | below 800 Ω (−51 °C) or above 1400 Ω (104 °C): short circuit, two sensors at once, another type of sensor |
   | `no_converter` | the ADS1115 does not answer |
@@ -896,12 +897,31 @@ It comes from the core and so far only has the time. Planned: live values and pr
 ### MQTT / Home Assistant
 
 With a broker in the settings (`PUT /api/v1/mqtt`, later in the web UI) the meter announces itself in Home Assistant.
-So far it has what every LGAL device has there (`lgal/ha.h` in the core): alarm, warning, supply voltage and the update
-of the firmware. The topics lie below `lg-aquatic-life/meter/lgal-meter-ph-xxxx`, unless the settings name another base
-topic:
+These entities are its own:
+
+| Entity | Device | |
+|---|---|---|
+| pH | LGAL Meter pH | |
+| Conductivity, Salinity | LGAL Meter EC | in µS/cm and PSU |
+| Temperature | all | not with a fixed temperature (5.3) |
+| Probe condition | LGAL Meter pH | `good`, `aging`, `worn` or `doubtful` (7.3) |
+| Last calibration | pH and EC | |
+| Next calibration | LGAL Meter pH | not without a reminder (`remind_months`) |
+
+- What every LGAL device has comes from the core (`lgal/ha.h`): alarm, warning, supply voltage and the update of the
+  firmware.
+- A value goes out every 30 s, as it moves a little all the time and Home Assistant stores each change. A new state goes
+  out at once.
+- As long as there is no value, such as during a calibration, the entity is unknown.
+- A device without a stored variant (6.9) has the entities of the EZO that it finds.
+
+The topics lie below `lg-aquatic-life/meter/lgal-meter-ph-xxxx`, unless the settings name another base topic. What is
+not known is `null`:
 
 | Topic | Content |
 |---|---|
+| `<base>/probe/state` | `{"state": "ok", "ph": 8.213, "condition": "good", "calibrated_at": "2026-12-28T15:00:00+00:00", "due_at": "2027-12-28T15:00:00+00:00"}`, with an EZO EC `us_cm` and `psu` instead of `ph` |
+| `<base>/temperature/state` | `{"state": "ok", "celsius": 25.43}` |
 | `<base>/status` | `online` or `offline` |
 | `<base>/state` | `{"critical": false, "warning": true, "conditions": ["probe_no_ezo"], "supply_v": 23.9}` |
 | `<base>/update` | installed and newest version, progress of an update |
@@ -918,10 +938,7 @@ topic:
 | `probe_uncalibrated`, `probe_implausible`, `probe_wrong_ezo`, `probe_no_ezo` | state of the probe (7.1) |
 | `temperature_no_sensor`, `temperature_implausible`, `temperature_no_converter` | state of the temperature (7.5) |
 
-Planned:
-
-- pH or conductivity and salinity, temperature, condition of the probe, the last and the next calibration.
-- `lgal_ha` gets its own device module, next to `doser.py` and `doser_entities.py`.
+Planned: `lgal_ha` gets its own device module, next to `doser.py` and `doser_entities.py`.
 
 ## 9. Web UI (planned)
 
@@ -969,7 +986,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          submodule lgal-core
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH and conductivity, temperature, calibrating, settings, alarms, REST; planned: limits, history
+│  ├─ meter_app/          pH, conductivity, temperature, calibrating, settings, alarms, REST, MQTT; planned: limits, history
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              texts of the meter for the pages of the core; planned: pages of its own
 ├─ brand/                 submodule lgal-brand: logo and shared web design

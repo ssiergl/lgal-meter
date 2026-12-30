@@ -18,6 +18,7 @@
 #include "meter/alarms.h"
 #include "meter/cal.h"
 #include "meter/config.h"
+#include "meter/ha.h"
 #include "meter/meter_api.h"
 #include "meter/pins.h"
 #include "meter/probe.h"
@@ -60,7 +61,7 @@ extern "C" void app_main(void) {
     // Without a network (it does not start, emergency mode) the meter goes on measuring
     lgal::start::network();
     lgal::start::time_sync();
-    lgal::start::mqtt({.product = "LGAL Meter"});
+    lgal::start::mqtt(meter::ha::device());
     if (const httpd_handle_t server = lgal::start::web_server()) {
         webui::add_texts();
         meter::api::register_handlers(server);

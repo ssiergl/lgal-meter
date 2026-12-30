@@ -97,8 +97,17 @@ static void test_faults() {
 static void test_names() {
     CHECK(std::string(state_name(State::Off)) == "off");
     CHECK(std::string(state_name(State::NoConverter)) == "no_converter");
-    CHECK(!is_fault(State::Off) && !is_fault(State::Starting) && !is_fault(State::Ok));
+    CHECK(!is_fault(State::Off) && !is_fault(State::Starting) && !is_fault(State::Ok) && !is_fault(State::Calibrating));
     CHECK(is_fault(State::NoSensor) && is_fault(State::Implausible) && is_fault(State::NoConverter));
+}
+
+static void test_calibrating() {
+    std::printf("Temperature: in a solution\n");
+    CHECK(of_water(State::Ok, false) == State::Ok && of_water(State::Ok, true) == State::Calibrating);
+    CHECK(std::string(state_name(State::Calibrating)) == "calibrating");
+    // without a value it does not matter where the sensor is
+    for (const State s : {State::Off, State::Starting, State::NoSensor, State::Implausible, State::NoConverter})
+        CHECK(of_water(s, true) == s && of_water(s, false) == s);
 }
 
 static std::string json(const Status& s) {
@@ -123,6 +132,7 @@ int main() {
     test_mean();
     test_faults();
     test_names();
+    test_calibrating();
     test_json();
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

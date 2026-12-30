@@ -14,6 +14,10 @@ namespace meter {
 // "temperature":{"state":"ok","celsius":25.43,"ohms":1099.0}
 void write_temperature(lgal::Json& j, const temperature::Status& s);
 
+// Members into the open object, by what the EZO is made for: "ph":8.213 or "us_cm":53100,"psu":35.02,
+// then "condition":"good"
+void write_values(lgal::Json& j, const probe::Status& s, ezo::Kind kind);
+
 // "probe":{"state":"ok","kind":"ph","ph":8.213,"condition":"good","calibration":{…},…}, for
 // conductivity "us_cm" and "psu" instead of "ph"; until an EZO is found only state and kind (null)
 void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c);

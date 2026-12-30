@@ -16,14 +16,17 @@ enum class State : uint8_t {
     Off,          // not measured: no supply, or a fixed temperature is set
     Starting,     // no value yet
     Ok,
+    Calibrating,  // the sensor is in a solution, together with the probe
     NoSensor,     // nothing connected or a broken wire
     Implausible,  // no resistance of a PT-1000 between -51 and 104 °C
     NoConverter,  // the A/D converter does not answer
 };
 
-const char* state_name(State s);  // "off", "starting", "ok", "no_sensor", "implausible", "no_converter"
+const char* state_name(State s);  // "off", "starting", "ok", "calibrating", "no_sensor", "implausible", "no_converter"
 // There should be a value, but there is none
 constexpr bool is_fault(State s) { return s >= State::NoSensor; }
+// What the state of the sensor means for the water of the tank: during a calibration it measures the solution
+constexpr State of_water(State sensor, bool calibrating) { return calibrating && sensor == State::Ok ? State::Calibrating : sensor; }
 
 // Steady value from the readings. A state only changes when several readings in a row say so.
 class Filter {

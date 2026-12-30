@@ -44,7 +44,8 @@ static void test_one() {
     CHECK(report({.probe = Probe::Implausible}) == "yellow probe_implausible");
     CHECK(report({.probe = Probe::WrongEzo}) == "yellow probe_wrong_ezo");
     CHECK(report({.probe = Probe::NoEzo}) == "yellow probe_no_ezo");
-    for (const Temperature s : {Temperature::Off, Temperature::Starting, Temperature::Ok}) CHECK(report({.temperature = s}).empty());
+    for (const Temperature s : {Temperature::Off, Temperature::Starting, Temperature::Ok, Temperature::Calibrating})
+        CHECK(report({.temperature = s}).empty());
     CHECK(report({.temperature = Temperature::NoSensor}) == "yellow temperature_no_sensor");
     CHECK(report({.temperature = Temperature::Implausible}) == "yellow temperature_implausible");
     CHECK(report({.temperature = Temperature::NoConverter}) == "yellow temperature_no_converter");

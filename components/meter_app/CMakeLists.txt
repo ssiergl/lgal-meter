@@ -18,7 +18,10 @@ idf_component_register(
         "src/readings.cpp"
         "src/state_json.cpp"
         "src/meter_api.cpp"
+        "src/ha_core.cpp"
+        "src/ha.cpp"
         "src/variant.cpp"
     INCLUDE_DIRS "include"
     REQUIRES meter_hal lgal_core esp_http_server nvs_flash
+    PRIV_REQUIRES esp_timer
 )

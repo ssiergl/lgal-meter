@@ -10,6 +10,7 @@ const char* state_name(State s) {
         case State::Off: return "off";
         case State::Starting: return "starting";
         case State::Ok: return "ok";
+        case State::Calibrating: return "calibrating";
         case State::NoSensor: return "no_sensor";
         case State::Implausible: return "implausible";
         case State::NoConverter: return "no_converter";
