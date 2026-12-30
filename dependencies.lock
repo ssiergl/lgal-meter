@@ -52,6 +52,6 @@ direct_dependencies:
 - espressif/mqtt
 - espressif/w5500
 - idf
-manifest_hash: b8816ce1bac97a93bc33d121a423a1f88c2cc38ffb393f3b54e4d131fc9da16c
+manifest_hash: 2b4a7bd71a35c36bb14503079a06017f55be8858a97f7909308ab09e497b2de4
 target: esp32s3
 version: 3.0.0

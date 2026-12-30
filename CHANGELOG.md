@@ -26,9 +26,9 @@ All notable changes to the LGAL Meter. The format follows
 - Temperature from the PT-1000, with a state when the sensor is missing, broken or of another type:
   `GET /api/v1/meter/state`.
 - Firmware base on the shared core [lgal-core](https://github.com/ssiergl/lgal-core): LAN with Wi-Fi as
-  fallback, setup Wi-Fi with wizard, sign-in, maintenance page, updates over the network, time via NTP
-  with the clock module, supply voltage, status light and button. For board m1v1 with 16 MB or 8 MB of
-  flash.
+  fallback, setup Wi-Fi with wizard, sign-in, API keys that only read, also control or may do everything,
+  maintenance page, updates over the network, time via NTP with the clock module, supply voltage, status
+  light and button. For board m1v1 with 16 MB or 8 MB of flash.
 - Tools as in the Doser: `tools/provision.py` gives a device its secret and prints the values for the
   rating plate, `tools/ap_password.py` computes them again, `tools/ota_upload.py` installs a build over
   the network.

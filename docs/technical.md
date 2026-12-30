@@ -737,6 +737,9 @@ In the meter:
 
 ### REST (same sign-in as the Doser)
 
+Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in the Doser; otherwise the answer is
+`403` with `key_not_allowed`.
+
 `GET /api/v1/meter/state` gives the current readings. A value that is not known is `null`:
 
 ```json
@@ -891,7 +894,7 @@ Live values and progress of the calibration wizard.
 
 | Place | What | Examples |
 |---|---|---|
-| Core | what every device needs, whatever its job | network, web server, updates, MQTT, clock module, time zones, supply voltage, light, button, pins of the base (6.1), design of the pages, tools; next the frame of the web UI (languages, settings) |
+| Core | what every device needs, whatever its job | network, web server, updates, MQTT, clock module, time zones, supply voltage, light, button, pins of the base (6.1), frame of the web UI with its design, languages and settings, tools |
 | Core, optional | what only some devices have, but in the same way. In a folder of its own in the core; a device switches it on with one line in its `CMakeLists.txt`, the others do not even build it | so far only planned: display with brightness, front buttons and basic pictures |
 | Device | what makes the device. Not in the core, not even as an option | EZO, PT-1000, measuring, calibrating, limits, history, pictures with readings; in the Doser pumps, dosing and schedules |
 
@@ -961,8 +964,9 @@ After changes to `sdkconfig.defaults`, `sdkconfig` must be regenerated (`rm sdkc
   [build guide](build-guide.md#5-flashing-and-provisioning-the-firmware). `--board-rev 1.1` also stores the revision
   of the circuit board (1.0 without it). `tools/ap_password.py` computes the values of the rating plate again from the
   MAC address.
-- **Update over the network:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key lgal_...` (or `--password`)
-  installs the last build of the folder `build/`; another image: `--bin`.
+- **Update over the network:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key` asks for an API key that may
+  do everything (`--password`: for the admin password) and installs the last build of the folder `build/`; another
+  image: `--bin`.
 - **Release:** `tools/release.sh` builds every board in every variant into `dist/`: the image for updates
   (`lgal_meter-<version>-<board>-<variant>.bin`), one with bootloader and partition table for the first USB flash
   (`…-full.bin`), the SBOM of each build and the update manifest `manifest.json`. On GitHub
