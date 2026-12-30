@@ -8,6 +8,7 @@
 #include "lgal/events.h"
 #include "lgal/http.h"
 #include "lgal/json.h"
+#include "lgal/ws.h"
 #include "meter/cal.h"
 #include "meter/cal_json.h"
 #include "meter/condition.h"
@@ -20,13 +21,25 @@ namespace meter::api {
 namespace {
 namespace http = lgal::http;
 
-esp_err_t get_state(httpd_req_t* req) {
-    if (!http::authorize(req)) return ESP_OK;
+void write_state(lgal::Json& j) {
     const Readings r = readings();
-    lgal::Json j;
-    j.obj();
     write_probe(j, r.probe, r.calibration);
     write_temperature(j, r.temperature);
+}
+
+// The members of the meter in the status message of the WebSocket
+void write_live(lgal::Json& j) {
+    write_state(j);
+    j.obj("cal");
+    cal::write(j, cal::status());
+    j.end();
+}
+
+esp_err_t get_state(httpd_req_t* req) {
+    if (!http::authorize(req)) return ESP_OK;
+    lgal::Json j;
+    j.obj();
+    write_state(j);
     j.end();
     return http::send_json(req, j.c_str());
 }
@@ -107,6 +120,7 @@ esp_err_t register_handlers(httpd_handle_t server) {
     http::route(server, "/api/v1/meter/config", HTTP_PUT, put_config);
     http::route(server, "/api/v1/meter/cal", HTTP_GET, get_cal);
     http::route(server, "/api/v1/meter/cal", HTTP_POST, post_cal);
+    lgal::ws::set_status_writer(write_live);
     return ESP_OK;
 }
 

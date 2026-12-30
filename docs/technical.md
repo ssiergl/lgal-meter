@@ -894,7 +894,15 @@ Planned:
 
 ### WebSocket `/api/v1/ws`
 
-It comes from the core and so far only has the time. Planned: live values and progress of the calibration wizard.
+It comes from the core. Its status message has the readings (`probe` and `temperature` as in `/api/v1/meter/state`) and
+how far a calibration is (`cal`, as `/api/v1/meter/cal` gives it):
+
+```json
+{"type": "status", "seq": 42, "utc": 1798470000, "time_valid": true, "probe": {}, "temperature": {}, "cal": {}}
+```
+
+The device sends it after connecting, on every change (it looks every 250 ms) and at least every 10 s. It takes up to
+4 connections. The sign-in is the same as for REST.
 
 ### MQTT / Home Assistant
 
