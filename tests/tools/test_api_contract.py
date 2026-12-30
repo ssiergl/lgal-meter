@@ -37,7 +37,7 @@ PROBE, TEMPERATURE = names("probe_core.cpp", "State"), names("temperature_core.c
 
 def test_pages_have_a_text_for_every_name(contract):
     wanted = [f"st.{name}" for name in {*PROBE, *TEMPERATURE}]
-    wanted += [f"pr.{name}" for name in names("condition_core.cpp", "Rating")]
+    wanted += [f"{page}.{name}" for name in names("condition_core.cpp", "Rating") for page in ("pr", "pb")]
     wanted += [f"pb.{name}" for name in names("probe_core.cpp", "Source")]
     assert [key for key in wanted if f"'{key}': '" not in contract.pages] == []
 

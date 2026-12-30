@@ -7,7 +7,7 @@ import { add, getLang, t } from 'lgal/lib/i18n.js';
 add({
   en: {
     'm.ph': 'pH', 'm.salinity': 'Salinity', 'm.conductivity': 'Conductivity', 'm.probe': 'Probe', 'm.temperature': 'Temperature',
-    'm.at25': '{v} at 25 °C',
+    'm.at25': '{v} at 25 °C', 'm.dry': 'dry',
     // States
     'st.ok': 'Ready', 'st.starting': 'Starting …', 'st.off': 'Off', 'st.calibrating': 'Calibrating', 'st.uncalibrated': 'Not calibrated',
     'st.implausible': 'No usable value', 'st.wrong_ezo': 'Wrong EZO', 'st.no_ezo': 'No EZO', 'st.no_sensor': 'No sensor', 'st.no_converter': 'No converter',
@@ -70,7 +70,14 @@ export function temperatureHint({ state }) {
 // The probe in one word: its rating (7.3). A conductivity probe has none.
 export function rating({ calibration, condition }) {
   const key = !calibration.points ? 'uncalibrated' : condition || 'calibrated';
-  return { cls: ['good', 'calibrated'].includes(key) ? 'ok' : 'warn', text: t('pr.' + key) };
+  return { key, cls: ['good', 'calibrated'].includes(key) ? 'ok' : 'warn', text: t('pr.' + key) };
+}
+
+// What a probe was calibrated in, as it is on the bottle: "10.06", "53 mS/cm"; null is the dry probe in the air
+export function solution(kind, value) {
+  if (value === null) return t('m.dry');
+  if (kind === 'ph') return digits(value, 0, 2);
+  return value >= 10000 ? digits(value / 1000, 0, 2) + ' mS/cm' : digits(value, 0, 1) + ' µS/cm';
 }
 
 export const date = utc => (utc ? new Date(utc * 1000).toLocaleDateString(getLang()) : t('pr.unknown'));

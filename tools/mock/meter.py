@@ -118,7 +118,9 @@ class Meter(server.Device):
         self.set_probe(env("PROBE") or "ok")
         if self.probe == "no_ezo":  # it never answered, so nothing is known about it
             self.ezo = None
-        self.records = [self.record(time.time() - days * DAY) for days in (2, 374)] if self.ezo in POINTS and self.points else []
+        self.records = []
+        if self.ezo in POINTS and self.points:
+            self.records = [self.record(time.time() - 2 * DAY), self.record(time.time() - 374 * DAY, slope=(98.9, -3.0))]
         self.cal = Calibration()
         self.solution, self.refuse = None, False
         self.back_at = 0  # the probe is in the water of the tank again
@@ -209,12 +211,12 @@ class Meter(server.Device):
     def live(self):
         return {**self.state_json(), "cal": self.cal_json()}
 
-    def record(self, at, steps=None):
+    def record(self, at, steps=None, slope=SLOPES["good"]):
         """A calibration that was completed"""
         ph = self.ezo == "ph"
         steps = steps or Calibration(kind=self.ezo, points=("mid", "high") if ph else ("dry", "single")).steps
         return {"calibrated_at": int(at), "kind": self.ezo, "steps": [{"point": s["point"], "value": s["value"]} for s in steps],
-                "slope": self.slope_json([s["point"] for s in steps], SLOPES["good"]) if ph else None, "condition": "good" if ph else None}
+                "slope": self.slope_json([s["point"] for s in steps], slope) if ph else None, "condition": "good" if ph else None}
 
     def details_json(self):
         """GET /api/v1/meter/probe"""

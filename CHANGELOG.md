@@ -14,6 +14,8 @@ All notable changes to the LGAL Meter. The format follows
 - Web UI: pH, or salinity or conductivity, the temperature and how the probe is, with what to
   do when something is wrong. A simple and a pro view, for computer and phone. Settings and maintenance are those
   of every LGAL device. `tools/mock/meter.py` shows it without a device.
+- Condition of the probe in the web UI, with what to do about it and when it was calibrated, in the pro view also
+  slope, offset or cell constant and the last calibrations.
 - Live values over the WebSocket (`/api/v1/ws`): the readings and how far a calibration is.
 - Setting for the water of the tank, sea or fresh (`water`): a calibration starts with the solutions for it.
 - Home Assistant over MQTT: the meter announces itself with pH or conductivity and salinity, the temperature,

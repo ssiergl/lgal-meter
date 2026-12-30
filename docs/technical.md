@@ -968,13 +968,13 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 | Topic | Behaviour |
 |---|---|
 | View | **Simple** or **Pro**, stored per browser. Pro adds the details, here and on the pages of the core |
-| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and, if something is wrong, with what to do about it. Below them the rating of the probe (7.3), the date of its last calibration and of the next one. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000 |
+| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and, if something is wrong, with what to do about it. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes |
 | LGAL Meter EC | It shows the salinity in PSU and the conductivity below it, in fresh water (`water`, section 8) only the conductivity |
 | LGAL Meter Temp | It only shows the temperature |
 | Live values | Over the WebSocket (section 8). Without this connection the page asks every 2 s |
 
-Planned: the probe with its calibrations, calibrating step by step (7.2) and the settings of the meter. Later a chart of
-the last 24 hours, limits (7.4), adjustment of the temperature (7.5) and the display (7.6).
+Planned: calibrating step by step (7.2) and the settings of the meter. Later a chart of the last 24 hours, limits (7.4),
+adjustment of the temperature (7.5) and the display (7.6).
 
 ### Mock server (without a device)
 

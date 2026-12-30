@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The page of the three devices: the readings, their states, the condition of the probe, and what the pro view adds
-import { card, change, chip, expect, fact, open, proMode, test } from './fixtures.js';
+import { calibrate, card, change, chip, expect, fact, open, proMode, test } from './fixtures.js';
 
 const value = (page, title) => card(page, title).locator('.big');
+const names = (page, title) => card(page, title).locator('dt');
 
 test('LGAL Meter pH', async ({ page }) => {
   await open(page);
@@ -30,8 +31,7 @@ test.describe('LGAL Meter EC', () => {
     await expect(card(page, 'Salinity')).toContainText(/5[23]\.\d mS\/cm at 25 °C/);
     // this probe does not wear out: no rating and no next time
     await expect(chip(page, 'Condition')).toHaveText('calibrated');
-    await expect(fact(card(page, 'Condition'), 'Calibrated on')).toBeVisible();
-    await expect(fact(card(page, 'Condition'), 'Due again on')).toHaveCount(0);
+    await expect(names(page, 'Condition')).toHaveText(['Calibrated on']);
   });
 });
 
@@ -62,9 +62,9 @@ test('with a fixed temperature there is no sensor to show', async ({ page }) => 
   await proMode(page);
   await expect(fact(card(page, 'pH'), 'Calculated with')).toHaveText('24.5 °C, fixed value');
   await expect(card(page, 'Temperature')).toHaveCount(0);
-  // the reading then takes the whole row, like the probe below it
-  const [reading, probe] = [await card(page, 'pH').boundingBox(), await card(page, 'Condition').boundingBox()];
-  expect(reading.width).toBe(probe.width);
+  // the reading then takes the whole row
+  const [reading, row] = [await card(page, 'pH').boundingBox(), await page.locator('.meter').first().boundingBox()];
+  expect(reading.width).toBeCloseTo(row.width, 1);
 });
 
 test.describe('a device without a stored kind', () => {
@@ -117,13 +117,22 @@ test('every state has a name and says what to do', async ({ page }) => {
   }
 });
 
-test('the rating of the probe and when it is due', async ({ page }) => {
+test('the condition of a pH probe and when it is due', async ({ page }) => {
   await open(page);
-  for (const [condition, cls] of [['aging', 'warn'], ['worn', 'warn'], ['doubtful', 'warn'], ['good', 'ok']]) {
+  for (const [condition, cls, text] of [
+    ['good', 'ok', 'It measures like a new probe.'],
+    ['aging', 'warn', 'It still measures, but it will have to be replaced before long.'],
+    ['worn', 'warn', 'Clean the probe and calibrate it again with fresh solutions. If that does not help, replace it.'],
+    ['doubtful', 'warn', 'The result is better than a probe can be: a solution was too old or the wrong one. Calibrate again with fresh solutions.'],
+  ]) {
     await change(page, { condition });
     await expect(chip(page, 'Condition')).toHaveText(condition);
     await expect(chip(page, 'Condition')).toHaveClass(`chip ${cls}`);
+    await expect(card(page, 'Condition').locator('p')).toHaveText([text]);
   }
+  // the simple view leaves the details out
+  await expect(names(page, 'Condition')).toHaveText(['Calibrated on', 'Due again on']);
+  await expect(card(page, 'Last calibrations')).toHaveCount(0);
   const due = fact(card(page, 'Condition'), 'Due again on');
   await change(page, { days: 400 });
   await expect(due).toHaveText(/ – due now$/);
@@ -133,7 +142,58 @@ test('the rating of the probe and when it is due', async ({ page }) => {
   await expect(due).toHaveCount(0);
   await change(page, { probe: 'uncalibrated' });
   await expect(chip(page, 'Condition')).toHaveText('not calibrated');
-  await expect(card(page, 'Condition').locator('dt')).toHaveCount(0);
+  await expect(card(page, 'Condition').locator('p, dt')).toHaveCount(0);
+});
+
+test('the pro view has the slope and the last calibrations', async ({ page }) => {
+  await open(page);
+  await proMode(page);
+  await expect(names(page, 'Condition')).toHaveText(['Calibrated on', 'Due again on', 'Slope above pH 7', 'Offset at pH 7']);
+  await expect(fact(card(page, 'Condition'), 'Slope above pH 7')).toHaveText('97.3 %');
+  await expect(fact(card(page, 'Condition'), 'Offset at pH 7')).toHaveText('−4.2 mV');
+  await expect(card(page, 'Condition')).toContainText('An ideal probe has 100 % and 0 mV.');
+  await expect(card(page, 'Last calibrations').locator('dd')).toHaveText(['7, 10 · 97.3 %', '7, 10 · 98.9 %']);
+});
+
+test.describe('a calibration somewhere else', () => {
+  test.use({ state: { STEADY: '0.2' } });
+
+  test('shows without loading the page again', async ({ page }) => {
+    await open(page);
+    await proMode(page);
+    await change(page, { days: 400 });
+    await expect(fact(card(page, 'Condition'), 'Due again on')).toHaveText(/due now$/);
+    await calibrate(page, { points: ['mid', 'low', 'high'] });
+    await expect(card(page, 'Last calibrations').locator('dd')).toHaveText(['7, 4, 10 · 97.3 % / 97.3 %', '7, 10 · 97.3 %', '7, 10 · 98.9 %']);
+    await expect(names(page, 'Condition')).toHaveText(['Calibrated on', 'Due again on', 'Slope below pH 7', 'Slope above pH 7', 'Offset at pH 7']);
+    await expect(fact(card(page, 'Condition'), 'Due again on')).toHaveText(/^\d+\/\d+\/\d+$/);
+  });
+});
+
+test.describe('the probe of an LGAL Meter EC', () => {
+  test.use({ state: { KIND: 'ec', STEADY: '0.2' } });
+
+  test('has no rating, but a cell constant', async ({ page }) => {
+    await open(page);
+    await proMode(page);
+    await expect(chip(page, 'Condition')).toHaveText('calibrated');
+    await expect(card(page, 'Condition').locator('p')).toHaveText([
+      'This probe does not wear out. Calibrate it again only when the probe, its cable or the device has changed.']);
+    await expect(names(page, 'Condition')).toHaveText(['Calibrated on', 'Cell constant K']);
+    await expect(fact(card(page, 'Condition'), 'Cell constant K')).toHaveText('1');
+    await calibrate(page, { points: ['dry', 'low', 'high'], k: 1.25 });
+    await expect(fact(card(page, 'Condition'), 'Cell constant K')).toHaveText('1.25');
+    await calibrate(page, { water: 'fresh' });
+    await expect(card(page, 'Last calibrations').locator('dd')).toHaveText(
+      ['dry, 1413 µS/cm', 'dry, 12.88 mS/cm, 80 mS/cm', 'dry, 53 mS/cm', 'dry, 53 mS/cm']);
+  });
+});
+
+test('without an EZO that can be used there is no condition', async ({ page }) => {
+  await open(page);
+  await change(page, { probe: 'wrong_ezo' });
+  await expect(chip(page, 'pH')).toHaveText('Wrong EZO');
+  await expect(page.locator('main h2')).toHaveText(['pH', 'Temperature']);
 });
 
 test.describe('without the 12–24 V supply', () => {
