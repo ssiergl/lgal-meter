@@ -11,6 +11,7 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- Setting for the water of the tank, sea or fresh (`water`): a calibration starts with the solutions for it.
 - Home Assistant over MQTT: the meter announces itself with pH or conductivity and salinity, the temperature,
   the condition of the probe, the last and the next calibration, its alarm and its warning with the reasons,
   its supply voltage and the update of its firmware.

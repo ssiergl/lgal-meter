@@ -8,11 +8,13 @@
 
 #include <cstdint>
 
+#include "meter/config_core.h"
 #include "meter/ezo_core.h"
 #include "meter/trimmed_mean.h"
 
 namespace meter::cal {
 
+using config::Water;
 using ezo::Kind;
 using ezo::Point;
 
@@ -27,9 +29,6 @@ enum class State : uint8_t {
 };
 // "idle", "preparing", "waiting", "storing", "done", "restoring", "clearing"
 const char* state_name(State s);
-
-// Water of the tank: it says which side of pH 7 has to be right, and how much salt a solution has
-enum class Water : uint8_t { Sea, Fresh };
 
 constexpr uint8_t bit(Point p) { return static_cast<uint8_t>(1u << static_cast<unsigned>(p)); }
 

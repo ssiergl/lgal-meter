@@ -532,6 +532,7 @@ the temperature is measured (7.5). 7.4 and 7.6 are planned.
 
 The meter leads through a calibration step by step and decides when a point can be stored. Web UI (planned) and
 display (7.6) only show it, until then it works over REST (section 8). The calibration itself is kept by the EZO.
+Which solutions it starts with depends on the water of the tank, a setting (`water`, section 8).
 
 **Points for pH:** the EZO calculates below and above pH 7 separately, each side has a slope of its own. So pH 7 is
 always needed, and of the other two the one on the side of the water:
@@ -810,13 +811,14 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
 `GET /api/v1/meter/config` gives the settings. `PUT` changes those that are in its body and gives back all of them:
 
 ```json
-{"temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12}
+{"temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12, "water": "sea"}
 ```
 
 - `temperature_source`: where the EZO gets the temperature of the water from, `sensor` (PT-1000) or `fixed` (5.3).
   An LGAL Meter Temp always uses the sensor.
 - `fixed_celsius`: 0 to 50 °C
 - `remind_months`: after so many months the calibration of a pH probe is `due` again, 1 to 24, 0 = never
+- `water`: `sea` or `fresh`, it decides with which solutions a calibration starts (7.2)
 
 `GET /api/v1/meter/cal` shows how far a calibration (7.2) is. While none is running, only `state` and `failure` are
 there:
@@ -862,7 +864,7 @@ there:
 
 | Body | |
 |---|---|
-| `{"action": "start", "water": "sea"}` | starts with the points for `sea` (default) or `fresh` water, or with those in `"points": ["mid", "low", "high"]`. `"k": 10` with an EZO EC: cell constant of another probe, 0.1 to 10 |
+| `{"action": "start"}` | starts with the points for the water of the settings, or for the one in `"water": "fresh"`, or with those in `"points": ["mid", "low", "high"]`. `"k": 10` with an EZO EC: cell constant of another probe, 0.1 to 10 |
 | `{"action": "set", "value": 10.06, "celsius": 20}` | value and temperature of the current solution, one of them is enough. `"celsius": null` goes back to the sensor |
 | `{"action": "store"}` | stores the current point. `value` and `celsius` are possible here too. `"force": true` does not wait until the reading stands still |
 | `{"action": "finish"}` | the probe is back in the water |

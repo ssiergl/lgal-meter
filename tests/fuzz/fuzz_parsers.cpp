@@ -102,9 +102,9 @@ void t_config(const Bytes& b) {
 }
 
 std::vector<Bytes> config_seeds() {
-    return {bytes(R"({"temperature_source":"sensor","fixed_celsius":25.00,"remind_months":12})"),
+    return {bytes(R"({"temperature_source":"sensor","fixed_celsius":25.00,"remind_months":12,"water":"sea"})"),
             bytes(R"({"temperature_source":"fixed","fixed_celsius":0})"),
-            bytes(R"({"fixed_celsius":49.995,"remind_months":0})")};
+            bytes(R"({"fixed_celsius":49.995,"remind_months":0,"water":"fresh"})")};
 }
 
 // A calibration with so many of its three points stored

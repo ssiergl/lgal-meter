@@ -528,12 +528,13 @@ static void test_json() {
 }
 
 // The request, or the member that is refused
-static std::string request(const char* body) {
+static std::string request(const char* body, Water water = Water::Sea) {
     lgal::JsonToken tok[24];
     lgal::JsonReader doc;
     CHECK(doc.parse(body, std::strlen(body), tok, 24));
     Request r;
     r.points = 77;
+    r.water = water;
     const char* field = nullptr;
     if (!parse(doc.root(), &r, &field)) {
         CHECK(r.points == 77 && field);
@@ -550,6 +551,9 @@ static std::string request(const char* body) {
 static void test_requests() {
     CHECK(request(R"({"action":"start"})") == "0 points 00 sea value none 0.00 celsius 0 0.00");
     CHECK(request(R"({"action":"start","water":"fresh"})") == "0 points 00 fresh value none 0.00 celsius 0 0.00");
+    // the water of the settings, unless the request has its own
+    CHECK(request(R"({"action":"start"})", Water::Fresh) == "0 points 00 fresh value none 0.00 celsius 0 0.00");
+    CHECK(request(R"({"action":"start","water":"sea"})", Water::Fresh) == "0 points 00 sea value none 0.00 celsius 0 0.00");
     CHECK(request(R"({"action":"start","water":"sea","points":["high","mid","mid"]})") ==
           "0 points 05 sea value none 0.00 celsius 0 0.00");
     CHECK(request(R"({"action":"start","points":["low","dry","single"]})") == "0 points 1a sea value none 0.00 celsius 0 0.00");

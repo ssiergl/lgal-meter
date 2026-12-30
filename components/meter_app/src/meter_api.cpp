@@ -88,6 +88,7 @@ esp_err_t post_cal(httpd_req_t* req) {
     lgal::JsonToken tok[24];
     if (!http::read_json(req, 256, &body, &doc, tok, 24)) return ESP_OK;
     cal::Request r;
+    r.water = config::get().water;
     const char* field = nullptr;
     if (!cal::parse(doc.root(), &r, &field)) return http::send_error(req, "400 Bad Request", "invalid_param", field);
     if (const cal::Error e = cal::request(r); e != cal::Error::None) {

@@ -47,16 +47,13 @@ bool parse_number(const lgal::JsonValue& v, float* out) {
 
 bool parse(const lgal::JsonValue& v, Request* out, const char** field) {
     Request r;
+    r.water = out->water;
     *field = "action";
     if (!parse_action(v["action"], &r.action)) return false;
     *field = "points";
     if (const auto points = v["points"]; points.valid() && !parse_points(points, &r.points)) return false;
     *field = "water";
-    if (const auto water = v["water"]; water.valid()) {
-        if (water.equals("sea")) r.water = Water::Sea;
-        else if (water.equals("fresh")) r.water = Water::Fresh;
-        else return false;
-    }
+    if (const auto water = v["water"]; water.valid() && !config::parse_water(water, &r.water)) return false;
     *field = "k";
     if (const auto k = v["k"]; k.valid() && (!parse_number(k, &r.k) || r.k < 0.1f || r.k > 10)) return false;
     *field = "value";
