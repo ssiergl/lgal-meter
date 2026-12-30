@@ -710,7 +710,7 @@ pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
 
 It comes from `lgal_core` and works as in the Doser: LAN with Wi-Fi as fallback, setup Wi-Fi with wizard, sign-in,
 maintenance page, updates over the network with rollback, time from NTP with the clock module as fallback. Its
-behaviour and its API (`/api/v1/auth`, `system`, `net` and `ota`) are described in the
+behaviour and its API (`/api/v1/auth`, `system`, `net`, `ota` and `mqtt`) are described in the
 [technical documentation of the Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/technical.md#access).
 In the meter:
 
@@ -722,9 +722,10 @@ In the meter:
   module, web server.
 - **Emergency mode:** a device that crashes again and again hardly measures. After three crashes in a row, each less
   than 10 minutes after the start, the meter starts without the network and all that belongs to it (LAN, Wi-Fi, web
-  server, updates) and goes on measuring. After an hour it restarts with the network, at once when the button is held for
-  3 s or after a power cut. If it crashes three times without the network as well, that is not the cause, and it starts
-  with it again. Before the setup there is no emergency mode, as the setup needs the network (`lgal/emergency.h`).
+  server, MQTT, updates) and goes on measuring. After an hour it restarts with the network, at once when the button is
+  held for 3 s or after a power cut. If it crashes three times without the network as well, that is not the cause, and
+  it starts with it again. Before the setup there is no emergency mode, as the setup needs the network
+  (`lgal/emergency.h`).
 - **New firmware** is only kept when the meter can be reached with it and measures, otherwise the previous one comes
   back. A sensor or an EZO that does not answer is no reason for that. While somebody calibrates no update starts
   (`409`, `calibration_running`), and during an update no calibration: an update ends in a restart.
@@ -888,13 +889,38 @@ Planned:
 | GET/PUT | `/api/v1/meter/config` | more settings: rate, limits |
 | POST | `/api/v1/meter/temp/cal` | adjustment of the temperature (offset, optionally slope) |
 
-### WebSocket `/api/v1/ws` (planned)
+### WebSocket `/api/v1/ws`
 
-Live values and progress of the calibration wizard.
+It comes from the core and so far only has the time. Planned: live values and progress of the calibration wizard.
 
-### MQTT / Home Assistant (planned)
+### MQTT / Home Assistant
 
-- As in the Doser: sensors for pH, temperature, slope, days since the calibration and alarm state.
+With a broker in the settings (`PUT /api/v1/mqtt`, later in the web UI) the meter announces itself in Home Assistant.
+So far it has what every LGAL device has there (`lgal/ha.h` in the core): alarm, warning, supply voltage and the update
+of the firmware. The topics lie below `lg-aquatic-life/meter/lgal-meter-ph-xxxx`, unless the settings name another base
+topic:
+
+| Topic | Content |
+|---|---|
+| `<base>/status` | `online` or `offline` |
+| `<base>/state` | `{"critical": false, "warning": true, "conditions": ["probe_no_ezo"], "supply_v": 23.9}` |
+| `<base>/update` | installed and newest version, progress of an update |
+| `<base>/update/set` | `install` starts the update, if the settings allow control over MQTT |
+
+`critical` and `warning` are what the status light shows (7.7), except that only the light shows a missing network.
+`conditions` says why:
+
+| Condition | Meaning |
+|---|---|
+| `supply_missing` | no 12–24 V supply. So far the only alarm, all others are warnings |
+| `supply_low` | supply below 10 V |
+| `rtc_fault`, `time_invalid` | the clock module does not answer, there is no valid time |
+| `probe_uncalibrated`, `probe_implausible`, `probe_wrong_ezo`, `probe_no_ezo` | state of the probe (7.1) |
+| `temperature_no_sensor`, `temperature_implausible`, `temperature_no_converter` | state of the temperature (7.5) |
+
+Planned:
+
+- pH or conductivity and salinity, temperature, condition of the probe, the last and the next calibration.
 - `lgal_ha` gets its own device module, next to `doser.py` and `doser_entities.py`.
 
 ## 9. Web UI (planned)
@@ -921,7 +947,7 @@ Live values and progress of the calibration wizard.
 | Device | what makes the device. Not in the core, not even as an option | EZO, PT-1000, measuring, calibrating, limits, history, pictures with readings; in the Doser pumps, dosing and schedules |
 
 Every device uses all that the core has, so MQTT with Home Assistant as well. Only the optional parts are a matter of
-choice. In the meter MQTT (8) and the web UI (9) are still to come.
+choice. In the meter the web UI (9) is still to come.
 
 Parts move into the core only when a device really needs them there. Later perhaps: a KiCad library of the base.
 
@@ -943,7 +969,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          submodule lgal-core
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH and conductivity, temperature, calibrating, settings, REST; planned: alarms, history, MQTT
+│  ├─ meter_app/          pH and conductivity, temperature, calibrating, settings, alarms, REST; planned: limits, history
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              texts of the meter for the pages of the core; planned: pages of its own
 ├─ brand/                 submodule lgal-brand: logo and shared web design

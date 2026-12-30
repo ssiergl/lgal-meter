@@ -5,8 +5,8 @@
 
 Meter for aquariums ("LG Aquatic Life") for pH, conductivity / salinity or temperature only: one
 board, three devices. Board v1.0 (12/2026) is designed, not built. The firmware has its base (network,
-web pages, updates, clock, supply), measures pH or conductivity and the temperature and leads through
-calibrating; MQTT with Home Assistant, web UI and display follow.
+web pages, updates, clock, supply, MQTT), measures pH or conductivity and the temperature and leads
+through calibrating; the readings in Home Assistant, web UI and display follow.
 This file describes the **hardware as designed**. The reasons behind it and the plan for the firmware
 are in [docs/technical.md](docs/technical.md), the source of truth for decisions. If something is
 unclear, ask – do not guess.

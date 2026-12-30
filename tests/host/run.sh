@@ -48,4 +48,5 @@ suite probe meter_app/src/probe.cpp meter_app/src/probe_core.cpp meter_app/src/c
 suite condition meter_app/src/condition.cpp meter_app/src/condition_core.cpp meter_app/src/state_json.cpp \
     meter_app/src/cal_core.cpp meter_app/src/cal_json.cpp meter_app/src/probe_core.cpp meter_app/src/temperature_core.cpp \
     meter_hal/src/ezo_core.cpp lgal_core/src/json.cpp lgal_core/src/json_reader.cpp
+suite alarms meter_app/src/alarms.cpp meter_app/src/probe_core.cpp meter_app/src/temperature_core.cpp
 suite config meter_app/src/config.cpp meter_app/src/config_core.cpp lgal_core/src/json.cpp lgal_core/src/json_reader.cpp

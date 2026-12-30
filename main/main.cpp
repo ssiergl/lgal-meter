@@ -15,6 +15,7 @@
 #include "lgal/start.h"
 #include "lgal/supply.h"
 #include "lgal/timesync.h"
+#include "meter/alarms.h"
 #include "meter/cal.h"
 #include "meter/config.h"
 #include "meter/meter_api.h"
@@ -31,16 +32,14 @@ bool may_update(std::string& reason) {
     return false;
 }
 
-void update_status_light() {
-    using Supply = lgal::supply::State;
-    const Supply supply = lgal::supply::state();
+// The light, and the same in Home Assistant
+void report() {
     const auto time = lgal::timesync::status();
-    // without the supply the clock module is off, not faulty
-    const bool clock = time.valid && (time.rtc_ok || supply == Supply::Missing);
     const meter::probe::State probe = meter::probe::status().state;
-    const bool reading = !meter::temperature::is_fault(meter::temperature::status().state) && !meter::probe::is_fault(probe);
     lgal::led::set(lgal::led::State::Service, probe == meter::probe::State::Calibrating);
-    lgal::start::status_light(supply == Supply::Missing, supply == Supply::Low || !clock || !reading);
+    const meter::alarms::Output now = meter::alarms::evaluate(
+        {lgal::supply::state(), time.valid, time.rtc_ok, probe, meter::temperature::status().state});
+    lgal::start::status_light(now.critical, now.warning, now.conditions);
 }
 }  // namespace
 
@@ -61,6 +60,7 @@ extern "C" void app_main(void) {
     // Without a network (it does not start, emergency mode) the meter goes on measuring
     lgal::start::network();
     lgal::start::time_sync();
+    lgal::start::mqtt({.product = "LGAL Meter"});
     if (const httpd_handle_t server = lgal::start::web_server()) {
         webui::add_texts();
         meter::api::register_handlers(server);
@@ -72,7 +72,7 @@ extern "C" void app_main(void) {
     lgal::start::ready();
     for (;;) {
         lgal::start::poll(meter::cal::busy());
-        update_status_light();
+        report();
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
