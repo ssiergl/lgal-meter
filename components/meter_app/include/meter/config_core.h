@@ -9,6 +9,7 @@
 
 #include "lgal/json.h"
 #include "lgal/json_reader.h"
+#include "meter/variant.h"
 
 namespace meter::config {
 
@@ -16,17 +17,16 @@ namespace meter::config {
 enum class Source : uint8_t { Sensor, Fixed };
 
 struct Config {
-    bool temperature_only = false;  // LGAL Meter Temp: there is no EZO
     Source source = Source::Sensor;
-    float fixed_celsius = 25;       // for Source::Fixed, and when the sensor fails
-    uint8_t remind_months = 12;     // to calibrate a pH probe again, 0 = no reminder
+    float fixed_celsius = 25;    // for Source::Fixed, and when the sensor fails
+    uint8_t remind_months = 12;  // to calibrate a pH probe again, 0 = no reminder
 };
 
 inline constexpr float kMinCelsius = 0, kMaxCelsius = 50;
 inline constexpr int kMaxMonths = 24;
 
-constexpr bool uses_probe(const Config& c) { return !c.temperature_only; }
-constexpr bool uses_sensor(const Config& c) { return c.temperature_only || c.source == Source::Sensor; }
+// Without an EZO the temperature is all there is to measure, whatever the source says
+constexpr bool uses_sensor(const Config& c, Variant v) { return v == Variant::Temp || c.source == Source::Sensor; }
 
 bool valid(const Config& c);
 // Applies the members present in v onto *out (start with the current settings). On failure *out

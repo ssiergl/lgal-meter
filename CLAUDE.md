@@ -37,6 +37,8 @@ Ethernet, I²C, light, button and supply sense use the **same GPIOs as the LGAL 
 | LGAL Meter EC | EZO EC | all |
 | LGAL Meter Temp | none | without the EZO channel, except R106 |
 
+The firmware is the same for all three. Which one a device is gets stored over USB (`tools/provision.py --kind`).
+
 ---
 
 ## 2. ESP32-S3 pin assignment

@@ -11,6 +11,7 @@
 
 using namespace meter::config;
 using flashsim::g_flash;
+using meter::Variant;
 
 static int g_checks = 0, g_fail = 0;
 #define CHECK(cond)                                                          \
@@ -45,24 +46,22 @@ static std::string put(const char* body, Config c = {}) {
 
 static void test_json() {
     std::printf("Settings: JSON\n");
-    const char* defaults = R"({"temperature_only":false,"temperature_source":"sensor","fixed_celsius":25.00,"remind_months":12})";
+    const char* defaults = R"({"temperature_source":"sensor","fixed_celsius":25.00,"remind_months":12})";
     CHECK(json({}) == defaults && put("{}") == defaults && put(R"({"unknown":1})") == defaults);
-    CHECK(put(R"({"temperature_only":true})") ==
-          R"({"temperature_only":true,"temperature_source":"sensor","fixed_celsius":25.00,"remind_months":12})");
+    CHECK(put(R"({"temperature_source":"fixed"})") ==
+          R"({"temperature_source":"fixed","fixed_celsius":25.00,"remind_months":12})");
     // members that are not given keep their value
-    CHECK(put(R"({"fixed_celsius":24.5})", {true, Source::Fixed, 20, 3}) ==
-          R"({"temperature_only":true,"temperature_source":"fixed","fixed_celsius":24.50,"remind_months":3})");
-    CHECK(put(defaults, {true, Source::Fixed, 20}) == defaults);
+    CHECK(put(R"({"fixed_celsius":24.5})", {Source::Fixed, 20, 3}) ==
+          R"({"temperature_source":"fixed","fixed_celsius":24.50,"remind_months":3})");
+    CHECK(put(defaults, {Source::Fixed, 20}) == defaults);
     CHECK(put(R"({"fixed_celsius":0})").find("0.00") != std::string::npos);
     CHECK(put(R"({"fixed_celsius":50.00})").find("50.00") != std::string::npos);
     CHECK(put(R"({"remind_months":0})").find("\"remind_months\":0}") != std::string::npos);
     CHECK(put(R"({"remind_months":24})").find("\"remind_months\":24}") != std::string::npos);
 
     CHECK(put("[]") == "body" && put("true") == "body");
-    for (const char* v : {"1", "\"true\"", "null"})
-        CHECK(put((std::string(R"({"fixed_celsius":20,"temperature_only":)") + v + "}").c_str()) == "temperature_only");
     for (const char* v : {"\"last\"", "\"\"", "0", "null"})
-        CHECK(put((std::string(R"({"temperature_source":)") + v + "}").c_str()) == "temperature_source");
+        CHECK(put((std::string(R"({"fixed_celsius":20,"temperature_source":)") + v + "}").c_str()) == "temperature_source");
     for (const char* v : {"-0.01", "50.01", "\"25\"", "1e1", "null", "99999999999999"})
         CHECK(put((std::string(R"({"fixed_celsius":)") + v + "}").c_str()) == "fixed_celsius");
     for (const char* v : {"-1", "25", "268", "1.5", "\"12\"", "null"})
@@ -70,23 +69,22 @@ static void test_json() {
 }
 
 static void test_use() {
-    CHECK(uses_probe({}) && uses_sensor({}));
-    CHECK(uses_probe({false, Source::Fixed, 25}) && !uses_sensor({false, Source::Fixed, 25}));
-    CHECK(!uses_probe({true, Source::Sensor, 25}) && uses_sensor({true, Source::Sensor, 25}));
-    CHECK(uses_sensor({true, Source::Fixed, 25}));  // something has to be measured
+    for (const Variant v : {Variant::Unknown, Variant::Ph, Variant::Ec})
+        CHECK(uses_sensor({}, v) && !uses_sensor({Source::Fixed, 25}, v));
+    CHECK(uses_sensor({}, Variant::Temp) && uses_sensor({Source::Fixed, 25}, Variant::Temp));
 }
 
 static void test_flash() {
     std::printf("Settings: flash\n");
-    const std::string defaults = json({}), other = json({true, Source::Fixed, 18.25f, 6});
+    const std::string defaults = json({}), other = json({Source::Fixed, 18.25f, 6});
     init();  // nothing stored yet
     CHECK(json(get()) == defaults && g_flash.empty());
-    CHECK(set({true, Source::Fixed, 18.25f, 6}) == ESP_OK && json(get()) == other);
+    CHECK(set({Source::Fixed, 18.25f, 6}) == ESP_OK && json(get()) == other);
     init();  // after a restart
     CHECK(json(get()) == other);
 
-    CHECK(set({false, Source::Sensor, 51}) == ESP_ERR_INVALID_ARG && json(get()) == other);
-    CHECK(set({false, Source::Sensor, 25, 25}) == ESP_ERR_INVALID_ARG && json(get()) == other);
+    CHECK(set({Source::Sensor, 51}) == ESP_ERR_INVALID_ARG && json(get()) == other);
+    CHECK(set({Source::Sensor, 25, 25}) == ESP_ERR_INVALID_ARG && json(get()) == other);
     flashsim::g_full = true;
     CHECK(set({}) == ESP_FAIL && json(get()) == other);  // not stored: not used either
     flashsim::g_full = false;

@@ -31,7 +31,7 @@ void Filter::found(ezo::Kind kind, int points) {
     faults_ = 0;
     value_.clear();
     salinity_.clear();
-    state_ = kind == ezo::Kind::Other ? State::WrongEzo : State::Starting;
+    state_ = State::Starting;
 }
 
 void Filter::add(const ezo::Reading& r) {
@@ -58,7 +58,7 @@ void Filter::fault(State s) {
 }
 
 void Compensation::update(const config::Config& c, bool valid, float celsius, uint32_t now_ms) {
-    if (!config::uses_sensor(c)) {
+    if (c.source == config::Source::Fixed) {
         source_ = Source::Fixed;
     } else if (valid) {
         celsius_ = celsius;

@@ -25,6 +25,7 @@
 #include "meter/temperature.h"
 
 using namespace meter::probe;
+using meter::Variant;
 using meter::ezo::Kind;
 using Source = Compensation::Source;
 namespace cal = meter::cal;
@@ -84,10 +85,31 @@ static void test_filter() {
     Filter none;
     none.lost();  // at once: the search takes long enough
     CHECK(none.state() == State::NoEzo);
-    f.found(Kind::Other, 0);
+    f.wrong();  // at once as well
     CHECK(f.state() == State::WrongEzo);
     f.lost();
     CHECK(f.state() == State::NoEzo);
+    f.found(Kind::Ec, 2);
+    good(f, {1413, 1413, 1413, 1413});
+    CHECK(f.state() == State::Ok);
+    f.wrong();
+    CHECK(f.state() == State::WrongEzo);
+    f.found(Kind::Ec, 2);  // nothing is left of the one before
+    CHECK(f.state() == State::Starting && f.value() == 0);
+}
+
+static void test_variant() {
+    using meter::fits, meter::variant_of;
+    CHECK(variant_of("ph") == Variant::Ph && variant_of("ec") == Variant::Ec && variant_of("temp") == Variant::Temp);
+    for (const char* none : {"", "p", "pH", "phx", "orp"}) CHECK(variant_of(none) == Variant::Unknown);
+    const struct {
+        Variant variant;
+        bool ph, ec;
+    } kFits[] = {{Variant::Unknown, true, true}, {Variant::Ph, true, false}, {Variant::Ec, false, true}, {Variant::Temp, false, false}};
+    for (const auto& f : kFits) {
+        CHECK(fits(f.variant, Kind::Ph) == f.ph && fits(f.variant, Kind::Ec) == f.ec);
+        CHECK(!fits(f.variant, Kind::Other) && !fits(f.variant, Kind::None));
+    }
 }
 
 static void test_plausible() {
@@ -192,6 +214,11 @@ static void test_json() {
     s.state = State::WrongEzo;
     s.ezo = {Kind::Other, "1.5"};
     CHECK(json(s) == R"({"probe":{"state":"wrong_ezo","kind":"other","firmware":"1.5"}})");
+    for (const Kind kind : {Kind::Ph, Kind::Ec}) {  // one for the other variant: nothing of it counts
+        s.ezo = {kind, "2.16"};
+        CHECK(json(s) == std::string(R"({"probe":{"state":"wrong_ezo","kind":")") + ezo::kind_name(kind) +
+                             R"(","firmware":"2.16"}})");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -207,12 +234,14 @@ static double g_next_at = 0;
 static TaskFunction_t g_task = nullptr;
 static temperature::Status g_sensor;
 static meter::config::Config g_config;
+static Variant g_variant = Variant::Unknown;
 static lgal::timesync::Status g_time{};
 static bool g_updating = false;
 
 namespace meter {
 temperature::Status temperature::status() { return g_sensor; }
 config::Config config::get() { return g_config; }
+Variant variant() { return g_variant; }
 }  // namespace meter
 lgal::timesync::Status lgal::timesync::status() { return g_time; }
 bool lgal::ota::in_progress() { return g_updating; }
@@ -250,8 +279,10 @@ static void test_task() {
     std::printf("Probe: task\n");
     auto& ph = ezosim::g_ezo;
     CHECK(status().state == State::Off);
-    start();
-    CHECK(g_task && status().state == State::Starting && status().ezo.kind == Kind::None);
+    g_variant = Variant::Temp;  // nobody looks for an EZO
+    CHECK(start() && !g_task && status().state == State::Off);
+    g_variant = Variant::Unknown;
+    CHECK(start() && g_task && status().state == State::Starting && status().ezo.kind == Kind::None);
 
     static int readings = 0, written = 0;
     ph.plugged_in = false;
@@ -334,15 +365,11 @@ static void test_task() {
          }},
         {20, [&] {
              CHECK(status().state == State::WrongEzo && status().ezo.kind == Kind::Other);
-             g_config.temperature_only = true;  // nothing is reported, and nobody asks the EZO
+             ph.plugged_in = false;
          }},
-        {5, [&] {
-             CHECK(status().state == State::Off && status().ezo.kind == Kind::None);
-             ph.last_command = "";
-         }},
-        {20, [&] {
-             CHECK(status().state == State::Off && ph.last_command.empty());
-             g_config = {false, meter::config::Source::Fixed, 21};
+        {10, [&] {
+             CHECK(status().state == State::NoEzo && status().ezo.kind == Kind::None);  // it was of no use
+             g_config = {meter::config::Source::Fixed, 21};
              ph = ezosim::Circuit{};
              ph.power_on();
          }},
@@ -350,19 +377,41 @@ static void test_task() {
              CHECK(shows(State::Uncalibrated, 7.5) && near(ph.temperature, 21) && status().source == Source::Fixed);
              g_config = {};
          }},
-        {5, [&] {
-             CHECK(status().source == Source::Sensor);
-             g_config.temperature_only = true;
-         }},
-        {5, [&] {
-             ph = ezosim::Circuit{};  // meanwhile another one: it is looked for again
-             ph.type = "EC";
-             ph.value = 1413;
-             ph.power_on();
-             g_config = {};
-         }},
-        {20, [&] { CHECK(status().ezo.kind == Kind::Ec && shows(State::Uncalibrated, 1413)); }},
+        {5, [&] { CHECK(status().source == Source::Sensor); }},
     });
+
+    // An LGAL Meter pH and an LGAL Meter EC with the EZO of the other one, then with the right one
+    for (const Variant v : {Variant::Ph, Variant::Ec}) {
+        g_variant = v;
+        const Kind right = v == Variant::Ph ? Kind::Ph : Kind::Ec, wrong = v == Variant::Ph ? Kind::Ec : Kind::Ph;
+        const auto plug_in = [&](Kind kind) {
+            ph = ezosim::Circuit{};
+            ph.type = kind == Kind::Ph ? "pH" : "EC";
+            ph.value = kind == Kind::Ph ? 8.2f : 1413;
+            ph.points = 2;
+            ph.power_on();
+        };
+        plug_in(wrong);
+        play({
+            {20, [&] {
+                 CHECK(status().state == State::WrongEzo && status().ezo.kind == wrong && ph.readings == 0);
+                 CHECK(status().points == 0 && !status().has_slope && status().k == 0);
+                 CHECK(cal::request({.action = cal::Request::Action::Start}) == cal::Error::NoEzo);
+                 CHECK(cal::request({.action = cal::Request::Action::Clear}) == cal::Error::NoEzo);
+                 ph.plugged_in = false;
+             }},
+            {10, [&] {
+                 CHECK(status().state == State::NoEzo && status().ezo.kind == Kind::None);
+                 plug_in(right);
+             }},
+            {20, [&] {
+                 CHECK(shows(State::Ok, right == Kind::Ph ? 8.2 : 1413) && status().ezo.kind == right && status().points == 2);
+                 ph.plugged_in = false;
+             }},
+            {10, [&] { CHECK(status().state == State::NoEzo && status().ezo.kind == right); }},
+        });
+    }
+    g_variant = Variant::Unknown;
 
     // an hour with noise on the line, about one byte of 500 is wrong: readings are lost or have a
     // wrong digit, the value stays. In the middle of it the tick counter starts again at 0, as it
@@ -500,12 +549,9 @@ static void test_calibrating() {
              CHECK(condition::records().count == 1);
          }},
 
-        // one point again. The settings say in between that there is no EZO: it is finished first.
+        // one point again
         {1, [&] { CHECK(start_cal(high) == Error::None); }},
-        {8, [&] {
-             g_config.temperature_only = true;
-             dip(10, 25);
-         }},
+        {8, [&] { dip(10, 25); }},
         {90, [&] { CHECK(store(10) == Error::None); }},
         {8, [&] {
              CHECK(is(CalState::Done) && status().state == State::Calibrating && condition::records().count == 2);
@@ -514,8 +560,7 @@ static void test_calibrating() {
              g_time.valid = false;
          }},
         {4, [&] {
-             CHECK(status().state == State::Off && start_cal(0) == Error::NoEzo);
-             g_config = {};
+             CHECK(is(CalState::Idle) && status().state == State::Starting);
              dip(8.2, 25);
          }},
         {40, [&] {
@@ -547,18 +592,16 @@ static void test_calibrating() {
     CHECK(ask(Action::Cancel) == Error::None);  // it is forgotten with the restart
     CHECK(condition::records().count == 2);
     flashsim::g_flash.erase("cal_records");
+    g_variant = Variant::Temp;  // without an EZO for a while: the old calibration waits for it
+    CHECK(start() && pending());
+    g_variant = Variant::Unknown;
     start();
     CHECK(condition::records().count == 0);  // what is in the flash counts
     CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::Starting);
     play({
         {10, [&] {
              CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::NoEzo && !cal::busy());
-             CHECK(ask(Action::Cancel) == Error::Busy && start_cal(0) == Error::Running);
-             g_config.temperature_only = true;  // perhaps there is none any more
-         }},
-        {10, [&] {
-             CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::Off && pending());
-             g_config = {};
+             CHECK(ask(Action::Cancel) == Error::Busy && start_cal(0) == Error::Running && pending());
              dip(8.2, 25);
              ph.plugged_in = true;
              ph.power_on();
@@ -568,7 +611,8 @@ static void test_calibrating() {
              CHECK(shows(State::Ok, 8.29) && status().points == 2);
              CHECK(start_cal(0) == Error::None);
          }},
-        // the same with an EZO for something else afterwards: it does not get it
+        // the same with an EZO for something else afterwards: it does not get it, and an LGAL Meter pH
+        // waits for the right one
         {8, [&] { dip(7, 25); }},
         {90, [&] { CHECK(store(7) == Error::None); }},
         {8, [&] {
@@ -580,6 +624,11 @@ static void test_calibrating() {
              ph = ezosim::Circuit{};
              ph.type = "EC";
              ph.power_on();
+             g_variant = Variant::Ph;
+         }},
+        {15, [&] {
+             CHECK(is(CalState::Restoring) && pending() && status().ezo.kind == Kind::Ec);
+             g_variant = Variant::Unknown;
          }},
         {15, [&] {
              CHECK(is(CalState::Idle, Failure::NotRestored) && !pending() && ph.last_command.find("Import") == std::string::npos);
@@ -858,6 +907,7 @@ static void test_calibrating_ec() {
 
 int main() {
     test_filter();
+    test_variant();
     test_plausible();
     test_names();
     test_compensation();

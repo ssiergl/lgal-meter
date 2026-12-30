@@ -40,7 +40,7 @@ void task(void*) {
     Filter filter;
     bool answers = false;
     for (;;) {
-        if (!config::uses_sensor(config::get())) {
+        if (!config::uses_sensor(config::get(), variant())) {
             filter = {};
             publish(State::Off, pt1000::kUnknown);
             vTaskDelay(kRetry);

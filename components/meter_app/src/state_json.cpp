@@ -58,12 +58,13 @@ void write_probe(lgal::Json& j, const probe::Status& s, const Calibration& c) {
         if (known) j.kv(key, static_cast<double>(v), decimals);
         else j.null(key);
     };
-    if (s.ezo.kind == ezo::Kind::Ph) value("ph", s.value.value, 3);
-    if (s.ezo.kind == ezo::Kind::Ec) {
+    const bool usable = s.state != probe::State::WrongEzo;
+    if (usable && s.ezo.kind == ezo::Kind::Ph) value("ph", s.value.value, 3);
+    if (usable && s.ezo.kind == ezo::Kind::Ec) {
         value("us_cm", s.value.value, ezo::decimals(s.value.value));
         value("psu", s.value.salinity, 2);
     }
-    if (s.ezo.kind != ezo::Kind::Other) {
+    if (usable) {
         write_condition_name(j, s.has_slope, s.slope);
         j.obj("calibration").kv("points", s.points);
         write_utc(j, "calibrated_at", c.at);

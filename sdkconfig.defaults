@@ -8,9 +8,11 @@
 # ---------------------------------------------------------------------------
 CONFIG_IDF_TARGET="esp32s3"
 
-# Device identity in lgal_core: host name lgal-meter-xxxx, MQTT namespace
-# lg-aquatic-life/meter/…, mDNS service name until the device has a name
+# Device identity in lgal_core: host name lgal-meter-ph-xxxx, MQTT namespace
+# lg-aquatic-life/meter/…, mDNS service name until the device has a name.
+# tools/provision.py --kind stores which of the three devices it is
 CONFIG_LGAL_DEVICE_TYPE="meter"
+CONFIG_LGAL_DEVICE_KINDS="ph=pH,ec=EC,temp=Temp"
 CONFIG_LGAL_PRODUCT_NAME="LG Aquatic Life Meter"
 
 # The SPI lines to the W5500 are up to 10 cm long on board m1v1 (default 20 MHz): stay at

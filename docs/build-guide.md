@@ -85,7 +85,7 @@ An LGAL Meter Temp has no EZO, and these parts are left out: R101–R105, C101�
 U104, PS101, J101, the socket strips of U103 and the IC sockets of U101 and U104. **R106 stays fitted**,
 it keeps the input GPIO 5 at a fixed level. The enclosure is the same; a small second cover
 (`cover_probe`) closes the PROBE opening. A temperature device can be extended later by soldering in the
-missing parts and taking this cover out.
+missing parts, taking this cover out and [storing the new variant](#5-flashing-and-provisioning-the-firmware).
 
 ### Example: article numbers at Reichelt
 
@@ -265,13 +265,18 @@ two ways:
    idf.py -p /dev/cu.usbmodem* flash
    ```
 
-3. Provision. This writes the device secret and shows the values for the rating plate:
+3. Provision. This writes the device secret, stores which of the three devices it is, and shows the values for the
+   rating plate. `--kind` is `ph`, `ec` or `temp`:
 
    ```bash
-   python3 tools/provision.py -p /dev/cu.usbmodem*
+   python3 tools/provision.py -p /dev/cu.usbmodem* --kind ph
    ```
 
    The values can be computed again from the MAC address at any time (`tools/ap_password.py <MAC> --engineering`).
+
+**To make another device of it later**, such as an LGAL Meter EC instead of pH, run step 3 again with the other
+`--kind`. Nothing has to be flashed. The settings stay, with the same `factory.secret` the passwords too. Only the host
+name changes.
 
 **B – without a master (single device):** at the first start the device creates a random secret itself and shows
 **device password and engineering key exactly once** on the serial console. So that this output is not lost, the
@@ -287,6 +292,9 @@ idf.py -p /dev/cu.usbmodem* monitor
 
 The monitor restarts the board, the values appear at the first start. Write both down at once: nobody can compute
 them again. Provisioning by way A replaces them later.
+
+This way the device does not know which of the three it is. It works with the EZO that it finds, its host name is
+`lgal-meter-xxxx`, and it always reports a missing EZO. So an LGAL Meter Temp needs way A.
 
 Afterwards write the device password and the name of the setup Wi-Fi (`LG-Aquatic-Life-Setup-XXXX`) on the
 **rating plate**. Keep the engineering key separately; it does not belong on the rating plate.
@@ -318,9 +326,9 @@ Afterwards write the device password and the name of the setup Wi-Fi (`LG-Aquati
 
 Steps 1, 4 and 5 need parts of the firmware that do not exist yet. Planned order:
 
-1. **What is connected:** set "temperature only" for an LGAL Meter Temp, and a fixed temperature for a device without
-   a PT-1000. Otherwise the meter reports the missing part as a fault, and the light stays yellow. So far this only
-   works through the API ([settings](technical.md#8-interfaces)), later in the web UI.
+1. **Without a PT-1000:** set a fixed temperature. Otherwise the meter reports the missing sensor as a fault, and the
+   light stays yellow. So far this only works through the API ([settings](technical.md#8-interfaces)), later in the web
+   UI.
 2. **Temperature:** first with fixed resistors instead of the PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25.7 °C,
    0.1 %), then with the PT-1000 against a reference thermometer. The value is in
    `http://<device>/api/v1/meter/state` after signing in.

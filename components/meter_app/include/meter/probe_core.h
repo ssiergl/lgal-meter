@@ -20,13 +20,13 @@ enum class State : uint8_t {
     Ok,
     Uncalibrated,  // there is a value, but the EZO has not been calibrated: do not trust it
     Implausible,   // no value of a probe in water: not connected, dry or broken
-    WrongEzo,      // the EZO is made for something else than pH or conductivity
+    WrongEzo,      // the EZO is not the one for this device (variant.h)
     NoEzo,         // no EZO answers
 };
 
 // "off", "starting", "calibrating", "ok", "uncalibrated", "implausible", "wrong_ezo", "no_ezo"
 const char* state_name(State s);
-constexpr bool has_ezo(State s) { return s != State::Off && s < State::WrongEzo; }  // one for pH or conductivity
+constexpr bool has_ezo(State s) { return s != State::Off && s < State::WrongEzo; }  // one that it can use
 constexpr bool has_value(State s) { return s == State::Ok || s == State::Uncalibrated; }
 constexpr bool is_fault(State s) { return s >= State::Uncalibrated; }
 
@@ -44,6 +44,7 @@ public:
     void add(const ezo::Reading& r);
     void failed();  // it gave no usable answer
     void lost();    // no EZO found
+    void wrong() { state_ = State::WrongEzo; }  // one was found that is not for this device
 
     State state() const { return state_; }
     float value() const { return value_.value(); }  // these two only with has_value()

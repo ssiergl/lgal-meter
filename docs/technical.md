@@ -43,8 +43,8 @@ Atlas Scientific Gen 3 Industrial pH Probe with PT-1000.
   socket strip, no partial assembly (6.8).
 - **Three devices from one board:** pH, conductivity / salinity or temperature only. Only the EZO
   and the fitted parts differ (6.9). The nets of the EZO channel have neutral names.
-- **Name: LGAL Meter**, by variant "LGAL Meter pH", "LGAL Meter EC" or "LGAL Meter Temp". Board ID
-  `m1v1`.
+- **Name: LGAL Meter**, by variant "LGAL Meter pH", "LGAL Meter EC" or "LGAL Meter Temp". The host name tells
+  the variant too: `lgal-meter-ph-xxxx`. It is stored over USB and can be changed later (6.9). Board ID `m1v1`.
 - **Supply 12–24 V** through the Recom regulators, as in the Doser (6.1).
 - **Display on the device:** 3.5" IPS TFT (ST7796S, SPI) with value, temperature, state, 24-hour chart
   and calibration guide (6.5, 7.6).
@@ -478,10 +478,15 @@ openings differ.
 | **LGAL Meter Temp** (temperature only) | none | without the EZO channel | PT-1000 at TEMP | `cover_terminal`, and `cover_probe` in the PROBE opening |
 
 - **Left out for temperature only:** see the [build guide](build-guide.md#temperature-only). **R106 stays
-  fitted.** It holds GPIO 5 at 3.3 V, otherwise the input would be open. The firmware is the same, the setting
-  `temperature_only` (section 8) tells it that there is no EZO.
-- From pH to conductivity: swap EZO and probe, calibrate again. A temperature device can be extended to
-  a pH or conductivity device by soldering in the parts and taking out the cover of the PROBE opening.
+  fitted.** It holds GPIO 5 at 3.3 V, otherwise the input would be open.
+- **The firmware is the same for all three.** `tools/provision.py --kind ph` (or `ec`, `temp`) stores over USB which
+  one a device is, together with its secret. Its names follow from that (7.7), and which EZO belongs to it (7.1).
+  Updates and the factory reset leave it alone.
+- **Changing it later:** the same command with the other variant, there is no need to flash anything. The settings
+  stay, with the same manufacturer master the passwords too. The host name changes, and Home Assistant takes the meter
+  for a new device: the old one can be deleted there.
+- From pH to conductivity: swap EZO and probe, store the new variant, calibrate. A temperature device can be
+  extended to a pH or conductivity device by soldering in the parts and taking out the cover of the PROBE opening.
 
 ## 7. Firmware
 
@@ -490,9 +495,10 @@ the temperature is measured (7.5). 7.4 and 7.6 are planned.
 
 ### 7.1 Measuring
 
-- **Variant (6.9):** the firmware asks with `i` whether an EZO pH or an EZO EC is plugged in. If none answers, it
-  reports a fault and goes on looking. In an LGAL Meter Temp the setting `temperature_only` (section 8) turns this
-  off. It is not concluded from a missing answer, otherwise a defective EZO would look like a missing one.
+- **Variant (6.9):** the firmware asks the EZO with `i` what it is made for, and only uses the one that belongs to
+  the variant of the device. If none answers, it reports a fault and goes on looking. An LGAL Meter Temp does not look
+  for one. That is not concluded from a missing answer, otherwise a defective EZO would look like a missing one. A
+  device without a stored variant works with the EZO that it finds.
 - **Connection:** UART through the optocouplers. An EZO is delivered with 9600 baud, before its firmware 1.5
   (2014) with 38400. The firmware tries both and sets 9600 (`Baud,9600`, in old versions `Serial,9600`). Then it
   switches off the readings that the EZO sends every second by itself (`C,0`), and an EZO EC gives conductivity and
@@ -516,9 +522,9 @@ the temperature is measured (7.5). 7.4 and 7.6 are planned.
   | `calibrating` | the probe is not in the water of the tank (7.2), so there is no value |
   | `uncalibrated` | there is a value, but the EZO has not been calibrated: do not rely on it |
   | `implausible` | pH below 2 or above 12, or conductivity 0: probe not connected, dry or broken. The input of an EZO pH without a probe is open and can also show an ordinary value, so this does not find every missing probe |
-  | `wrong_ezo` | the EZO is made for something else, such as ORP |
+  | `wrong_ezo` | the EZO does not belong to this variant: an EZO EC in an LGAL Meter pH, or one for something else, such as ORP |
   | `no_ezo` | no EZO answers |
-  | `off` | not measured: no 12–24 V supply, or `temperature_only` is set |
+  | `off` | not measured: no 12–24 V supply, or an LGAL Meter Temp |
 
 - **Planned:** a hint while the value still moves. Published e.g. every 10–60 s (adjustable) and at once when a limit
   is violated.
@@ -708,6 +714,9 @@ behaviour and its API (`/api/v1/auth`, `system`, `net` and `ota`) are described 
 [technical documentation of the Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/technical.md#access).
 In the meter:
 
+- **Names:** the host name is `lgal-meter-ph-xxxx`, by variant (6.9) with `ec` or `temp`, and `xxxx` from the MAC
+  address, until the device gets a name of its own in the settings. The variant is also part of the model name ("LGAL
+  Meter pH"), and `GET /api/v1/system/info` gives it as `kind`. Without a stored variant it is `lgal-meter-xxxx`.
 - **Start:** its steps are those of every LGAL device (`lgal/start.h` in the core), `main/main.cpp` puts those of the
   meter in between. A part that does not start is only missing and the meter measures without it: LAN or Wi-Fi, clock
   module, web server.
@@ -766,7 +775,8 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
 ```
 
 - `state`: see 7.1 and 7.5
-- `kind`: `ph`, `ec` or `other` (`wrong_ezo`). It is `null` until an EZO has been found, then the rest is missing.
+- `kind`: what the EZO is made for, `ph`, `ec` or `other`. It is `null` until one has been found, then the rest is
+  missing. With `wrong_ezo` only `firmware` follows.
 - `ph`: with an EZO EC `us_cm` (conductivity in µS/cm) and `psu` (salinity) are there instead.
 - `condition`: rating of the pH probe (7.3), `null` with an EZO EC or without a calibration
 - `calibration`: how many points the EZO has, when that was done (UTC in seconds, `null` if not known) and whether it is
@@ -798,12 +808,11 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
 `GET /api/v1/meter/config` gives the settings. `PUT` changes those that are in its body and gives back all of them:
 
 ```json
-{"temperature_only": false, "temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12}
+{"temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12}
 ```
 
-- `temperature_only`: `true` in an LGAL Meter Temp, it does not look for an EZO.
 - `temperature_source`: where the EZO gets the temperature of the water from, `sensor` (PT-1000) or `fixed` (5.3).
-  With `temperature_only` the sensor is always used.
+  An LGAL Meter Temp always uses the sensor.
 - `fixed_celsius`: 0 to 50 °C
 - `remind_months`: after so many months the calibration of a pH probe is `due` again, 1 to 24, 0 = never
 
@@ -979,11 +988,11 @@ The settings of ESP-IDF come from three files, what comes later wins: those of a
   | `N16R8` (default) | 16 MB | `partitions.csv` | 2 × 5 MB | 5.75 MB |
   | `N8R8` | 8 MB | `partitions_8mb.csv` | 2 × 3 MB | 1.75 MB |
 
-- **First start-up:** flash over USB, then give the device its secret with `tools/provision.py`, see the
-  [build guide](build-guide.md#5-flashing-and-provisioning-the-firmware). `--board-rev 1.1` also stores the revision
-  of the circuit board (1.0 without it). `tools/ap_password.py` computes the values of the rating plate again from the
-  MAC address.
-- **Update over the network:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key` asks for an API key that may
+- **First start-up:** flash over USB, then give the device its secret and its variant (6.9) with
+  `tools/provision.py --kind`, see the [build guide](build-guide.md#5-flashing-and-provisioning-the-firmware).
+  `--board-rev 1.1` also stores the revision of the circuit board (1.0 without it). `tools/ap_password.py` computes the
+  values of the rating plate again from the MAC address.
+- **Update over the network:** `python3 tools/ota_upload.py lgal-meter-ph-xxxx.local --key` asks for an API key that may
   do everything (`--password`: for the admin password) and installs the last build of the folder `build/`; another
   image: `--bin`.
 - **Release:** `tools/release.sh` builds every board in every variant into `dist/`: the image for updates
@@ -1017,10 +1026,7 @@ The settings of ESP-IDF come from three files, what comes later wins: those of a
 
 ## 14. Open decisions
 
-1. **Device type** for host name and MQTT (`ph` / `ec` / `temp`): a fixed Kconfig value in `lgal_core`
-   (`LGAL_DEVICE_TYPE`), for now `meter`. An own type per device would have to be set at run time, as one firmware
-   serves all three.
-2. **Place of the industrial probe:** sump, pipe (with a low point) or outlet of a calcium reactor?
+1. **Place of the industrial probe:** sump, pipe (with a low point) or outlet of a calcium reactor?
 
 ## License
 

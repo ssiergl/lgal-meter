@@ -30,23 +30,25 @@ void publish(const Status& now) {
     else ESP_LOGI(TAG, "%s", state_name(now.state));
 }
 
-// Looks for the EZO; one for something else is not used
+// Looks for the EZO; one that is not for this device is not used
 bool look_for(Filter* filter, Status* now) {
     if (ezo::connect(&now->ezo) != ESP_OK) {
+        if (!fits(variant(), now->ezo.kind)) now->ezo = {};
         filter->lost();
         return false;
     }
     now->points = 0;
-    const bool usable = now->ezo.kind != ezo::Kind::Other;
+    const bool usable = fits(variant(), now->ezo.kind);
     if (usable && ezo::calibration(&now->points) != ESP_OK) {
         filter->failed();
         return false;
     }
-    const bool ph = now->ezo.kind == ezo::Kind::Ph, ec = now->ezo.kind == ezo::Kind::Ec;
-    now->has_slope = ph && now->points && ezo::slope(&now->slope) == ESP_OK;
-    if (!ec || ezo::cell_constant(&now->k) != ESP_OK) now->k = 0;
+    const ezo::Kind kind = usable ? now->ezo.kind : ezo::Kind::None;
+    now->has_slope = kind == ezo::Kind::Ph && now->points && ezo::slope(&now->slope) == ESP_OK;
+    if (kind != ezo::Kind::Ec || ezo::cell_constant(&now->k) != ESP_OK) now->k = 0;
     const bool known = filter->state() == State::WrongEzo;  // it is asked again and again
-    filter->found(now->ezo.kind, now->points);
+    if (usable) filter->found(kind, now->points);
+    else filter->wrong();
     if (!known)
         ESP_LOGI(TAG, "EZO for %s, firmware %s, %d calibrated points", ezo::kind_name(now->ezo.kind),
                  now->ezo.firmware, now->points);
@@ -60,21 +62,12 @@ void task(void*) {
     bool connected = false, calibrating = false;
     for (;;) {
         const TickType_t begin = xTaskGetTickCount();
-        const config::Config cfg = config::get();
         const bool before = calibrating;
         calibrating = cal::running();
         if (before && !calibrating) connected = false;  // it has other points now
-        // a calibration that has begun is finished first
-        if (!config::uses_probe(cfg) && !(calibrating && connected)) {
-            filter = {};
-            connected = false;
-            publish(now = {});
-            vTaskDelay(kPeriod);
-            continue;
-        }
         if (!connected) connected = look_for(&filter, &now);
         const temperature::Status t = temperature::status();
-        compensation.update(cfg, t.state == temperature::State::Ok, t.celsius, begin * portTICK_PERIOD_MS);
+        compensation.update(config::get(), t.state == temperature::State::Ok, t.celsius, begin * portTICK_PERIOD_MS);
         now.compensation = compensation.celsius();
         now.source = compensation.source();
         if (connected && !calibrating) {
@@ -94,6 +87,7 @@ void task(void*) {
 }  // namespace
 
 bool start() {
+    if (variant() == Variant::Temp) return true;
     cal::init();
     const esp_err_t err = ezo::init(pins::kEzoUart, pins::kEzoTx, pins::kEzoRx);
     if (err != ESP_OK) ESP_LOGE(TAG, "UART: %s", esp_err_to_name(err));

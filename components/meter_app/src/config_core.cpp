@@ -14,10 +14,7 @@ bool parse(const lgal::JsonValue& v, Config* out, const char** field) {
     Config c = *out;
     *field = "body";
     if (v.type() != lgal::JsonType::Object) return false;
-    const auto only = v["temperature_only"], source = v["temperature_source"], fixed = v["fixed_celsius"];
-    const auto months = v["remind_months"];
-    *field = "temperature_only";
-    if (only.valid() && !only.get(&c.temperature_only)) return false;
+    const auto source = v["temperature_source"], fixed = v["fixed_celsius"], months = v["remind_months"];
     *field = "temperature_source";
     if (source.valid()) {
         if (source.equals("sensor")) c.source = Source::Sensor;
@@ -43,7 +40,6 @@ bool parse(const lgal::JsonValue& v, Config* out, const char** field) {
 }
 
 void write(lgal::Json& j, const Config& c) {
-    j.kv("temperature_only", c.temperature_only);
     j.kv("temperature_source", c.source == Source::Fixed ? "fixed" : "sensor");
     j.kv("fixed_celsius", static_cast<double>(c.fixed_celsius), 2);
     j.kv("remind_months", static_cast<int>(c.remind_months));

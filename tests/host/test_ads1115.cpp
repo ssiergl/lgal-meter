@@ -69,8 +69,10 @@ static int g_refused = 0;       // transfers to a missing chip: ESP-IDF logs eac
 static uint32_t g_now = 0, g_end = UINT32_MAX;
 static TaskFunction_t g_task = nullptr;
 static config::Config g_config;
+static Variant g_variant = Variant::Unknown;
 
 config::Config meter::config::get() { return g_config; }
+Variant meter::variant() { return g_variant; }
 
 namespace lgal::i2c {
 bool probe(uint8_t addr) { return addr == 0x48 && g_chip.present; }
@@ -212,7 +214,7 @@ static void test_task() {
     g_chip.input = rtd::read(rtd::kOpen);
     run(3000);
     CHECK(temperature::status().state == State::Off && temperature::status().ohm == pt1000::kUnknown);
-    g_config.temperature_only = true;
+    g_variant = Variant::Temp;  // there the sensor is all it has
     run(1500);
     CHECK(temperature::status().state == State::NoSensor);
 }

@@ -11,6 +11,10 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- The name of a device tells which of the three it is: `lgal-meter-ph-xxxx`, `lgal-meter-ec-xxxx` or
+  `lgal-meter-temp-xxxx` in the network, "LGAL Meter pH" and so on in the web pages. `tools/provision.py --kind`
+  stores it over USB and can change it later, the settings stay. An EZO that belongs to another variant is
+  reported and not used, and an LGAL Meter Temp does not miss one.
 - Emergency mode: after three crashes in a row, each within 10 minutes after the start, the meter starts
   without the network and goes on measuring; the light blinks red. After an hour it tries the network
   again, at once when the button is held for 3 seconds or after a power cut.
@@ -27,8 +31,7 @@ All notable changes to the LGAL Meter. The format follows
   back when it is given up or the power fails (`GET/POST /api/v1/meter/cal`).
 - pH, or conductivity and salinity, from an EZO pH or EZO EC, compensated with the temperature of the
   water. A state says when the EZO is missing or not calibrated or the probe not connected.
-- Settings for what is connected: temperature only for a device without an EZO, a fixed temperature for
-  one without a PT-1000 (`GET/PUT /api/v1/meter/config`).
+- A fixed temperature for a device without a PT-1000 (`GET/PUT /api/v1/meter/config`).
 - Temperature from the PT-1000, with a state when the sensor is missing, broken or of another type:
   `GET /api/v1/meter/state`.
 - Firmware base on the shared core [lgal-core](https://github.com/ssiergl/lgal-core): LAN with Wi-Fi as
