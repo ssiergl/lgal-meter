@@ -5,18 +5,19 @@
 // Pin assignment of the board the firmware is built for. The build selects
 // the board (idf.py -DBOARD=<id>, boards/<id>.cmake, default m1v1); its
 // header meter/boards/<id>.h defines in namespace meter::pins:
-//   kEth*, kI2c*, kLed*, kButton, kSupplySense, kSupplyDivider
-//                             LGAL base (lgal/base_pins.h)
 //   kSupplyLimits             thresholds of the supply voltage (lgal/supply.h)
 //   kEzoUart, kEzoTx, kEzoRx  UART to the EZO
 //   kAdcAddr, kPt1000         A/D converter and resistors of the temperature channel
 //   kTft*                     display, SPI and backlight
 //   kTouch*                   touch controller of the display
 //   kFrontLeft, kFrontRight   front buttons
+// The pins that the boards of all LGAL devices share are in lgal/base_pins.h:
+// Ethernet, I²C, RGB light, button and supply sense.
 
 #include <cstddef>
 
 #include "driver/gpio.h"
+#include "lgal/base_pins.h"
 
 #ifndef LGAL_BOARD_HEADER
 #error "No board selected: LGAL_BOARD_HEADER is set by the top-level CMakeLists.txt"
@@ -28,6 +29,7 @@ namespace meter::pins {
 // No GPIO twice, and none the module needs itself: USB (19, 20), flash and
 // octal PSRAM (26-37)
 constexpr bool pins_ok() {
+    using namespace lgal::base;
     constexpr gpio_num_t all[] = {
         kEthMosi, kEthSclk, kEthMiso, kEthCs, kEthInt, kI2cSda, kI2cScl, kLedRed, kLedGreen, kLedBlue,
         kButton, kSupplySense, kEzoTx, kEzoRx, kTftSclk, kTftMosi, kTftMiso, kTftCs, kTftDc, kTftReset,

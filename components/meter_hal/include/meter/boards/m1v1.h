@@ -10,14 +10,13 @@
 #include "driver/gpio.h"
 #include "driver/spi_common.h"
 #include "driver/uart.h"
-#include "lgal/base_pins.h"
 #include "lgal/supply_core.h"
 #include "meter/pt1000.h"
 
 namespace meter::pins {
 
-// LAN, I²C, RGB light, button and supply sense are those of every LGAL device
-using namespace lgal::base;
+// LAN, I²C, RGB light, button and supply sense are those of every LGAL device: lgal/base_pins.h, the
+// common start (lgal/start.h) uses them
 
 // Supply 12-24 V, measured behind fuse and reverse-polarity protection. The
 // 5 V regulator needs 8 V: below 7 V the board has no supply. A 12 V power

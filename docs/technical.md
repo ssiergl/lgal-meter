@@ -708,6 +708,14 @@ behaviour and its API (`/api/v1/auth`, `system`, `net` and `ota`) are described 
 [technical documentation of the Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/technical.md#access).
 In the meter:
 
+- **Start:** its steps are those of every LGAL device (`lgal/start.h` in the core), `main/main.cpp` puts those of the
+  meter in between. A part that does not start is only missing and the meter measures without it: LAN or Wi-Fi, clock
+  module, web server.
+- **Emergency mode:** a device that crashes again and again hardly measures. After three crashes in a row, each less
+  than 10 minutes after the start, the meter starts without the network and all that belongs to it (LAN, Wi-Fi, web
+  server, updates) and goes on measuring. After an hour it restarts with the network, at once when the button is held for
+  3 s or after a power cut. If it crashes three times without the network as well, that is not the cause, and it starts
+  with it again. Before the setup there is no emergency mode, as the setup needs the network (`lgal/emergency.h`).
 - **Start page:** `/` shows the maintenance page until the meter has a web UI of its own.
 - **Supply voltage:** measured at GPIO 6, shown by `GET /api/v1/system/info` (`supply` with `state` and `volts`, next
   to the revision of the board, `board_rev`). Both thresholds have 0.5 V of hysteresis.
@@ -723,10 +731,10 @@ In the meter:
 
   | Colour | Meaning |
   |---|---|
-  | red, fast blinking | no 12–24 V supply |
+  | red, fast blinking | no 12–24 V supply, or the emergency mode |
   | white, fast blinking | firmware update running |
   | white, slowly pulsing | setup Wi-Fi on |
-  | yellow, slow blinking | warning: supply below 10 V, no valid time, clock module not answering, no network, a fault of the probe (7.1) or of the temperature (7.5) |
+  | yellow, slow blinking | warning: supply below 10 V, no valid time, clock module not answering, no network or no web server, a fault of the probe (7.1) or of the temperature (7.5) |
   | green | ready, connected via LAN or Wi-Fi |
   | white fading in | start |
 
@@ -894,7 +902,7 @@ Live values and progress of the calibration wizard.
 
 | Place | What | Examples |
 |---|---|---|
-| Core | what every device needs, whatever its job | network, web server, updates, MQTT, clock module, time zones, supply voltage, light, button, pins of the base (6.1), frame of the web UI with its design, languages and settings, tools |
+| Core | what every device needs, whatever its job | start with emergency mode, network, web server, updates, MQTT, clock module, time zones, supply voltage, light, button, pins of the base (6.1), frame of the web UI with its design, languages and settings, tools |
 | Core, optional | what only some devices have, but in the same way. In a folder of its own in the core; a device switches it on with one line in its `CMakeLists.txt`, the others do not even build it | so far only planned: display with brightness, front buttons and basic pictures |
 | Device | what makes the device. Not in the core, not even as an option | EZO, PT-1000, measuring, calibrating, limits, history, pictures with readings; in the Doser pumps, dosing and schedules |
 
@@ -923,7 +931,7 @@ lgal_meter/
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              planned
 ├─ brand/                 submodule lgal-brand: logo and shared web design
-├─ main/                  firmware start-up
+├─ main/                  start of the firmware: the steps of the core, those of the meter in between
 ├─ tools/                 provisioning, update upload, release build: they start the tools of the core
 ├─ hardware/              KiCad, enclosure
 ├─ tests/                 host/ (tests without a device, chips and EZO are simulated), fuzz/, lint/ (cppcheck)

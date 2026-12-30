@@ -11,6 +11,9 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- Emergency mode: after three crashes in a row, each within 10 minutes after the start, the meter starts
+  without the network and goes on measuring; the light blinks red. After an hour it tries the network
+  again, at once when the button is held for 3 seconds or after a power cut.
 - Condition of the pH probe after calibrating: good, aging or worn. The meter keeps the last 8 calibrations
   with their date (`GET /api/v1/meter/probe`) and reminds of the next one, after 12 months or another time
   (`remind_months`).
