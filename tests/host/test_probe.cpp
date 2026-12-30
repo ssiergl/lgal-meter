@@ -15,6 +15,7 @@
 #include "ezo_sim.h"
 #include "flash_sim.h"
 #include "freertos/task.h"
+#include "lgal/ota.h"
 #include "lgal/timesync.h"
 #include "meter/cal.h"
 #include "meter/condition.h"
@@ -207,12 +208,14 @@ static TaskFunction_t g_task = nullptr;
 static temperature::Status g_sensor;
 static meter::config::Config g_config;
 static lgal::timesync::Status g_time{};
+static bool g_updating = false;
 
 namespace meter {
 temperature::Status temperature::status() { return g_sensor; }
 config::Config config::get() { return g_config; }
 }  // namespace meter
 lgal::timesync::Status lgal::timesync::status() { return g_time; }
+bool lgal::ota::in_progress() { return g_updating; }
 
 BaseType_t xTaskCreate(TaskFunction_t fn, const char*, uint32_t, void*, int, void*) {
     g_task = fn;
@@ -439,7 +442,12 @@ static void test_calibrating() {
              CHECK(status().has_slope && near(status().slope.acid, 97) && near(status().slope.base, 98) && status().k == 0);
              written = ph.written;
              commits = flashsim::g_commits;
-             CHECK(start_cal(0) == Error::None && is(CalState::Preparing) && start_cal(0) == Error::Running);
+             g_updating = true;  // it ends in a restart
+             CHECK(start_cal(0) == Error::Updating && ask(Action::Clear) == Error::Updating && is(CalState::Idle));
+             CHECK(ask(Action::Cancel) == Error::NotRunning);
+             g_updating = false;
+             CHECK(!cal::busy() && start_cal(0) == Error::None && cal::busy());
+             CHECK(is(CalState::Preparing) && start_cal(0) == Error::Running);
          }},
         {8, [&] {
              CHECK(is(CalState::Waiting) && cal::status().can_restore() && ph.written == written);
@@ -544,7 +552,7 @@ static void test_calibrating() {
     CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::Starting);
     play({
         {10, [&] {
-             CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::NoEzo);
+             CHECK(is(CalState::Restoring, Failure::Interrupted) && status().state == State::NoEzo && !cal::busy());
              CHECK(ask(Action::Cancel) == Error::Busy && start_cal(0) == Error::Running);
              g_config.temperature_only = true;  // perhaps there is none any more
          }},

@@ -6,18 +6,30 @@
 // The steps that every LGAL device takes from power-on to its loop are those of the core (lgal/start.h).
 // In between the meter starts what makes it a meter: temperature and probe (components/meter_app).
 
+#include <string>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lgal/ota.h"
 #include "lgal/start.h"
 #include "lgal/supply.h"
 #include "lgal/timesync.h"
+#include "meter/cal.h"
 #include "meter/config.h"
 #include "meter/meter_api.h"
 #include "meter/pins.h"
 #include "meter/probe.h"
 #include "meter/temperature.h"
+#include "webui/webui.h"
 
 namespace {
+// Updates, and the way back to the previous firmware, end in a restart: they wait for a calibration
+bool may_update(std::string& reason) {
+    if (!meter::cal::busy()) return true;
+    reason = "calibration_running";
+    return false;
+}
+
 void update_status_light() {
     using Supply = lgal::supply::State;
     const Supply supply = lgal::supply::state();
@@ -47,13 +59,17 @@ extern "C" void app_main(void) {
     // Without a network (it does not start, emergency mode) the meter goes on measuring
     lgal::start::network();
     lgal::start::time_sync();
-    if (const httpd_handle_t server = lgal::start::web_server()) meter::api::register_handlers(server);
+    if (const httpd_handle_t server = lgal::start::web_server()) {
+        webui::add_texts();
+        meter::api::register_handlers(server);
+    }
 
+    lgal::ota::set_guard(may_update);
     lgal::start::confirm_update([measures] { return measures; });
     lgal::start::watch_button();
     lgal::start::ready();
     for (;;) {
-        lgal::start::poll();
+        lgal::start::poll(meter::cal::busy());
         update_status_light();
         vTaskDelay(pdMS_TO_TICKS(500));
     }

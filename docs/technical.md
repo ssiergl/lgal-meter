@@ -717,7 +717,8 @@ In the meter:
   3 s or after a power cut. If it crashes three times without the network as well, that is not the cause, and it starts
   with it again. Before the setup there is no emergency mode, as the setup needs the network (`lgal/emergency.h`).
 - **New firmware** is only kept when the meter can be reached with it and measures, otherwise the previous one comes
-  back. A sensor or an EZO that does not answer is no reason for that.
+  back. A sensor or an EZO that does not answer is no reason for that. While somebody calibrates no update starts
+  (`409`, `calibration_running`), and during an update no calibration: an update ends in a restart.
 - **Start page:** `/` shows the maintenance page until the meter has a web UI of its own.
 - **Supply voltage:** measured at GPIO 6, shown by `GET /api/v1/system/info` (`supply` with `state` and `volts`, next
   to the revision of the board, `board_rev`). Both thresholds have 0.5 V of hysteresis.
@@ -863,6 +864,7 @@ What it cannot do is refused, with `400` and `invalid_param` (the message is the
 | `no_ezo` | there is no EZO that can be calibrated |
 | `calibration_running`, `no_calibration` | `start` or `clear` while one is running, everything else while none is |
 | `busy` | the EZO is still working on the last request |
+| `ota_in_progress` | `start` or `clear` while a firmware update is running |
 | `points_missing`, `all_stored` | `finish` before the last point is stored, `store` after it |
 | `no_temperature` | there is no sensor, `celsius` is needed |
 | `not_steady` | the reading is still moving |
@@ -930,7 +932,7 @@ lgal_meter/
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
 │  ├─ meter_app/          pH and conductivity, temperature, calibrating, settings, REST; planned: alarms, history, MQTT
 │  ├─ meter_display/      planned: pictures of the display with readings
-│  └─ webui/              planned
+│  └─ webui/              texts of the meter for the pages of the core; planned: pages of its own
 ├─ brand/                 submodule lgal-brand: logo and shared web design
 ├─ main/                  start of the firmware: the steps of the core, those of the meter in between
 ├─ tools/                 provisioning, update upload, release build: they start the tools of the core

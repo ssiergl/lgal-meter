@@ -13,7 +13,9 @@ cppcheck --version
 cppcheck -q -j4 --std=c++20 --enable=warning,performance,portability --error-exitcode=1 \
     --inline-suppr --suppressions-list=tests/lint/cppcheck-suppressions.txt \
     --template='{file}:{line}: {severity} {id}: {message}' \
-    -DLGAL_BOARD_ID='"m1v1"' -DLGAL_BOARD_MODEL='"LGAL Meter"' -DLGAL_BOARD_HEADER='"meter/boards/m1v1.h"' \
-    -Icomponents/lgal_core/include -Icomponents/meter_hal/include -Icomponents/meter_app/include \
+    '-Dasm(x)=' -DLGAL_BOARD_ID='"m1v1"' -DLGAL_BOARD_MODEL='"LGAL Meter"' \
+    -DLGAL_BOARD_HEADER='"meter/boards/m1v1.h"' \
+    -Icomponents/lgal_core/include -Icomponents/meter_hal/include \
+    -Icomponents/meter_app/include -Icomponents/webui/include \
     -i components/lgal_core \
     components main

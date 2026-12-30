@@ -81,6 +81,7 @@ ErrorText error_text(Error e) {
         case Error::Running: return {"calibration_running", "A calibration is running"};
         case Error::NotRunning: return {"no_calibration", "No calibration is running"};
         case Error::Busy: return {"busy", "The EZO is still working on the last request"};
+        case Error::Updating: return {"ota_in_progress", "A firmware update is running"};
         case Error::PointsMissing: return {"points_missing", "Not all points are stored yet"};
         case Error::AllStored: return {"all_stored", "All points are stored"};
         case Error::NoTemperature: return {"no_temperature", "No sensor: give the temperature of the solution (celsius)"};

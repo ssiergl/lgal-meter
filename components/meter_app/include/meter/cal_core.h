@@ -57,7 +57,8 @@ enum class Error : uint8_t {
     NoEzo,
     Running,
     NotRunning,
-    Busy,  // the EZO still works on the last request
+    Busy,      // the EZO still works on the last request
+    Updating,  // a firmware update is running
     PointsMissing,
     AllStored,
     NoTemperature,
@@ -133,6 +134,9 @@ public:
     Kind kind() const { return kind_; }
     Failure failure() const { return failure_; }
     bool can_restore() const { return can_restore_; }
+    // Somebody is calibrating, and a restart would cost the points. When the EZO gets its old calibration
+    // back it does not: that goes on after it, and it can take for ever when the EZO is gone.
+    bool busy() const { return state_ != State::Idle && state_ != State::Restoring; }
     int count() const { return count_; }  // steps
     int at() const { return at_; }        // the current one; count() when all are stored
     const Step& step(int i) const { return steps_[i]; }

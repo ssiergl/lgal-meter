@@ -13,6 +13,7 @@ namespace meter::cal {
 Error request(const Request& r);  // any task
 Run status();                     // any task
 bool running();                   // any task
+bool busy();                      // any task: neither an update nor another restart now (Run::busy)
 
 // For the task of probe.cpp
 void init();

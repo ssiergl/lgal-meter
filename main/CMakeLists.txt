@@ -4,5 +4,5 @@
 idf_component_register(
     SRCS "main.cpp"
     INCLUDE_DIRS "."
-    REQUIRES lgal_core meter_app meter_hal
+    REQUIRES lgal_core meter_app meter_hal webui
 )

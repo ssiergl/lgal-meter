@@ -432,10 +432,31 @@ static void test_giving_up() {
     Run r;
     r.resume();
     CHECK(r.state() == State::Restoring && r.failure() == Failure::Interrupted);
+    CHECK(!r.busy());  // updates are still possible, the EZO may be gone for good
     r.tick(Run::kForgottenMs * 3);
     CHECK(r.state() == State::Restoring);
     r.restored(true);
     CHECK(r.state() == State::Idle && r.failure() == Failure::Interrupted);
+}
+
+// When an update has to wait
+static void test_busy() {
+    std::printf("Calibrating: busy\n");
+    Bench b;
+    CHECK(!b.run.busy() && b.start() == Error::None && b.run.busy());  // preparing
+    b.run.prepared(true);
+    CHECK(b.run.state() == State::Waiting && b.run.busy());
+    for (bool all : {false, true}) {
+        b.read(all ? 9.8f : 7.1f, 60);
+        CHECK(b.ask(Action::Store) == Error::None && b.run.state() == State::Storing && b.run.busy());
+        b.run.stored(true);
+        CHECK(b.run.state() == (all ? State::Done : State::Waiting) && b.run.busy());
+    }
+    CHECK(b.ask(Action::Cancel) == Error::None && b.run.state() == State::Restoring && !b.run.busy());
+    b.run.restored(true);
+    CHECK(!b.run.busy() && b.ask(Action::Clear) == Error::None && b.run.state() == State::Clearing && b.run.busy());
+    b.run.cleared(true);
+    CHECK(!b.run.busy());
 }
 
 static void test_clear() {
@@ -565,6 +586,7 @@ int main() {
     test_solutions();
     test_conductivity();
     test_giving_up();
+    test_busy();
     test_clear();
     test_json();
     test_requests();

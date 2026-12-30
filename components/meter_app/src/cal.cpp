@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lgal/nvs_blob.h"
+#include "lgal/ota.h"
 #include "lgal/timesync.h"
 #include "meter/condition.h"
 #include "meter/ezo.h"
@@ -148,7 +149,15 @@ void init() {
 Error request(const Request& r) {
     const probe::Status p = probe::status();
     Error e = Error::None;
-    change([&](Run& run) { e = run.request(r, probe::has_ezo(p.state) ? p.ezo.kind : Kind::None, p.points, now_ms()); });
+    change([&](Run& run) {
+        // The restart at the end of an update would cut off what begins now. An update says that it is running
+        // before it asks busy(). So when both begin at once, one of them sees the other.
+        const bool begins = r.action == Request::Action::Start || r.action == Request::Action::Clear;
+        if (begins && lgal::ota::in_progress())
+            e = Error::Updating;
+        else
+            e = run.request(r, probe::has_ezo(p.state) ? p.ezo.kind : Kind::None, p.points, now_ms());
+    });
     return e;
 }
 
@@ -157,6 +166,8 @@ Run status() {
 }
 
 bool running() { return status().state() != State::Idle; }
+
+bool busy() { return status().busy(); }
 
 bool step(Kind kind, float water) {
     const uint32_t now = now_ms();
