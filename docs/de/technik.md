@@ -730,6 +730,17 @@ und `ota`) beschreibt die
 [technische Dokumentation des Dosers](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/technik.md#zugang).
 Beim Meter gilt:
 
+- **Start:** Die Schritte sind die aller LGAL-Geräte (`lgal/start.h` im Core), `main/main.cpp` setzt die des Meters
+  dazwischen. Ein Teil, das nicht startet, fehlt nur, und das Meter misst ohne es weiter: LAN oder WLAN, Uhrenmodul,
+  Webserver.
+- **Notbetrieb:** Ein Gerät, das immer wieder abstürzt, misst kaum noch. Nach drei Abstürzen in Folge, jeweils weniger
+  als 10 Minuten nach dem Start, startet das Meter ohne Netzwerk und alles, was daran hängt (LAN, WLAN, Webserver,
+  Updates), und misst weiter. Nach einer Stunde startet es mit Netzwerk neu, sofort, wenn der Taster 3 s gehalten wird
+  oder der Strom weg war. Stürzt es ohne Netzwerk auch dreimal ab, liegt es nicht daran, und es startet wieder mit
+  Netzwerk. Vor der Einrichtung gibt es keinen Notbetrieb, denn die braucht das Netzwerk (`lgal/emergency.h`).
+- **Neue Firmware** bleibt nur, wenn das Meter damit erreichbar ist und misst, sonst kommt die vorherige zurück. Ein
+  Fühler oder EZO, der nicht antwortet, ist dafür kein Grund. Solange jemand kalibriert, startet kein Update (`409`,
+  `calibration_running`), und während eines Updates keine Kalibrierung: Ein Update endet mit einem Neustart.
 - **Startseite:** `/` zeigt die Wartungsseite, bis das Meter eine eigene Web-UI hat.
 - **Versorgungsspannung:** gemessen an GPIO 6, zu sehen in `GET /api/v1/system/info` (`supply` mit `state` und
   `volts`, daneben die Version der Platine, `board_rev`). Beide Schwellen haben 0,5 V Hysterese.
@@ -745,10 +756,11 @@ Beim Meter gilt:
 
   | Farbe | Bedeutung |
   |---|---|
-  | Rot, schnell blinkend | keine 12–24-V-Versorgung |
+  | Rot, schnell blinkend | keine 12–24-V-Versorgung oder der Notbetrieb |
   | Weiß, schnell blinkend | Firmware-Update läuft |
+  | Magenta, pulsierend | eine Kalibrierung läuft. Antwortet der EZO nicht, ist das Licht gelb |
   | Weiß, langsam pulsierend | Setup-WLAN an |
-  | Gelb, langsam blinkend | Warnung: Versorgung unter 10 V, keine gültige Uhrzeit, Uhrenmodul antwortet nicht, kein Netz, ein Fehler der Sonde (7.1) oder der Temperatur (7.5) |
+  | Gelb, langsam blinkend | Warnung: Versorgung unter 10 V, keine gültige Uhrzeit, Uhrenmodul antwortet nicht, kein Netz oder kein Webserver, ein Fehler der Sonde (7.1) oder der Temperatur (7.5) |
   | Grün | bereit, per LAN oder WLAN verbunden |
   | Weiß aufblendend | Start |
 
@@ -759,6 +771,9 @@ Beim Meter gilt:
 ## 8. Schnittstellen
 
 ### REST (gleiche Anmeldung wie beim Doser)
+
+Lesen (`GET`) darf jeder API-Schlüssel. `PUT` und `POST` brauchen einen mit "Steuern", wie beim Doser; sonst kommt `403`
+mit `key_not_allowed`.
 
 `GET /api/v1/meter/state` liefert die aktuellen Messwerte. Ein Wert, der nicht bekannt ist, ist `null`:
 
@@ -873,6 +888,7 @@ Was nicht geht, wird abgelehnt, mit `400` und `invalid_param` (die Meldung ist d
 | `no_ezo` | es gibt keinen EZO, der sich kalibrieren lässt |
 | `calibration_running`, `no_calibration` | `start` oder `clear`, während eine läuft, und alles andere, während keine läuft |
 | `busy` | der EZO arbeitet noch an der letzten Anfrage |
+| `ota_in_progress` | `start` oder `clear`, während ein Firmware-Update läuft |
 | `points_missing`, `all_stored` | `finish`, bevor der letzte Punkt gespeichert ist, und `store` danach |
 | `no_temperature` | es gibt keinen Fühler, `celsius` ist nötig |
 | `not_steady` | der Messwert wandert noch |
@@ -914,12 +930,15 @@ Live-Werte und Fortschritt des Kalibrier-Assistenten.
 
 | Ort | Was | Beispiele |
 |---|---|---|
-| Core | was jedes Gerät braucht, egal was es tut | Netz, Webserver, Updates, MQTT, Uhrenmodul, Zeitzonen, Versorgungsspannung, Licht, Taster, Pins der Basis (6.1), Gestaltung der Seiten, Tools; als Nächstes der Rahmen der Web-UI (Sprachen, Einstellungen) |
+| Core | was jedes Gerät braucht, egal was es tut | Start mit Notbetrieb, Netz, Webserver, Updates, MQTT, Uhrenmodul, Zeitzonen, Versorgungsspannung, Licht, Taster, Pins der Basis (6.1), Rahmen der Web-UI mit Gestaltung, Sprachen und Einstellungen, Tools, Einstellungen fürs Bauen, Schritte der CI und des Release |
 | Core, zuschaltbar | was nur manche Geräte haben, dann aber gleich. In einem eigenen Ordner im Core; ein Gerät schaltet es mit einer Zeile in seiner `CMakeLists.txt` ein, bei den anderen wird es gar nicht erst gebaut | bisher nur geplant: Anzeige mit Helligkeit, Front-Tastern und Grundbildern |
 | Gerät | was das Gerät ausmacht. Nicht im Core, auch nicht zuschaltbar | EZO, PT-1000, Messen, Kalibrieren, Grenzwerte, Verlauf, Bilder mit Messwerten; beim Doser Pumpen, Dosieren und Zeitpläne |
 
-In den Core kommt ein Teil erst, wenn ein Gerät ihn dort wirklich braucht. Später vielleicht: CI- und
-Release-Workflows als wiederverwendbare GitHub-Workflows (`workflow_call`), eine KiCad-Bibliothek der Basis.
+Jedes Gerät nutzt alles, was der Core hat, also auch MQTT mit Home Assistant. Nur bei den zuschaltbaren Teilen hat es
+die Wahl. Im Meter fehlen MQTT (8) und die Web-UI (9) noch.
+
+In den Core kommt ein Teil erst, wenn ein Gerät ihn dort wirklich braucht. Später vielleicht: eine KiCad-Bibliothek der
+Basis.
 
 ## 11. Zusammenspiel mit dem Doser (später)
 
@@ -933,8 +952,8 @@ Release-Workflows als wiederverwendbare GitHub-Workflows (`workflow_call`), eine
 
 ```
 lgal_meter/
-├─ CMakeLists.txt         wie lgal_doser (BOARD, VARIANT)
-├─ boards/                Modellname je Board-ID, z. B. m1v1
+├─ CMakeLists.txt         Standard-Board; den Rest macht der Core (cmake/device.cmake dort)
+├─ boards/                Modellname und Pin-Header je Board-ID, z. B. m1v1
 ├─ variants/              Konfiguration je Modulvariante (Flash-Größe)
 ├─ partitions*.csv        Partitionstabelle je Flash-Größe (nur per USB änderbar)
 ├─ components/
@@ -942,11 +961,12 @@ lgal_meter/
 │  ├─ meter_hal/          Pins je Board, Treiber: ADS1115, PT-1000, EZO
 │  ├─ meter_app/          pH und Leitfähigkeit, Temperatur, Kalibrieren, Einstellungen, REST; geplant: Alarme, Verlauf, MQTT
 │  ├─ meter_display/      geplant: Bilder der Anzeige mit Messwerten
-│  └─ webui/              geplant
+│  └─ webui/              Texte des Meters für die Seiten des Core; geplant: eigene Seiten
 ├─ brand/                 Submodul lgal-brand: Logo und gemeinsames Web-Design
-├─ main/                  Start der Firmware
+├─ main/                  Start der Firmware: die Schritte des Core, dazwischen die des Meters
 ├─ tools/                 Provisionieren, Update-Upload, Release-Build: starten die Tools des Core
 ├─ hardware/              KiCad, Gehäuse
+├─ .github/workflows/     CI und Release: setzen die Schritte des Core zusammen
 ├─ tests/                 host/ (Tests ohne Gerät, Chips und EZO werden simuliert), fuzz/, lint/ (cppcheck)
 └─ docs/
 ```
@@ -966,10 +986,13 @@ Bauen, in einer Shell mit der ESP-IDF-Umgebung (`source ~/esp/esp-idf-v6.1.1/exp
 idf.py build
 ```
 
-Nach Änderungen an `sdkconfig.defaults` muss `sdkconfig` neu erzeugt werden (`rm sdkconfig && idf.py build`).
+Die Einstellungen von ESP-IDF kommen aus drei Dateien, was später kommt, gilt: die aller LGAL-Geräte
+(`components/lgal_core/sdkconfig.defaults`), die des Meters (`sdkconfig.defaults`) und die der Modulvariante.
+`components/lgal_core/cmake/device.cmake` fügt sie zusammen. Nach Änderungen daran muss `sdkconfig` neu erzeugt werden
+(`rm sdkconfig && idf.py build`).
 
 - **Board:** `idf.py -DBOARD=m1v1 build`, `m1v1` ist auch die Vorgabe. Die ID liest sich so: m = Meter, erstes Board,
-  v = Platinenversion. Ein Board besteht aus `boards/<id>.cmake` (Modellname) und
+  v = Platinenversion. Ein Board besteht aus `boards/<id>.cmake` (Modellname, Pin-Header) und
   `components/meter_hal/include/meter/boards/<id>.h` (Pins, Schwellen der Versorgung). `meter/pins.h` nennt die Namen,
   die ein Board-Header braucht, und lehnt einen GPIO ab, der doppelt vergeben ist oder dem Modul gehört. Jedes Image
   trägt seine Board-ID, ein Gerät nimmt nur Updates für sein eigenes Board an.
@@ -985,13 +1008,15 @@ Nach Änderungen an `sdkconfig.defaults` muss `sdkconfig` neu erzeugt werden (`r
   [Nachbau-Anleitung](nachbau.md#5-firmware-aufspielen-und-provisionieren). `--board-rev 1.1` speichert zusätzlich die
   Version der Platine (ohne Angabe 1.0). `tools/ap_password.py` berechnet die Werte des Typenschilds aus der
   MAC-Adresse neu.
-- **Update über das Netz:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key lgal_...` (oder `--password`)
-  spielt den letzten Build aus dem Ordner `build/` ein; ein anderes Image: `--bin`.
+- **Update über das Netz:** `python3 tools/ota_upload.py lgal-meter-xxxx.local --key` fragt nach einem API-Schlüssel,
+  der alles darf (`--password`: nach dem Admin-Passwort), und spielt den letzten Build aus dem Ordner `build/` ein; ein
+  anderes Image: `--bin`.
 - **Release:** `tools/release.sh` baut jedes Board in jeder Variante nach `dist/`: das Image für Updates
   (`lgal_meter-<version>-<board>-<variante>.bin`), eines mit Bootloader und Partitionstabelle für den ersten USB-Flash
   (`…-full.bin`), die SBOM jedes Builds und das Update-Manifest `manifest.json`. Auf GitHub macht das
   `.github/workflows/release.yml` für einen Tag `v<version>`, der zu `version.txt` passt, und veröffentlicht nur, wenn
-  die ganze CI bestanden ist. Tags mit Vorabversion (`v0.1.0-rc.1`) gehen in den Beta-Kanal. Es läuft wie beim
+  die ganze CI bestanden ist. Scheitert nur das Veröffentlichen, macht "Re-run failed jobs" dort weiter, wo es stehen
+  blieb. Tags mit Vorabversion (`v0.1.0-rc.1`) gehen in den Beta-Kanal. Es läuft wie beim
   [Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/technik.md#release).
 - **Lizenzen fremder Software:** `tools/third_party_notices.py` schreibt
   [THIRD-PARTY-NOTICES.txt](../../THIRD-PARTY-NOTICES.txt) aus den Lizenzdateien von ESP-IDF und den Komponenten. Nach
@@ -1000,7 +1025,8 @@ Nach Änderungen an `sdkconfig.defaults` muss `sdkconfig` neu erzeugt werden (`r
   AddressSanitizer und UndefinedBehaviorSanitizer), `tests/fuzz/run.sh [Runden] [Startwert]` (Fuzzer der Parser, die
   Eingaben von außerhalb des Geräts sehen), `tests/lint/cppcheck.sh` (statische Analyse, braucht cppcheck) und
   `python3 components/lgal_core/tools/check_image_size.py <Build-Verzeichnis>` (das Image füllt höchstens 85 % seines
-  OTA-Slots). Der Core prüft seine eigenen Teile in seinem Repository.
+  OTA-Slots). Der Core prüft seine eigenen Teile in seinem Repository. Die CI läuft in Debian-Containern; ihre Schritte
+  und die des Release sind Bausteine, die der Core für alle LGAL-Geräte hat (`components/lgal_core/.github/actions/`).
 
 ## 13. Meilensteine
 
@@ -1009,8 +1035,8 @@ Nach Änderungen an `sdkconfig.defaults` muss `sdkconfig` neu erzeugt werden (`r
 | **0 – Erste Platine** | Schaltplan und Layout `m1v1` mit Basis, EZO-Kanal und Temperatur-Kanal, von Hand gelötet. Parallel: EZO-Treiber am Devkit mit einem Carrier Board | bestückte Platine, EZO-Treiber läuft |
 | **1 – `lgal-core`** | erledigt, siehe 10 | Core als eigenes Repo |
 | **2 – Inbetriebnahme** | Basis zuerst, dann der EZO-Kanal: isolierte Spannung messen, Trennung prüfen (kein Durchgang zwischen GND und GND_ISO, auch nicht mit gestecktem PT-1000), dann EZO stecken. Temperatur erst mit Festwiderständen, dann mit dem PT-1000 gegen ein Referenzthermometer. Messung im Becken mit Laborsonde, dann Industriesonde, mit laufenden Pumpen und Heizstab | Rauschen, Stabilität, Kalibrierung und Temperatur-Abgleich geprüft |
-| **3 – Firmware** | Messung, Kalibrier-Assistent, REST, Web-UI, Anzeige | Messen und Kalibrieren über Web-UI und Anzeige |
-| **4 – Home Assistant** | MQTT, Gerätemodul in `lgal_ha` | Werte und Alarme in HA |
+| **3 – Firmware** | Messung, Kalibrier-Assistent, REST, MQTT, Web-UI, Anzeige | Messen und Kalibrieren über Web-UI und Anzeige, Werte und Alarme in Home Assistant über MQTT |
+| **4 – Home Assistant** | Gerätemodul in `lgal_ha` | das Meter in der Integration |
 | **5 – Gehäuse und Platinenrevision** | Korrekturen aus Phase 2 in einer neuen Platinenversion | fertiges Gerät |
 | **6 – Dauertest** | Wochen im Betrieb, Vergleich mit einer Referenzmessung, Netzwerk- und Stromausfälle | Freigabe |
 
