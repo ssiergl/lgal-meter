@@ -10,6 +10,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lgal/led.h"
 #include "lgal/ota.h"
 #include "lgal/start.h"
 #include "lgal/supply.h"
@@ -36,8 +37,9 @@ void update_status_light() {
     const auto time = lgal::timesync::status();
     // without the supply the clock module is off, not faulty
     const bool clock = time.valid && (time.rtc_ok || supply == Supply::Missing);
-    const bool reading = !meter::temperature::is_fault(meter::temperature::status().state) &&
-                         !meter::probe::is_fault(meter::probe::status().state);
+    const meter::probe::State probe = meter::probe::status().state;
+    const bool reading = !meter::temperature::is_fault(meter::temperature::status().state) && !meter::probe::is_fault(probe);
+    lgal::led::set(lgal::led::State::Service, probe == meter::probe::State::Calibrating);
     lgal::start::status_light(supply == Supply::Missing, supply == Supply::Low || !clock || !reading);
 }
 }  // namespace

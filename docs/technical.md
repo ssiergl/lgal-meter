@@ -736,6 +736,7 @@ In the meter:
   |---|---|
   | red, fast blinking | no 12–24 V supply, or the emergency mode |
   | white, fast blinking | firmware update running |
+  | magenta, pulsing | a calibration is running. Without an answer of the EZO the light is yellow |
   | white, slowly pulsing | setup Wi-Fi on |
   | yellow, slow blinking | warning: supply below 10 V, no valid time, clock module not answering, no network or no web server, a fault of the probe (7.1) or of the temperature (7.5) |
   | green | ready, connected via LAN or Wi-Fi |
