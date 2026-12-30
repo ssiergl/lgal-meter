@@ -39,6 +39,9 @@ def test_pages_have_a_text_for_every_name(contract):
     wanted = [f"st.{name}" for name in {*PROBE, *TEMPERATURE}]
     wanted += [f"{page}.{name}" for name in names("condition_core.cpp", "Rating") for page in ("pr", "pb")]
     wanted += [f"pb.{name}" for name in names("probe_core.cpp", "Source")]
+    wanted += [f"cf.{name}" for name in names("cal_core.cpp", "Failure")]
+    wanted += [f"cs.{name}" for name in names("cal_core.cpp", "State") if name not in ("idle", "waiting", "done")]
+    wanted += [f"ce.{name}" for name in ("value", "k", "celsius", "busy")]
     assert [key for key in wanted if f"'{key}': '" not in contract.pages] == []
 
 
@@ -90,6 +93,16 @@ class Calibrating:
             time.sleep(0.02)
         raise AssertionError(cal)
 
+    def probe(self):
+        """Its state as soon as it is back in the water and has a value again"""
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            probe = self.client.json("GET", STATE)[1]["probe"]
+            if probe["state"] not in ("calibrating", "starting"):
+                return probe
+            time.sleep(0.05)
+        raise AssertionError(probe)
+
 
 @pytest.fixture
 def calibrating(contract, request):
@@ -105,7 +118,9 @@ def test_calibrating_ph(calibrating):
     assert cal("start", k=1) == "k"
     assert cal("start", water="fresh") == 200
     assert (cal("start"), cal("store")) == ("calibration_running", "busy")
-    assert client.json("GET", STATE)[1]["probe"]["state"] == "calibrating"
+    state = client.json("GET", STATE)[1]
+    assert (state["probe"]["state"], state["probe"]["ph"]) == ("calibrating", None)
+    assert (state["temperature"]["state"], state["temperature"]["celsius"]) == ("calibrating", None)
     assert client.code("POST", "/api/v1/ota/release/install") == "calibration_running"
     first = cal.until("waiting")
     assert [(s["point"], s["value"], s["stored"]) for s in first["steps"]] == [("mid", 7, False), ("low", 4, False)]
@@ -151,11 +166,10 @@ def test_calibrating_conductivity(calibrating):
 
 @pytest.mark.parametrize("calibrating", ["ph"], indirect=True)
 def test_deleting_the_calibration(calibrating):
-    cal, client = calibrating, calibrating.client
+    cal = calibrating
     assert cal("clear") == 200
     cal.until("idle")
-    time.sleep(1.1)  # until there is a value again
-    probe = client.json("GET", STATE)[1]["probe"]
+    probe = cal.probe()
     assert (probe["state"], probe["condition"], probe["calibration"]["points"]) == ("uncalibrated", None, 0)
     # the other points need the first one
     assert (cal("start", points=["low"]), cal("start")) == ("points", 200)

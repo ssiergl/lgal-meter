@@ -324,7 +324,7 @@ Afterwards write the device password and the name of the setup Wi-Fi (`LG-Aquati
 
 ## 7. Start-up and test
 
-Steps 1, 4 and 5 need parts of the firmware that do not exist yet. Planned order:
+Steps 1 and 5 need parts of the firmware that do not exist yet. Planned order:
 
 1. **Without a PT-1000:** set a fixed temperature. Otherwise the meter reports the missing sensor as a fault, and the
    light stays yellow. So far this only works through the API ([settings](technical.md#8-interfaces)), later in the web
@@ -333,8 +333,8 @@ Steps 1, 4 and 5 need parts of the firmware that do not exist yet. Planned order
    0.1 %), then with the PT-1000 against a reference thermometer. The web UI shows the value, in the
    pro view also the resistance.
 3. **Isolation:** with the PT-1000 plugged in there is still no continuity between GND and GND_ISO.
-4. **pH or conductivity:** calibrate with fresh buffers or standards, then check noise and drift for
-   a few hours.
+4. **pH or conductivity:** calibrate with fresh buffers or standards, the page "Probe" of the web UI leads through it.
+   Then check noise and drift for a few hours.
 5. **Display and buttons:** each button does what the display shows above it.
 6. **LAN, Wi-Fi, clock:** as in the LGAL Doser.
 

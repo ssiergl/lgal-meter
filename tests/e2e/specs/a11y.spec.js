@@ -3,18 +3,36 @@
 
 // The pages of the meter are accessible, in the light and the dark theme (checks.js of the core)
 import { accessibility } from '../../../components/lgal_core/tests/e2e/checks.js';
-import { chip, expect, open, proMode, test } from './fixtures.js';
+import { change, chip, expect, open, proMode, test } from './fixtures.js';
 
 for (const theme of ['light', 'dark']) {
   test.describe(theme, () => {
-    test.use({ state: { TEMPERATURE: 'no_sensor' } });  // a fault as well
+    test.use({ state: { TEMPERATURE: 'implausible', STEADY: '0.2' } });  // a fault as well
 
     test(`@axe the pages of the meter (${theme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme });
       await open(page);
       await proMode(page);
       await expect(chip(page, 'Condition')).toBeVisible();
-      expect((await accessibility(page, 'probe')).join('\n')).toBe('');
+      const found = await accessibility(page, 'probe');
+      // calibrating: before it starts, a point that does not fit its solution, the end
+      const go = page.locator('main button[type=submit]');
+      await page.locator('main .card button').first().click();
+      found.push(...await accessibility(page, 'start'));
+      await change(page, { solution: 4 });
+      await go.click();
+      await expect(page.locator('main .steady .warn')).toBeVisible();
+      found.push(...await accessibility(page, 'wrong solution'));
+      await change(page, { solution: null, result: 'worn' });
+      await page.getByLabel('Temperature of the solution').fill('21');  // the sensor has none
+      for (const title of ['Solution pH 7', 'Solution pH 10']) {
+        await expect(chip(page, title)).toBeVisible();
+        await expect(page.locator('main .steady')).toContainText('The value stands still.');
+        await go.click();
+      }
+      await expect(chip(page, 'Calibrated')).toBeVisible();
+      found.push(...await accessibility(page, 'done'));
+      expect(found.join('\n')).toBe('');
     });
   });
 }

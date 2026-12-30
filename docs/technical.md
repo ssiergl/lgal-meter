@@ -531,8 +531,8 @@ the temperature is measured (7.5). 7.4 and 7.6 are planned.
 
 ### 7.2 Calibrating
 
-The meter leads through a calibration step by step and decides when a point can be stored. Web UI (planned) and
-display (7.6) only show it, until then it works over REST (section 8). The calibration itself is kept by the EZO.
+The meter leads through a calibration step by step and decides when a point can be stored. The web UI (9) and later
+the display (7.6) only show it, everything goes over REST (section 8). The calibration itself is kept by the EZO.
 Which solutions it starts with depends on the water of the tank, a setting (`water`, section 8).
 
 **Points for pH:** the EZO calculates below and above pH 7 separately, each side has a slope of its own. So pH 7 is
@@ -843,7 +843,7 @@ there:
   | `preparing` | the old calibration is read out, a few seconds |
   | `waiting` | for the probe in the solution of `step`, then for `store` |
   | `storing` | the EZO takes over the point, a few seconds |
-  | `done` | all points are stored, the probe goes back into the water |
+  | `done` | all points are stored, the probe goes back into the water. The new calibration with its rating is the first one of `calibrations` (`/api/v1/meter/probe`) already, `/api/v1/meter/state` has it after `finish` |
   | `restoring` | given up, the EZO gets its old calibration back. If it does not answer, this waits for it |
   | `clearing` | the calibration is being deleted |
 
@@ -969,12 +969,13 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 |---|---|
 | View | **Simple** or **Pro**, stored per browser. Pro adds the details, here and on the pages of the core |
 | Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and, if something is wrong, with what to do about it. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes |
+| Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, another temperature than that of the sensor, storing without waiting, slope and offset, deleting the calibration |
 | LGAL Meter EC | It shows the salinity in PSU and the conductivity below it, in fresh water (`water`, section 8) only the conductivity |
 | LGAL Meter Temp | It only shows the temperature |
 | Live values | Over the WebSocket (section 8). Without this connection the page asks every 2 s |
 
-Planned: calibrating step by step (7.2) and the settings of the meter. Later a chart of the last 24 hours, limits (7.4),
-adjustment of the temperature (7.5) and the display (7.6).
+Planned: the settings of the meter. Later a chart of the last 24 hours, limits (7.4), adjustment of the temperature
+(7.5) and the display (7.6).
 
 ### Mock server (without a device)
 

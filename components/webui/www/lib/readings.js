@@ -34,7 +34,7 @@ export function digits(v, min, max = min) {
 }
 
 // Conductivity in the unit that is on the bottles: [text, unit]
-const conductivity = us => (us >= 10000 ? [digits(us / 1000, 1), 'mS/cm'] : [digits(us, us < 100 ? 1 : 0), 'µS/cm']);
+export const conductivity = us => (us >= 10000 ? [digits(us / 1000, 1), 'mS/cm'] : [digits(us, us < 100 ? 1 : 0), 'µS/cm']);
 
 // What the device measures besides the temperature: 'ph', 'ec' or 'temp' (nothing). Without a stored kind
 // it is what the EZO is made for: also 'other', or null as long as there is none.
@@ -64,16 +64,17 @@ export function probeHint(s) {
 }
 export function temperatureHint({ state }) {
   if (state === 'implausible') return t('why.implausible_t');
-  return ['no_sensor', 'no_converter'].includes(state) ? t('why.' + state) : '';
+  return ['calibrating', 'no_sensor', 'no_converter'].includes(state) ? t('why.' + state) : '';
 }
 
-// The probe in one word: its rating (7.3). A conductivity probe has none.
-export function rating({ calibration, condition }) {
-  const key = !calibration.points ? 'uncalibrated' : condition || 'calibrated';
+// The probe in one word: its rating (7.3) after a calibration. A conductivity probe has none.
+export function calibratedChip(condition) {
+  const key = condition || 'calibrated';
   return { key, cls: ['good', 'calibrated'].includes(key) ? 'ok' : 'warn', text: t('pr.' + key) };
 }
+export const rating = ({ calibration, condition }) => calibratedChip(calibration.points ? condition : 'uncalibrated');
 
-// What a probe was calibrated in, as it is on the bottle: "10.06", "53 mS/cm"; null is the dry probe in the air
+// What a probe is calibrated in, as it is on the bottle: "10.06", "53 mS/cm"; null is the dry probe in the air
 export function solution(kind, value) {
   if (value === null) return t('m.dry');
   if (kind === 'ph') return digits(value, 0, 2);

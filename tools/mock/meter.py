@@ -23,6 +23,8 @@ POST /mock/meter changes something while it runs, one or more of:
   {"days": 400}               so long ago is the last calibration, null: nobody knows when it was
   {"solution": 4.0}           the probe is in this one, whatever the meter waits for; null: in the right one
   {"refuse": true}            the EZO does not take over a point
+  {"result": "doubtful"}      so the next calibrations of a pH probe turn out, default good
+  {"restorable": false}       the EZO does not give its old calibration out, so it cannot get it back
   {"failure": "forgotten"}    why the last calibration did not come to its end
 """
 import calendar
@@ -122,7 +124,8 @@ class Meter(server.Device):
         if self.ezo in POINTS and self.points:
             self.records = [self.record(time.time() - 2 * DAY), self.record(time.time() - 374 * DAY, slope=(98.9, -3.0))]
         self.cal = Calibration()
-        self.solution, self.refuse = None, False
+        self.solution, self.refuse, self.result, self.restorable = None, False, "good", True
+        self.news = None  # after a calibration: what the EZO has now, until the meter has asked for it
         self.back_at = 0  # the probe is in the water of the tank again
 
     def set_probe(self, state):
@@ -154,16 +157,21 @@ class Meter(server.Device):
     def probe_state(self):
         if KIND == "temp" or supply_state() == "missing":
             return "off"
-        if self.cal.state != "idle" and self.probe != "no_ezo":
+        if (self.cal.state != "idle" or self.news is not None) and self.probe != "no_ezo":
             return "calibrating"
         if self.probe == "ok" and time.time() < self.back_at:
             return "starting"
         return "uncalibrated" if self.probe == "ok" and not self.points else self.probe
 
-    def temperature_state(self):
+    def sensor_state(self):
         if supply_state() == "missing" or KIND != "temp" and self.config["temperature_source"] == "fixed":
             return "off"
         return self.temperature
+
+    def temperature_state(self):
+        """What that means for the water of the tank (temperature::of_water)"""
+        state = self.sensor_state()
+        return "calibrating" if state == "ok" and self.probe_state() == "calibrating" else state
 
     def slope_json(self, points, slope):
         return {"acid": slope[0] if "low" in points else None, "base": slope[0] if "high" in points else None, "offset_mv": slope[1]}
@@ -202,7 +210,8 @@ class Meter(server.Device):
 
     def temperature_json(self):
         state, t = self.temperature_state(), self.celsius()
-        ohms = {"ok": round(1000 * (1 + t * (3.9083e-3 - 5.775e-7 * t)), 1), "implausible": 452.3}.get(state)
+        ohms = round(1000 * (1 + t * (3.9083e-3 - 5.775e-7 * t)), 1)
+        ohms = {"ok": ohms, "calibrating": ohms, "implausible": 452.3}.get(state)
         return {"state": state, "celsius": t if state == "ok" else None, "ohms": ohms}
 
     def state_json(self):
@@ -211,12 +220,12 @@ class Meter(server.Device):
     def live(self):
         return {**self.state_json(), "cal": self.cal_json()}
 
-    def record(self, at, steps=None, slope=SLOPES["good"]):
+    def record(self, at, steps=None, slope=SLOPES["good"], condition="good"):
         """A calibration that was completed"""
         ph = self.ezo == "ph"
         steps = steps or Calibration(kind=self.ezo, points=("mid", "high") if ph else ("dry", "single")).steps
         return {"calibrated_at": int(at), "kind": self.ezo, "steps": [{"point": s["point"], "value": s["value"]} for s in steps],
-                "slope": self.slope_json([s["point"] for s in steps], slope) if ph else None, "condition": "good" if ph else None}
+                "slope": self.slope_json([s["point"] for s in steps], slope) if ph else None, "condition": condition if ph else None}
 
     def details_json(self):
         """GET /api/v1/meter/probe"""
@@ -231,7 +240,7 @@ class Meter(server.Device):
         """Temperature of the solution: typed in, from the sensor, or None"""
         if self.cal.typed is not None:
             return self.cal.typed
-        return self.celsius() if self.temperature_state() == "ok" else None
+        return self.celsius() if self.sensor_state() == "ok" else None
 
     def expected(self):
         """What the solution has at its temperature, None for the dry probe"""
@@ -278,26 +287,26 @@ class Meter(server.Device):
                 "fits": self.fits() if waiting and reading is not None else None,
                 "solution": {"celsius": celsius, "source": None if celsius is None else "sensor" if c.typed is None else "typed"}}
 
-    def to_tank(self):
-        """The probe is back in its water, it takes a moment until there is a value again"""
+    def to_tank(self, **news):
+        """The probe is back in its water. Like the firmware the meter still has what was before, until it has asked
+        the EZO, and then it takes a moment until there is a value again"""
         self.cal.go("idle")
-        self.back_at = time.time() + 1
+        self.news = {**(self.news or {}), **news}
 
     def give_up(self, why=None):
         if self.cal.state == "done":
             self.records.pop(0)
-        if self.cal.changed:
+        lost = self.cal.changed and not self.cal.can_restore
+        if self.cal.changed and not lost:
             self.cal.go("restoring")
         else:
             self.to_tank()
-        self.cal.failure = why
+        self.cal.failure = "not_restored" if lost else why
 
     def finish(self):
         c = self.cal
-        if c.steps[0]["point"] in ("mid", "dry"):  # the first one deletes the others
-            self.points = len(c.steps)
-        self.slope, self.k = SLOPES["good"], c.k or self.k
-        self.to_tank()
+        points = len(c.steps) if c.steps[0]["point"] in ("mid", "dry") else self.points  # the first one deletes the others
+        self.to_tank(points=points, slope=SLOPES[self.result], k=c.k or self.k)
 
     def tick(self):
         """The EZO has done its work"""
@@ -305,7 +314,7 @@ class Meter(server.Device):
         if c.age() < WORK_S or self.probe == "no_ezo":
             return
         if c.state == "preparing":
-            c.can_restore = True
+            c.can_restore = self.restorable
             c.go("waiting")
         elif c.state == "storing" and self.refuse:
             c.failure = "not_stored"
@@ -315,11 +324,12 @@ class Meter(server.Device):
             c.at += 1
             c.go("waiting" if c.at < len(c.steps) else "done")
             if c.state == "done":
-                self.records = [self.record(time.time(), c.steps), *self.records][:8]
+                self.records = [self.record(time.time(), c.steps, SLOPES[self.result], self.result), *self.records][:8]
         elif c.state in ("restoring", "clearing"):
-            if c.state == "clearing":
-                self.points = 0
-            self.to_tank()
+            self.to_tank(**({"points": 0} if c.state == "clearing" else {}))
+        elif self.news is not None:
+            vars(self).update(self.news)
+            self.news, self.back_at = None, time.time() + 1
 
     def busy(self):
         return "calibration_running" if self.cal.busy() else None
@@ -335,7 +345,7 @@ class Meter(server.Device):
 
     def start(self, body):
         """The actions start and clear. Returns None, a code of REFUSED or the member that is wrong"""
-        kind = self.ezo if self.probe_state() in ("ok", "starting", "uncalibrated", "implausible") else None
+        kind = self.ezo if self.probe_state() in ("ok", "starting", "calibrating", "uncalibrated", "implausible") else None
         if self.cal.state != "idle":
             return "calibration_running"
         if kind not in POINTS:
@@ -429,7 +439,8 @@ class Meter(server.Device):
             self.records[0]["calibrated_at"] = None if days is None else int(time.time() - days * DAY)
         if "failure" in body:
             self.cal.failure = body["failure"]
-        self.solution, self.refuse = body.get("solution", self.solution), body.get("refuse", self.refuse)
+        for name in ("solution", "refuse", "result", "restorable"):
+            setattr(self, name, body.get(name, getattr(self, name)))
         h.send(200, {})
 
     def route(self, h, method, path, q, body):

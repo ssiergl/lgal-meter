@@ -12,17 +12,27 @@ test.use({ allowErrors: /status of 404 .*\/ui\/lang\// });
 for (const lang of ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'tr', 'zh']) {
   for (const kind of ['ph', 'ec', 'temp']) {
     test.describe(`${kind} ${lang}`, () => {
-      test.use({ state: { LANGUAGE: lang, KIND: kind, TEMPERATURE: 'no_converter' } });
+      test.use({ state: { LANGUAGE: lang, KIND: kind, TEMPERATURE: 'no_converter', STEADY: '0.2' } });
 
       test(`@phone layout fits (${kind}, ${lang})`, async ({ page }) => {
         await open(page);
         await expect(page.locator('html')).toHaveAttribute('lang', lang);
         await proMode(page);
         const found = [];
-        for (const hash of ['#/']) {
-          await open(page, hash);
-          await expect(page.locator('main .card').first()).toBeVisible();
-          found.push(...(await overflow(page)).map(o => `${hash}: ${o}`));
+        await expect(page.locator('main .card').first()).toBeVisible();
+        found.push(...(await overflow(page)).map(o => `probe: ${o}`));
+        if (kind !== 'temp') {
+          // calibrating: before it starts, both points, the end
+          const go = page.locator('main button[type=submit]'), celsius = page.locator('#cal-celsius');
+          await page.locator('main .card button').first().click();
+          await expect(page.getByRole('dialog')).toBeVisible();
+          for (const card of ['start', 'point 1', 'point 2', 'end']) {
+            await expect(go).toBeEnabled();
+            found.push(...(await overflow(page)).map(o => `${card}: ${o}`));
+            if (await celsius.count()) await celsius.fill('21');
+            await go.click();
+          }
+          await expect(page.getByRole('dialog')).toHaveCount(0);
         }
         expect(found.join('\n')).toBe('');
       });

@@ -119,8 +119,11 @@ bool store(const Run& run) {
     ESP_LOGI(TAG, "%s %.2f at %.1f °C: %.3f before, %.3f now%s", ezo::point_name(s.point),
              static_cast<double>(run.expected()), static_cast<double>(run.celsius()), static_cast<double>(before),
              static_cast<double>(after), ok ? "" : ", not stored");
-    const Run now = change([&](Run& r) { r.stored(ok); });
-    if (now.state() == State::Done) complete(now);
+    // whoever sees that it is done finds the new calibration among those of condition.h
+    Run next = run;
+    next.stored(ok);
+    if (next.state() == State::Done) complete(next);
+    change([&](Run& r) { r.stored(ok); });
     return answers;
 }
 

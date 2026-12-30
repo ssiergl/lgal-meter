@@ -2,15 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The page of the meter: the readings, how good the probe is, when it was calibrated and with what
-// (docs/technical.md 7.3). One device has one probe, so everything is here.
-import { useEffect } from 'preact/hooks';
+// (docs/technical.md 7.3), and calibrating it. One device has one probe, so everything is here.
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from 'lgal/lib/html.js';
 import { add, t } from 'lgal/lib/i18n.js';
 import { usePrefs } from 'lgal/lib/prefs.js';
 import { useStore } from 'lgal/lib/store.js';
-import { loadDetails } from '../lib/data.js';
-import { calibrationDates, Facts, Head } from '../lib/parts.js';
+import { ask, useMsg } from 'lgal/lib/ui.js';
+import { calibrate, loadDetails } from '../lib/data.js';
+import { calibrationDates, Facts, Head, slopeRows, slopes } from '../lib/parts.js';
 import { date, digits, kindOf, probeHint, probeValue, rating, solution, stateChip, temperatureHint } from '../lib/readings.js';
+import { Calibration } from './calibrate.js';
 
 add({
   en: {
@@ -23,16 +25,13 @@ add({
     'pb.worn': 'Clean the probe and calibrate it again with fresh solutions. If that does not help, replace it.',
     'pb.doubtful': 'The result is better than a probe can be: a solution was too old or the wrong one. Calibrate again with fresh solutions.',
     'pb.calibrated': 'This probe does not wear out. Calibrate it again only when the probe, its cable or the device has changed.',
-    // details
-    'pb.acid': 'Slope below pH 7', 'pb.base': 'Slope above pH 7', 'pb.offset': 'Offset at pH 7', 'pb.ideal': 'An ideal probe has 100 % and 0 mV.',
     'pb.k': 'Cell constant K',
     'pb.earlier': 'Last calibrations',
+    'pb.running': 'A calibration is running.', 'pb.go_on': 'Continue',
+    'pb.clear': 'Delete calibration',
+    'pb.clear.q': 'Delete the calibration of the probe? Its values cannot be relied on until it is calibrated again.',
   },
 });
-
-// Slope of the pH probe in %, only the sides of pH 7 that were calibrated
-const slopes = slope => [['pb.acid', slope?.acid], ['pb.base', slope?.base]].filter(([, v]) => v)
-  .map(([key, v]) => [t(key), digits(v, 1) + ' %']);
 
 function Reading({ cls, title, state, text, unit, more, hint, facts }) {
   return html`<section class=${'card reading ' + cls}>
@@ -44,18 +43,31 @@ function Reading({ cls, title, state, text, unit, more, hint, facts }) {
   </section>`;
 }
 
-function Condition({ s, pro }) {
+function Condition({ s, pro, onCalibrate }) {
+  const msg = useMsg();
   const { probe } = s.meter, { calibration } = probe, { slope, k } = s.details;
-  const rated = rating(probe);
-  const rows = calibration.points ? calibrationDates(calibration) : [];
-  if (pro) rows.push(...slopes(slope));
-  if (pro && slope && slope.offset_mv !== null) rows.push([t('pb.offset'), digits(slope.offset_mv, 1) + ' mV']);
-  if (pro && k) rows.push([t('pb.k'), digits(k, 0, 2)]);
+  const { state, failure } = s.cal, running = state !== 'idle';
+  // a calibration has just ended: until the device has asked the EZO again, it still has what was before
+  const known = !running && probe.state !== 'calibrating', rated = rating(probe);
+  const rows = known && calibration.points ? calibrationDates(calibration) : [];
+  if (pro && known) rows.push(...slopeRows(slope), ...(k ? [[t('pb.k'), digits(k, 0, 2)]] : []));
+  const working = ['restoring', 'clearing'].includes(state);  // of itself, there is nothing to do
+  const clear = async () => {
+    if (await ask(t('pb.clear.q'), { ok: t('pb.clear'), danger: true })) calibrate('clear').catch(msg.err);
+  };
   return html`<section class="card">
-    <${Head} title=${t('pb.condition')} chip=${rated}/>
-    ${rated.key !== 'uncalibrated' && html`<p>${t('pb.' + rated.key)}</p>`}
+    <${Head} title=${t('pb.condition')} chip=${known ? rated : stateChip(running ? 'calibrating' : 'starting')}/>
+    ${known && rated.key !== 'uncalibrated' && html`<p>${t('pb.' + rated.key)}</p>`}
+    ${running && html`<p role="status">${t(working ? 'cs.' + state : 'pb.running')}</p>`}
+    ${working && html`<div class="bar indet"><i></i></div>`}
     ${rows.length > 0 && html`<${Facts} rows=${rows}/>`}
-    ${pro && slope && html`<p class="small mut">${t('pb.ideal')}</p>`}
+    ${pro && known && slope && html`<p class="small mut">${t('pr.ideal')}</p>`}
+    ${failure && !running && html`<p class="msg err">${t('cf.' + failure)}</p>`}
+    ${(running ? !working : !['no_ezo', 'off'].includes(probe.state)) && html`<div class="row">
+      <button type="button" onClick=${onCalibrate}>${t(running ? 'pb.go_on' : 'cb.title')}</button>
+      ${pro && known && calibration.points > 0 && html`<button type="button" class="sec" onClick=${clear}>${t('pb.clear')}</button>`}
+    </div>`}
+    ${msg.node}
   </section>`;
 }
 
@@ -67,10 +79,16 @@ export function Probe() {
   const s = useStore();
   const pro = usePrefs().mode === 'pro';
   const probe = s.meter?.probe;
+  const [open, setOpen] = useState(false);  // the dialog of the calibration; it closes when that is over
+  const running = !!s.cal && s.cal.state !== 'idle', ran = useRef(running);
+  useEffect(() => {
+    if (ran.current && !running) setOpen(false);
+    ran.current = running;
+  }, [running]);
   // the details are not among the live values: they change with these
-  const changes = JSON.stringify([probe?.kind, probe?.condition, probe?.calibration]);
+  const changes = JSON.stringify([probe?.state, probe?.kind, probe?.condition, probe?.calibration]);
   useEffect(() => { loadDetails(); }, [changes]);
-  if (!s.info || !probe || !s.config || !s.details) return html`<div class="empty">…</div>`;
+  if (!s.info || !probe || !s.config || !s.details || !s.cal) return html`<div class="empty">…</div>`;
   const { temperature } = s.meter, { compensation: comp, calibration } = probe, { calibrations } = s.details;
   const temp = kindOf(s) === 'temp';
   return html`<div class="page-head"><h1>${t('nav.home')}</h1></div>
@@ -82,10 +100,11 @@ export function Probe() {
         facts=${pro && temperature.ohms !== null && [[t('pb.ohms'), digits(temperature.ohms, 1) + ' Ω']]}/>`}
     </div>
     ${calibration && html`<div class="grid meter pair">
-      <${Condition} s=${s} pro=${pro}/>
+      <${Condition} s=${s} pro=${pro} onCalibrate=${() => setOpen(true)}/>
       ${pro && calibrations.length > 0 && html`<section class="card">
         <h2>${t('pb.earlier')}</h2>
         <${Facts} rows=${calibrations.map(c => [date(c.calibrated_at), inShort(c)])}/>
       </section>`}
-    </div>`}`;
+    </div>`}
+    ${open && html`<${Calibration} s=${s} pro=${pro} onClose=${() => setOpen(false)}/>`}`;
 }

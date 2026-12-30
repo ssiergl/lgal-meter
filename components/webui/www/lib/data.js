@@ -7,7 +7,7 @@
 //   config  GET /api/v1/meter/config  settings, every 60 s
 //   details GET /api/v1/meter/probe   what is behind the rating of the probe, its last calibrations, every 60 s
 // Every status message of the WebSocket has the first two as well. Without it they are asked for every 2 s.
-import { liveOpen, onLive } from 'lgal/lib/api.js';
+import { api, liveOpen, onLive } from 'lgal/lib/api.js';
 import { addData, emit, state } from 'lgal/lib/store.js';
 
 const often = () => (liveOpen() ? 60000 : 2000);
@@ -21,6 +21,23 @@ onLive('status', m => {
   state.cal = m.cal;
   emit();
 });
+
+// Changes settings of the meter, some or all; throws ApiError
+export async function saveConfig(change) {
+  state.config = await api('PUT', 'api/v1/meter/config', change);
+  emit();
+}
+
+// Goes on with a calibration (docs/technical.md 8); throws ApiError. One request after the other: a value goes to
+// the device when its field is left, and the click that leaves it may be the one that stores it.
+let last = Promise.resolve();
+export function calibrate(action, more) {
+  last = last.catch(() => {}).then(async () => {
+    state.cal = await api('POST', 'api/v1/meter/cal', { action, ...more });
+    emit();
+  });
+  return last;
+}
 
 // Somebody is calibrating. When the EZO gets its old calibration back that is over already.
 export const calibrating = s => !!s.cal && !['idle', 'restoring'].includes(s.cal.state);
