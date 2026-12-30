@@ -922,8 +922,8 @@ reusable GitHub workflows (`workflow_call`), a KiCad library of the base.
 
 ```
 lgal_meter/
-├─ CMakeLists.txt         as in lgal_doser (BOARD, VARIANT)
-├─ boards/                model name per board ID, e.g. m1v1
+├─ CMakeLists.txt         default board; the core does the rest (cmake/device.cmake there)
+├─ boards/                model name and pin header per board ID, e.g. m1v1
 ├─ variants/              configuration per module variant (flash size)
 ├─ partitions*.csv        partition table per flash size (can only be changed over USB)
 ├─ components/
@@ -955,10 +955,13 @@ Build, in a shell with the ESP-IDF environment (`source ~/esp/esp-idf-v6.1.1/exp
 idf.py build
 ```
 
-After changes to `sdkconfig.defaults`, `sdkconfig` must be regenerated (`rm sdkconfig && idf.py build`).
+The settings of ESP-IDF come from three files, what comes later wins: those of all LGAL devices
+(`components/lgal_core/sdkconfig.defaults`), those of the meter (`sdkconfig.defaults`) and those of the module variant.
+`components/lgal_core/cmake/device.cmake` puts them together. After changes to them, `sdkconfig` must be regenerated
+(`rm sdkconfig && idf.py build`).
 
 - **Board:** `idf.py -DBOARD=m1v1 build`, `m1v1` is also the default. The ID reads m = meter, first board,
-  v = circuit board version. A board consists of `boards/<id>.cmake` (model name) and
+  v = circuit board version. A board consists of `boards/<id>.cmake` (model name, pin header) and
   `components/meter_hal/include/meter/boards/<id>.h` (pins, supply thresholds). `meter/pins.h` lists the names a board
   header needs and refuses a GPIO that is used twice or belongs to the module. Every image carries its board ID, a
   device takes only updates for its own board.

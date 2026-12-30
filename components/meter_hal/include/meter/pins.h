@@ -20,7 +20,7 @@
 #include "lgal/base_pins.h"
 
 #ifndef LGAL_BOARD_HEADER
-#error "No board selected: LGAL_BOARD_HEADER is set by the top-level CMakeLists.txt"
+#error "No board selected: LGAL_BOARD_HEADER is set by boards/<id>.cmake"
 #endif
 #include LGAL_BOARD_HEADER
 
