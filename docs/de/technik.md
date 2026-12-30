@@ -545,8 +545,7 @@ und die Temperatur gemessen (7.5). 7.4 und 7.6 sind geplant.
   | `no_ezo` | Kein EZO antwortet |
   | `off` | nicht gemessen: keine 12–24-V-Versorgung, oder ein LGAL Meter Temp |
 
-- **Geplant:** ein Hinweis, solange der Wert noch wandert. Veröffentlicht wird z. B. alle 10–60 s (einstellbar) und
-  sofort bei einer Grenzwertverletzung.
+- **Geplant:** ein Hinweis, solange der Wert noch wandert.
 
 ### 7.2 Kalibrieren
 
@@ -587,8 +586,8 @@ Punkt oder drei sind möglich, und ein einzelner lässt sich wiederholen, sobald
    der Leitfähigkeit, und die Temperatur des Fühlers um weniger als 0,1 °C.
 4. Den Wert mit der Flasche vergleichen und den Punkt speichern.
 5. Dasselbe mit der nächsten Lösung. Nach der letzten bewertet das Meter die pH-Sonde und merkt sich das Datum (7.3).
-6. Die Sonde zurück ins Wasser stecken und abschließen. Bis dahin gibt es keinen Wert vom Becken, der Zustand ist
-   `calibrating`.
+6. Die Sonde zurück ins Wasser stecken und abschließen. Bis dahin gibt es keine Werte vom Becken: Der Zustand der Sonde
+   und der Temperatur ist `calibrating`.
 
 **Temperatur der Lösung:**
 
@@ -660,9 +659,9 @@ unter und über pH 7 in % und ihren Versatz in pH 7 in mV. Das Meter macht darau
   offene Flasche sollte in 1 bis 3 Monaten aufgebraucht werden (Hanna).
 - **Letzte Kalibrierungen:** Das Meter hält die letzten 8 im Flash, jede mit Datum, Punkten und Steilheit. Eine
   abgebrochene ist nicht dabei. Kannte das Meter die Uhrzeit nicht, fehlt das Datum.
-- **Erinnerung:** 12 Monate nach der letzten Kalibrierung, oder nach einer anderen Zeit (`remind_months`, Abschnitt 8).
-  Nur bei pH, eine Leitfähigkeitssonde nutzt sich nicht ab (7.2). Das Meter kennt nur Kalibrierungen, die mit ihm
-  gemacht wurden, nicht die eines EZO aus einem anderen Gerät.
+- **Erinnerung:** 12 Monate nach der letzten Kalibrierung, oder nach einer anderen Zeit (`remind_months`, Abschnitt 8),
+  am gleichen Tag des Monats. Nur bei pH, eine Leitfähigkeitssonde nutzt sich nicht ab (7.2). Das Meter kennt nur
+  Kalibrierungen, die mit ihm gemacht wurden, nicht die eines EZO aus einem anderen Gerät.
 
 ### 7.4 Alarme und Verlauf
 
@@ -683,6 +682,7 @@ unter und über pH 7 in % und ihren Versatz in pH 7 in mV. Das Meter macht darau
   |---|---|
   | `ok` | |
   | `starting` | noch kein Wert |
+  | `calibrating` | Der Fühler ist in einer Lösung (7.2), was er misst, ist nicht die Temperatur des Beckens |
   | `no_sensor` | nichts angeschlossen oder eine Ader unterbrochen: Kanal 1 über seinem Bereich, kein Strom durch Kanal 2 |
   | `implausible` | unter 800 Ω (−51 °C) oder über 1400 Ω (104 °C): Kurzschluss, zwei Fühler gleichzeitig, anderer Fühlertyp |
   | `no_converter` | Der ADS1115 antwortet nicht |
@@ -791,7 +791,7 @@ mit `key_not_allowed`.
 {
   "probe": {
     "state": "ok", "kind": "ph", "ph": 8.213, "condition": "good",
-    "calibration": {"points": 2, "calibrated_at": 1798470000, "due": false},
+    "calibration": {"points": 2, "calibrated_at": 1798470000, "due_at": 1830006000, "due": false},
     "compensation": {"celsius": 25.43, "source": "sensor"}, "firmware": "2.17"
   },
   "temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}
@@ -803,8 +803,8 @@ mit `key_not_allowed`.
   fehlt. Bei `wrong_ezo` folgt nur noch `firmware`.
 - `ph`: Mit einem EZO EC stehen hier stattdessen `us_cm` (Leitfähigkeit in µS/cm) und `psu` (Salinität).
 - `condition`: Bewertung der pH-Sonde (7.3), `null` mit einem EZO EC oder ohne Kalibrierung
-- `calibration`: wie viele Punkte der EZO hat, wann das war (UTC in Sekunden, `null` wenn nicht bekannt) und ob es
-  wieder fällig ist (`due`, 7.3)
+- `calibration`: wie viele Punkte der EZO hat, wann das war (UTC in Sekunden, `null` wenn nicht bekannt), wann die
+  nächste Kalibrierung fällig ist (`due_at`, `null` ohne Erinnerung, 7.3) und ob es schon so weit ist (`due`)
 - `compensation`: die Temperatur, mit der der EZO rechnet, und ihre Herkunft `source`: `sensor`, `last` oder `fixed`
   (5.3)
 - `firmware`: Version des EZO
@@ -920,12 +920,31 @@ Kalibrier-Assistenten.
 ### MQTT / Home Assistant
 
 Steht in den Einstellungen ein Broker (`PUT /api/v1/mqtt`, später in der Web-UI), meldet sich das Meter in Home
-Assistant an. Bisher hat es dort, was jedes LGAL-Gerät hat (`lgal/ha.h` im Core): Alarm, Warnung,
-Versorgungsspannung und das Update der Firmware. Die Topics liegen unter `lg-aquatic-life/meter/lgal-meter-ph-xxxx`,
-wenn in den Einstellungen kein anderes Basis-Topic steht:
+Assistant an. Diese Entitäten bringt es selbst mit:
+
+| Entität | Gerät | |
+|---|---|---|
+| pH | LGAL Meter pH | |
+| Leitfähigkeit, Salinität | LGAL Meter EC | in µS/cm und PSU |
+| Temperatur | alle | nicht bei einer festen Temperatur (5.3) |
+| Zustand der Sonde | LGAL Meter pH | `good`, `aging`, `worn` oder `doubtful` (7.3) |
+| Letzte Kalibrierung | pH und EC | |
+| Nächste Kalibrierung | LGAL Meter pH | nicht ohne Erinnerung (`remind_months`) |
+
+- Was jedes LGAL-Gerät hat, kommt aus dem Core (`lgal/ha.h`): Alarm, Warnung, Versorgungsspannung und das Update der
+  Firmware.
+- Ein Messwert wird alle 30 s gesendet, denn er bewegt sich ständig ein wenig, und Home Assistant speichert jede
+  Änderung. Ein neuer Zustand wird sofort gesendet.
+- Solange es keinen Wert gibt, zum Beispiel beim Kalibrieren, ist die Entität unbekannt.
+- Ein Gerät ohne hinterlegte Variante (6.9) hat die Entitäten des EZO, den es findet.
+
+Die Topics liegen unter `lg-aquatic-life/meter/lgal-meter-ph-xxxx`, wenn in den Einstellungen kein anderes Basis-Topic
+steht. Was nicht bekannt ist, ist `null`:
 
 | Topic | Inhalt |
 |---|---|
+| `<base>/probe/state` | `{"state": "ok", "ph": 8.213, "condition": "good", "calibrated_at": "2026-12-28T15:00:00+00:00", "due_at": "2027-12-28T15:00:00+00:00"}`, mit einem EZO EC `us_cm` und `psu` statt `ph` |
+| `<base>/temperature/state` | `{"state": "ok", "celsius": 25.43}` |
 | `<base>/status` | `online` oder `offline` |
 | `<base>/state` | `{"critical": false, "warning": true, "conditions": ["probe_no_ezo"], "supply_v": 23.9}` |
 | `<base>/update` | installierte und neueste Version, Fortschritt eines Updates |
@@ -942,10 +961,7 @@ allein. `conditions` sagt, warum:
 | `probe_uncalibrated`, `probe_implausible`, `probe_wrong_ezo`, `probe_no_ezo` | Zustand der Sonde (7.1) |
 | `temperature_no_sensor`, `temperature_implausible`, `temperature_no_converter` | Zustand der Temperatur (7.5) |
 
-Geplant:
-
-- pH oder Leitfähigkeit und Salinität, Temperatur, Zustand der Sonde, letzte und nächste Kalibrierung.
-- In `lgal_ha` kommt ein eigenes Gerätemodul dazu, neben `doser.py` und `doser_entities.py`.
+Geplant: In `lgal_ha` kommt ein eigenes Gerätemodul dazu, neben `doser.py` und `doser_entities.py`.
 
 ## 9. Web-UI (geplant)
 
@@ -994,7 +1010,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          Submodul lgal-core
 │  ├─ meter_hal/          Pins je Board, Treiber: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH und Leitfähigkeit, Temperatur, Kalibrieren, Einstellungen, Alarme, REST; geplant: Grenzwerte, Verlauf
+│  ├─ meter_app/          pH, Leitfähigkeit, Temperatur, Kalibrieren, Einstellungen, Alarme, REST, MQTT; geplant: Grenzwerte, Verlauf
 │  ├─ meter_display/      geplant: Bilder der Anzeige mit Messwerten
 │  └─ webui/              Texte des Meters für die Seiten des Core; geplant: eigene Seiten
 ├─ brand/                 Submodul lgal-brand: Logo und gemeinsames Web-Design

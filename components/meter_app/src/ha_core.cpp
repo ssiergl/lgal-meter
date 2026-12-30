@@ -16,6 +16,7 @@ struct Names {
     const char *ph, *conductivity, *salinity, *temperature, *condition, *calibrated, *due;
 };
 constexpr Names kEn = {"pH", "Conductivity", "Salinity", "Temperature", "Probe condition", "Last calibration", "Next calibration"};
+constexpr Names kDe = {"pH", "Leitfähigkeit", "Salinität", "Temperatur", "Zustand der Sonde", "Letzte Kalibrierung", "Nächste Kalibrierung"};
 
 void write_utc(Json& j, const char* key, int64_t utc) {
     if (utc) j.kv(key, lgal::ha::iso_utc(utc));
@@ -34,7 +35,7 @@ Parts parts(Variant v, const config::Config& c, Kind found) {
 }
 
 void write_entities(lgal::ha::Entities& e, const Parts& p) {
-    const Names& n = kEn;
+    const Names& n = e.info().german ? kDe : kEn;
     const auto sensor = [&e](const char* key, const char* name, const char* topic, const char* member, bool exists) {
         Json* j = e.add(key, "sensor", exists);
         if (j) j->kv("name", name).kv("state_topic", e.topic(topic)).kv("value_template", std::string("{{ value_json.") + member + " }}");

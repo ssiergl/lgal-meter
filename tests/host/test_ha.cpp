@@ -32,9 +32,10 @@ static int g_checks = 0, g_fail = 0;
 // ---------------------------------------------------------------------------
 static Parts g_parts;
 
-static std::string discovery(const Parts& p) {
+static std::string discovery(const Parts& p, bool german = false) {
     g_parts = p;
     lgal::ha::Info info;
+    info.german = german;
     info.id = "m";
     info.base = "b";
     lgal::Json j;
@@ -98,6 +99,11 @@ static void test_entities() {
                   R"("device_class":"conductivity","state_class":"measurement","unit_of_measurement":"µS/cm",)"));
     CHECK(has(ec, R"("name":"Salinity","state_topic":"b/probe/state","value_template":"{{ value_json.psu }}",)"
                   R"("state_class":"measurement","unit_of_measurement":"PSU","suggested_display_precision":1,)"));
+
+    const std::string ph_de = discovery({Kind::Ph, true, true}, true), ec_de = discovery({Kind::Ec, false, true}, true);
+    for (const char* name : {"pH", "Temperatur", "Zustand der Sonde", "Letzte Kalibrierung", "Nächste Kalibrierung"})
+        CHECK(has(ph_de, (std::string("\"name\":\"") + name + "\"").c_str()));
+    CHECK(has(ec_de, R"("name":"Leitfähigkeit")") && has(ec_de, R"("name":"Salinität")") && !has(ec_de, "Salinity"));
 }
 
 // ---------------------------------------------------------------------------
