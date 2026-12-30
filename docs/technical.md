@@ -911,6 +911,9 @@ Live values and progress of the calibration wizard.
 | Core, optional | what only some devices have, but in the same way. In a folder of its own in the core; a device switches it on with one line in its `CMakeLists.txt`, the others do not even build it | so far only planned: display with brightness, front buttons and basic pictures |
 | Device | what makes the device. Not in the core, not even as an option | EZO, PT-1000, measuring, calibrating, limits, history, pictures with readings; in the Doser pumps, dosing and schedules |
 
+Every device uses all that the core has, so MQTT with Home Assistant as well. Only the optional parts are a matter of
+choice. In the meter MQTT (8) and the web UI (9) are still to come.
+
 Parts move into the core only when a device really needs them there. Later perhaps: a KiCad library of the base.
 
 ## 11. Working with the Doser (later)
@@ -1007,8 +1010,8 @@ The settings of ESP-IDF come from three files, what comes later wins: those of a
 | **0 – First board** | schematic and layout `m1v1` with base, EZO channel and temperature channel, soldered by hand. In parallel: EZO driver at the devkit with a carrier board | assembled board, EZO driver runs |
 | **1 – `lgal-core`** | done, see 10 | core as a repository of its own |
 | **2 – Start-up** | base first, then the EZO channel: measure the isolated voltage, check the isolation (no continuity between GND and GND_ISO, not even with the PT-1000 plugged in), then plug in the EZO. Temperature first with fixed resistors, then with the PT-1000 against a reference thermometer. Measure in the tank with lab probe, then industrial probe, with running pumps and heater | noise, stability, calibration and temperature adjustment checked |
-| **3 – Firmware** | measuring, calibration wizard, REST, web UI, display | measuring and calibrating through web UI and display |
-| **4 – Home Assistant** | MQTT, device module in `lgal_ha` | values and alarms in HA |
+| **3 – Firmware** | measuring, calibration wizard, REST, MQTT, web UI, display | measuring and calibrating through web UI and display, values and alarms in Home Assistant over MQTT |
+| **4 – Home Assistant** | device module in `lgal_ha` | the meter in the integration |
 | **5 – Enclosure and board revision** | corrections from phase 2 in a new board version | finished device |
 | **6 – Long-term test** | weeks in operation, comparison with a reference measurement, network and power failures | release |
 
