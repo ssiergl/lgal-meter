@@ -11,6 +11,7 @@
 #include "lgal/timesync.h"
 #include "meter/condition.h"
 #include "meter/ezo.h"
+#include "meter/history.h"
 #include "meter/probe.h"
 #include "meter/temperature.h"
 
@@ -101,6 +102,7 @@ void complete(const Run& run) {
     r.has_slope = r.kind == Kind::Ph && ezo::slope(&r.slope) == ESP_OK;
     condition::add(r);
     s_recorded = true;
+    history::note("calibration", r.has_slope ? condition::rating_name(condition::rate(r.slope)) : "");
 }
 
 // The EZO calibrates with the temperature of the last reading, and the probe has to be in the
@@ -136,7 +138,10 @@ bool restore(Kind kind) {
         if (!ok && ++s_failed < kRestores) return false;
     }
     set_pending(false);
-    if (ok && s_recorded) condition::drop_newest();
+    if (ok && s_recorded) {
+        condition::drop_newest();
+        history::note("restored");
+    }
     change([&](Run& r) { r.restored(ok); });
     ESP_LOGI(TAG, "old calibration %s", ok ? "given back" : "not taken back by the EZO");
     return true;
@@ -197,6 +202,7 @@ bool step(Kind kind, float water) {
         case State::Restoring: return there && restore(kind);
         case State::Clearing: {
             const bool ok = there && ezo::clear_calibration() == ESP_OK;
+            if (ok) history::note("cleared");
             change([&](Run& r) { r.cleared(ok); });
             return ok;
         }

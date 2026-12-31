@@ -11,6 +11,9 @@ idf_component_register(
         "src/condition.cpp"
         "src/config_core.cpp"
         "src/config.cpp"
+        "src/history_core.cpp"
+        "src/history.cpp"
+        "src/history_api.cpp"
         "src/limits_core.cpp"
         "src/limits.cpp"
         "src/probe_core.cpp"
@@ -25,5 +28,5 @@ idf_component_register(
         "src/variant.cpp"
     INCLUDE_DIRS "include"
     REQUIRES meter_hal lgal_core esp_http_server nvs_flash
-    PRIV_REQUIRES esp_timer
+    PRIV_REQUIRES esp_timer littlefs
 )

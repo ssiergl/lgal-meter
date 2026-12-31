@@ -9,9 +9,10 @@ import { add, t } from 'lgal/lib/i18n.js';
 import { usePrefs } from 'lgal/lib/prefs.js';
 import { useStore } from 'lgal/lib/store.js';
 import { ask, useMsg } from 'lgal/lib/ui.js';
+import { LastDay } from '../lib/chart.js';
 import { calibrate, loadConfig, loadDetails } from '../lib/data.js';
 import { calibrationDates, Facts, Head, slopeRows, slopes } from '../lib/parts.js';
-import { date, digits, kindOf, limitsOf, probeHint, probeValue, rating, solution, stateChip, temperatureHint } from '../lib/readings.js';
+import { date, digits, kindOf, limitOfProbe, limitsOf, probeHint, probeValue, rating, solution, stateChip, temperatureHint } from '../lib/readings.js';
 import { Calibration } from './calibrate.js';
 import { Limits } from './limits.js';
 import { Settings } from './settings.js';
@@ -35,7 +36,7 @@ add({
   },
 });
 
-function Reading({ cls, title, state, text, unit, more, hint, limits, facts }) {
+function Reading({ cls, title, state, text, unit, more, hint, limits, facts, value }) {
   const rows = [limits.range && [t('lm.range'), limits.range], ...facts].filter(Boolean);
   return html`<section class=${'card reading ' + cls}>
     <${Head} title=${title} chip=${limits.chip || stateChip(state)}/>
@@ -43,6 +44,7 @@ function Reading({ cls, title, state, text, unit, more, hint, limits, facts }) {
     ${more && html`<p class="small mut">${more}</p>`}
     ${limits.hint && html`<p class="small err">${limits.hint}</p>`}
     ${hint && html`<p class="small">${hint}</p>`}
+    ${value && html`<${LastDay} value=${value}/>`}
     ${rows.length > 0 && html`<${Facts} rows=${rows}/>`}
   </section>`;
 }
@@ -100,11 +102,11 @@ export function Probe() {
   return html`<div class="page-head"><h1>${t('nav.home')}</h1></div>
     <div class="grid meter pair">
       ${!temp && html`<${Reading} cls="water" state=${probe.state} ...${probeValue(s)} hint=${probeHint(s)}
-        limits=${limitsOf(s, 'probe')}
+        limits=${limitsOf(s, 'probe')} value=${limitOfProbe(s)}
         facts=${pro && comp ? [[t('pb.with'), t('pb.' + comp.source, { v: digits(comp.celsius, 1) })], [t('pb.ezo'), probe.firmware]] : []}/>`}
       ${(temp || s.config.temperature_source === 'sensor') && html`<${Reading} cls="warmth" state=${temperature.state} title=${t('m.temperature')}
         text=${digits(temperature.celsius, 1)} unit=${temperature.celsius === null ? '' : '°C'} hint=${temperatureHint(temperature)}
-        limits=${limitsOf(s, 'temperature')} facts=${pro && temperature.ohms !== null ? [[t('pb.ohms'), digits(temperature.ohms, 1) + ' Ω']] : []}/>`}
+        limits=${limitsOf(s, 'temperature')} value="celsius" facts=${pro && temperature.ohms !== null ? [[t('pb.ohms'), digits(temperature.ohms, 1) + ' Ω']] : []}/>`}
       ${temp && html`<${Limits} s=${s}/>`}
     </div>
     ${!temp && html`<div class="detail meter">

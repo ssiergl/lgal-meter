@@ -21,6 +21,7 @@
 #include "meter/cal.h"
 #include "meter/condition.h"
 #include "meter/config.h"
+#include "meter/history.h"
 #include "meter/probe.h"
 #include "meter/readings.h"
 #include "meter/state_json.h"
@@ -241,11 +242,13 @@ static meter::config::Config g_config;
 static Variant g_variant = Variant::Unknown;
 static lgal::timesync::Status g_time{};
 static bool g_updating = false;
+static std::string g_history;  // "calibration:good restored: "
 
 namespace meter {
 temperature::Status temperature::status() { return g_sensor; }
 config::Config config::get() { return g_config; }
 Variant variant() { return g_variant; }
+void history::note(const char* code, const char* what, history::By) { g_history += std::string(code) + ":" + what + " "; }
 }  // namespace meter
 meter::limits::Status meter::limits::status() { return {"ph", Side::Low, Side::High}; }
 lgal::timesync::Status lgal::timesync::status() { return g_time; }
@@ -598,6 +601,7 @@ static void test_calibrating() {
              CHECK(!status().has_slope && condition::calibrated_at(Kind::Ph, 0) == 0);
              CHECK(ph.refused == 0);  // it never got a command that it does not know
              CHECK(start_cal(high) == Error::InvalidPoints);
+             CHECK(g_history == "calibration:good calibration:good cleared: ");  // nothing of the one that was given up
          }},
     });
 

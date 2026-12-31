@@ -12,6 +12,7 @@ Output evaluate(const Input& in) {
     Output o;
     const auto alarm = [&o](std::string code) {
         o.critical = true;
+        ++o.alarms;
         o.conditions.push_back(std::move(code));
     };
     const auto warn = [&o](std::string code) {

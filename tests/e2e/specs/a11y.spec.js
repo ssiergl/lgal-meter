@@ -16,6 +16,13 @@ for (const theme of ['light', 'dark']) {
       await expect(chip(page, 'Condition')).toBeVisible();
       await card(page, 'Settings').getByRole('radio', { name: 'fixed value' }).click();
       const found = await accessibility(page, 'probe');
+      await page.goto('./#/history');
+      await page.getByRole('radio', { name: 'Period' }).click();
+      await page.getByLabel('From').fill(new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10));
+      await page.getByText('Show as table').click();
+      await expect(card(page, 'Events').locator('li').first()).toBeVisible();
+      found.push(...await accessibility(page, '#/history'));
+      await page.goto('./#/');
       // calibrating: before it starts, a point that does not fit its solution, the end
       const go = page.getByRole('dialog').locator('button[type=submit]');
       await page.locator('main .card button').first().click();

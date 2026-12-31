@@ -491,7 +491,7 @@ openings differ.
 ## 7. Firmware
 
 The base (7.7) is there, pH or conductivity is measured (7.1) and calibrated (7.2), the pH probe is rated (7.3), and
-the temperature is measured (7.5). 7.6 and the history (7.4) are planned.
+the temperature is measured (7.5). Limits and a history are there as well (7.4), 7.6 is planned.
 
 ### 7.1 Measuring
 
@@ -653,7 +653,17 @@ pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
   (0.05 pH, 0.3 PSU, 1 % of the conductivity, 0.2 °C), so that it does not go on and off all the time.
 - Without a value that can be relied on (calibration, a fault, a probe that is not calibrated) there is no such alarm.
   Those states report themselves. A fixed temperature has no limits either.
-- Planned: history in flash (e.g. 1-minute values for 30 days), export as CSV.
+- **History:** every minute the meter keeps its values, and as an **event** whatever happens: an alarm or a warning
+  and its end, a calibration, a change of the settings with where it came from (web UI or API key), and every start
+  with its reason. All of it stays for 90 days. The web UI (9) shows it, the values can be exported as CSV (section 8).
+- Only values that can be relied on are kept, as for the limits. A probe that is not calibrated leaves a gap, and
+  without a valid time nothing is kept at all.
+- It lies on the partition `storage` (LittleFS), with one file per day (UTC) for the values, 8 bytes per minute, and one
+  for the events, a line of text for each. 90 days are about 1 MB. If three quarters of the partition are full before
+  that, the oldest days go first. A task of its own writes, so that measuring never waits for the flash. The factory
+  reset deletes the history, an update keeps it.
+- **Wear of the flash:** adding a value erases one block of 4 KB, LittleFS uses all of them in turn. With 8 MB flash
+  each one is erased about 3 times a day. It stands 100 000 times.
 
 ### 7.5 Temperature
 
@@ -901,11 +911,49 @@ What it cannot do is refused, with `400` and `invalid_param` (the message is the
 | `not_steady` | the reading is still moving |
 | `wrong_solution` | the reading does not fit the value |
 
+`GET /api/v1/meter/history?from=1798383600&to=1798470000&step=5` gives the values of the history (7.4) between two times
+(UTC in seconds), in steps of so many minutes (5 without `step`), at most 400:
+
+```json
+{
+  "keep_days": 90, "from": 1798383600, "step": 5, "count": 288,
+  "ph": [[8.213, 8.206, 8.221], null], "celsius": [[25.43, 25.41, 25.46], [25.44, 25.42, 25.46]]
+}
+```
+
+- Each step has the mean, the lowest and the highest value, or `null` without any. The first one begins at `from`.
+- `ph`, `us_cm`, `psu` and `celsius`: only those that there is something of
+- `keep_days`: so long the meter keeps everything
+
+`GET /api/v1/meter/history.csv?from=…&to=…` gives the value of every minute, with the time in UTC and in the time zone of
+the device.
+
+`GET /api/v1/meter/events` gives the events, the newest first. All parameters are optional: `from` and `to` as above,
+`kind`, `limit` (50, at most 200) and `offset`. `more` says whether there are others after these:
+
+```json
+{
+  "more": false,
+  "events": [
+    {"utc": 1798470000, "kind": "alarm", "code": "alarm", "what": "ph_low", "by": "device"},
+    {"utc": 1798466400, "kind": "settings", "code": "settings", "what": "limits", "by": "browser"}
+  ]
+}
+```
+
+| `kind` | `code` | `what` |
+|---|---|---|
+| `alarm` | `alarm`, `warning`, `over` | the condition, as over MQTT |
+| `calibration` | `calibration`, `cleared`, `restored` | for `calibration` the rating of a pH probe (7.3) |
+| `settings` | `settings`, `network`, `mqtt`, `time_set`, `password`, `key_added`, `key_removed` | for `settings`: `measuring`, `limits`, `language`, `time`, `led` or `name` |
+| `system` | `start` | `power_on`, `restart`, `power_low` or `crash` |
+
+`by` is `device`, `browser` or `api_key`.
+
 Planned:
 
 | Method | Path | Content |
 |---|---|---|
-| GET | `/api/v1/meter/history` | history |
 | POST | `/api/v1/meter/temp/cal` | adjustment of the temperature (offset, optionally slope) |
 
 ### WebSocket `/api/v1/ws`
@@ -988,14 +1036,15 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 | Topic | Behaviour |
 |---|---|
 | View | **Simple** or **Pro**, stored per browser. Pro adds the details, here and on the pages of the core |
-| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and its limits (7.4) and, if something is wrong, with what to do about it. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes. All that is set for the probe is here as well: the limits of the values that this device has (7.4), and in the card "Settings" (section 8) the water, the temperature of the sensor or a fixed one and, with an EZO pH, the reminder |
+| Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and its limits (7.4) and, if something is wrong, with what to do about it. A small curve of the last 24 hours leads to the history. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes. All that is set for the probe is here as well: the limits of the values that this device has (7.4), and in the card "Settings" (section 8) the water, the temperature of the sensor or a fixed one and, with an EZO pH, the reminder |
 | Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, another temperature than that of the sensor, storing without waiting, slope and offset, deleting the calibration |
+| History | The values of the last 24 hours, of 7 or 30 days or of a period of whole days (7.4): one chart for each, with its mean, the range from the lowest to the highest value and its limits, a dot where the probe was calibrated, and the same as a table. Pointing at or tapping one chart shows the values of that moment in all of them. Pro: the events, all or one kind, and the export as CSV |
 | Settings | Only what belongs to the whole device: the cards of the core. In the Doser it is the same, there each pump head has its settings on its own page |
 | LGAL Meter EC | It shows the salinity in PSU and the conductivity below it, in fresh water (`water`, section 8) only the conductivity |
 | LGAL Meter Temp | It only shows the temperature with its limits, there is nothing else to set |
 | Live values | Over the WebSocket (section 8). Without this connection the page asks every 2 s |
 
-Planned: a chart of the last 24 hours, adjustment of the temperature (7.5) and the display (7.6).
+Planned: adjustment of the temperature (7.5) and the display (7.6).
 
 ### Mock server (without a device)
 
@@ -1055,7 +1104,7 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          submodule lgal-core
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH, conductivity, temperature, calibrating, settings, alarms, REST, MQTT; planned: limits, history
+│  ├─ meter_app/          pH, conductivity, temperature, calibrating, settings, limits, alarms, history, REST, MQTT
 │  ├─ meter_display/      planned: pictures of the display with readings
 │  └─ webui/              web UI: pages of the meter for the frame of the core
 ├─ brand/                 submodule lgal-brand: logo and shared web design

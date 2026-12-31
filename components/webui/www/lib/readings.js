@@ -42,15 +42,16 @@ export const conductivity = us => (us >= 10000 ? [digits(us / 1000, 1), 'mS/cm']
 // it is what the EZO is made for: also 'other', or null as long as there is none.
 export const kindOf = s => s.info?.device.kind || s.meter.probe.kind;
 
-// The values that can have limits, by their name in the API. digits: of a limit; shown: of a reading
+// The values that can have limits and are kept in the history, by their name in the API. digits: of a limit; shown: of a
+// reading; span: a chart covers at least so much
 export const kLimits = {
-  ph: { name: 'ph', unit: 'pH', digits: 2, shown: 2, max: 14 },
-  psu: { name: 'salinity', unit: 'PSU', digits: 2, shown: 1, max: 50 },
-  us_cm: { name: 'conductivity', unit: 'µS/cm', digits: 0, shown: 0, max: 500000 },
-  celsius: { name: 'temperature', unit: '°C', digits: 2, shown: 1, max: 50 },
+  ph: { name: 'ph', unit: 'pH', digits: 2, shown: 2, max: 14, span: () => 0.2 },
+  psu: { name: 'salinity', unit: 'PSU', digits: 2, shown: 1, max: 50, span: () => 0.6 },
+  us_cm: { name: 'conductivity', unit: 'µS/cm', digits: 0, shown: 0, max: 500000, span: v => Math.max(1, v * 0.03) },
+  celsius: { name: 'temperature', unit: '°C', digits: 2, shown: 1, max: 50, span: () => 1 },
 };
 // Which of them the probe of this device has, null without one
-const limitOfProbe = s => ({ ph: 'ph', ec: s.config.water === 'fresh' ? 'us_cm' : 'psu' }[kindOf(s)] || null);
+export const limitOfProbe = s => ({ ph: 'ph', ec: s.config.water === 'fresh' ? 'us_cm' : 'psu' }[kindOf(s)] || null);
 // and all of the device. A fixed temperature needs no limit.
 export const limited = s => [limitOfProbe(s), (kindOf(s) === 'temp' || s.config.temperature_source === 'sensor') && 'celsius'].filter(Boolean);
 

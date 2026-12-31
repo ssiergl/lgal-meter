@@ -21,6 +21,7 @@ ${HOST_CXX:-c++} -std=c++20 -O1 -g -fno-omit-frame-pointer -fsanitize=address,un
     components/meter_app/src/cal_core.cpp \
     components/meter_app/src/cal_json.cpp \
     components/meter_app/src/config_core.cpp \
+    components/meter_app/src/history_core.cpp \
     components/lgal_core/src/json.cpp \
     components/lgal_core/src/json_reader.cpp \
     -o "$OUT/fuzz_parsers"

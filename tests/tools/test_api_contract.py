@@ -16,7 +16,7 @@ pytest.register_assert_rewrite("api_contract")
 import api_contract  # noqa: E402
 from api_contract import *  # noqa: E402, F403 - the tests every device takes over
 
-STATE, CONFIG, CAL = (f"/api/v1/meter/{name}" for name in ("state", "config", "cal"))
+STATE, CONFIG, CAL, HISTORY, EVENTS = (f"/api/v1/meter/{name}" for name in ("state", "config", "cal", "history", "events"))
 
 
 @pytest.fixture(scope="module")
@@ -24,11 +24,14 @@ def contract():
     return api_contract.Contract(ROOT, ROOT / "tools/mock/meter.py")
 
 
-def names(source, enum):
+def source(name):
+    return (ROOT / "components/meter_app/src" / name).read_text(encoding="utf-8")
+
+
+def names(file, enum):
     """The names the firmware gives the values of an enum: case State::NoEzo: return "no_ezo";"""
-    text = (ROOT / "components/meter_app/src" / source).read_text(encoding="utf-8")
-    found = re.findall(rf'case (?:\w+::)*{enum}::\w+: return "(\w+)";', text)
-    assert found, f"no {enum} in {source}"
+    found = re.findall(rf'case (?:\w+::)*{enum}::\w+: return "(\w+)";', source(file))
+    assert found, f"no {enum} in {file}"
     return found
 
 
@@ -42,6 +45,12 @@ def test_pages_have_a_text_for_every_name(contract):
     wanted += [f"cf.{name}" for name in names("cal_core.cpp", "Failure")]
     wanted += [f"cs.{name}" for name in names("cal_core.cpp", "State") if name not in ("idle", "waiting", "done")]
     wanted += [f"ce.{name}" for name in ("value", "k", "celsius", "busy")]
+    # the history: its events, those of the core as well, and what they are about
+    wanted += [f"ev.{name}" for name in {*re.findall(r'\bnote\("(\w+)"', contract.firmware), "alarm", "warning", "over"}]
+    wanted += [f"ew.{name}" for name in re.findall(r': return "(\w+)";', source("history.cpp"))]
+    wanted += [f"ew.{name}" for name in re.findall(r'(?:alarm|warn)\("(\w+)"\)', source("alarms.cpp"))]
+    wanted += [f"eb.{name}" for name in names("history_core.cpp", "By") if name != "device"]
+    wanted += [f"hk.{name}" for name in names("history_core.cpp", "Topic")]
     assert [key for key in wanted if f"'{key}': '" not in contract.pages] == []
 
 
@@ -75,8 +84,8 @@ def test_settings(mock):
 
 
 def test_limits(contract, mock):
-    source = (ROOT / "components/meter_app/src/config_core.cpp").read_text(encoding="utf-8")
-    largest = {name: int(value) if value.isdigit() else 50 for name, value in re.findall(r'\{"(\w+)", &Limits::\w+, (\w+), \d\}', source)}
+    table = re.findall(r'\{"(\w+)", &Limits::\w+, (\w+), \d\}', source("config_core.cpp"))
+    largest = {name: int(value) if value.isdigit() else 50 for name, value in table}
     assert set(largest) == {"ph", "psu", "us_cm", "celsius"}
     put = lambda name, **both: mock.json("PUT", CONFIG, {"limits": {name: both}})  # noqa: E731
     for name, top in largest.items():
@@ -98,6 +107,54 @@ def test_limits(contract, mock):
     state = mock.json("GET", STATE)[1]
     assert (state["probe"]["limit"], state["temperature"]["limit"]) == (None, None)
     assert state["alarms"] == {"critical": False, "warning": True, "conditions": ["probe_uncalibrated", "temperature_no_sensor"]}
+
+
+@pytest.mark.parametrize("kind", ["ph", "ec", "temp"])
+def test_history(contract, kind):
+    now, values = int(time.time()), {"ph": ["ph", "celsius"], "ec": ["us_cm", "psu", "celsius"], "temp": ["celsius"]}[kind]
+    with contract.running(MOCK_KIND=kind) as client:
+        day = client.json("GET", f"{HISTORY}?from={now - 86400}&to={now}")[1]
+        assert contract.unknown_fields(day) == []
+        assert (day["keep_days"], day["from"], day["step"], day["count"]) == (90, now - 86400, 5, 288)
+        assert sorted(day.keys() - {"keep_days", "from", "step", "count"}) == sorted(values)
+        for name in values:
+            assert len(day[name]) == 288
+            assert all(low <= mean <= high for mean, low, high in filter(None, day[name]))
+        month = client.json("GET", f"{HISTORY}?from={now - 30 * 86400}&to={now}&step=120")[1]
+        assert None in month["celsius"]  # it was off for some hours
+        for wrong in ("", f"?from={now}", f"?from={now}&to={now}", f"?from=0&to={now}&step=5", "?from=1&to=60&step=0", "?from=a&to=60"):
+            assert client.code("GET", HISTORY + wrong) == "invalid_param"
+        status, headers, csv = client.call("GET", f"{HISTORY}.csv?from={now - 600}&to={now}")
+        rows = csv.decode().splitlines()
+        assert (status, headers["Content-Type"], len(rows)) == (200, "text/csv; charset=utf-8", 11)
+        assert rows[0] == re.search(r'kCsvHead = "([^"\\]+)', contract.firmware)[1]
+
+
+def test_events(contract):
+    with contract.running() as client:
+        ask = lambda more="": client.json("GET", EVENTS + more)[1]  # noqa: E731
+        everything = ask()
+        assert contract.unknown_fields(everything) == []
+        assert not everything["more"] and [e["utc"] for e in everything["events"]] == sorted((e["utc"] for e in everything["events"]), reverse=True)
+        kinds = names("history_core.cpp", "Topic")
+        assert {e["kind"] for e in everything["events"]} == set(kinds)
+        for kind in kinds:
+            assert ask(f"?kind={kind}")["events"] == [e for e in everything["events"] if e["kind"] == kind]
+        first = ask("?limit=2")
+        assert first == {"more": True, "events": everything["events"][:2]}
+        assert ask("?limit=2&offset=2")["events"] == everything["events"][2:4]
+        oldest = everything["events"][-1]["utc"]
+        assert ask(f"?to={oldest}")["events"] == [] and ask(f"?from={oldest}&to={oldest + 1}")["events"] == everything["events"][-1:]
+        for wrong in ("?kind=other", "?limit=0", "?limit=201", "?offset=-1", "?from=x"):
+            assert client.code("GET", EVENTS + wrong) == "invalid_param"
+        # what happens now
+        client.json("PUT", CONFIG, {"limits": {"ph": {"low": 9}}})
+        end = time.monotonic() + 5
+        while time.monotonic() < end and ask()["events"][0]["code"] != "alarm":
+            time.sleep(0.05)
+        alarm, change = ask()["events"][:2]
+        assert (alarm["code"], alarm["what"], alarm["by"]) == ("alarm", "ph_low", "device")
+        assert (change["code"], change["what"], change["by"]) == ("settings", "limits", "browser")
 
 
 class Calibrating:

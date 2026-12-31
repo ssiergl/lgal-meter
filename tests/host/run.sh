@@ -59,4 +59,5 @@ suite ha meter_app/src/ha_core.cpp meter_app/src/state_json.cpp meter_app/src/li
     lgal_core/src/json.cpp lgal_core/src/json_reader.cpp
 suite limits meter_app/src/limits_core.cpp
 suite alarms meter_app/src/alarms.cpp meter_app/src/limits_core.cpp meter_app/src/probe_core.cpp meter_app/src/temperature_core.cpp
+suite history meter_app/src/history_core.cpp meter_hal/src/ezo_core.cpp lgal_core/src/json.cpp
 suite config meter_app/src/config.cpp meter_app/src/config_core.cpp lgal_core/src/json.cpp lgal_core/src/json_reader.cpp

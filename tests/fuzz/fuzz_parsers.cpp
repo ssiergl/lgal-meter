@@ -2,23 +2,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Mutation fuzzer for the parsers of the meter that see input from outside the device: what an
-// EZO circuit, or noise on its line, sends, the settings of a request and those for calibrating
+// EZO circuit, or noise on its line, sends, the settings of a request and those for calibrating; and
+// for what a power cut may have left in the files of the history
 // (tests/fuzz/run.sh, engine in components/lgal_core/tests/fuzz/fuzz.h).
 //
 //   fuzz_parsers [rounds per target] [seed]
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 #include "fuzz.h"
 #include "meter/cal_json.h"
 #include "meter/config_core.h"
 #include "meter/ezo_core.h"
+#include "meter/history_core.h"
 
 using namespace lgal::fuzz;
 namespace cal = meter::cal;
 namespace config = meter::config;
 namespace ezo = meter::ezo;
+namespace history = meter::history;
 
 namespace {
 
@@ -170,6 +174,54 @@ std::vector<Bytes> cal_seeds() {
             bytes(R"({"action":"finish"})")};
 }
 
+void t_history(const Bytes& b) {
+    // a line of the events
+    history::Event e;
+    const std::string line(b.begin(), b.end());
+    if (history::parse(line.c_str(), &e)) {
+        history::Event again;
+        if (!history::parse(history::line(e).c_str(), &again) || history::line(again) != history::line(e)) std::abort();
+        if (!*history::topic_name(history::topic_of(e.code)) || !*history::by_name(e.by)) std::abort();
+    }
+    // the values of some minutes, in a chart whose range is in the data as well
+    int64_t ask[3] = {};
+    std::memcpy(ask, b.data(), std::min(b.size(), sizeof(ask)));
+    history::Range r;
+    if (!history::make_range(ask[0], ask[1], ask[2], &r)) history::make_range(0, 86400, 5, &r);
+    if (r.count < 1 || r.count > history::kMaxSteps || r.step_s < 60) std::abort();
+    history::Chart chart(r);
+    for (size_t at = 0; at + sizeof(history::Entry) <= b.size(); at += sizeof(history::Entry)) {
+        history::Entry entry;
+        std::memcpy(&entry, b.data() + at, sizeof(entry));
+        int minute = 0;
+        history::Values v;
+        if (!history::unpack(entry, &minute, &v)) continue;
+        if (minute < 0 || minute >= 1440) std::abort();
+        for (const float x : {v.value, v.salinity, v.celsius})
+            if (std::isinf(x)) std::abort();
+        chart.add(r.from + minute * 60, v);
+        if (history::csv(r.from + minute * 60, {}, v).size() > 90) std::abort();
+    }
+    lgal::Json j;
+    j.obj();
+    chart.write(j);
+    j.end();
+    lgal::JsonToken tok[2048];
+    lgal::JsonReader doc;
+    if (j.str().size() < 8000 && !doc.parse(j.c_str(), j.str().size(), tok, 2048)) std::abort();
+}
+
+std::vector<Bytes> history_seeds() {
+    Bytes values;
+    for (const history::Values& v : {history::Values{ezo::Kind::Ph, 8.213f, NAN, 25.43f}, history::Values{ezo::Kind::Ec, 53060, 35.02f, NAN},
+                                     history::Values{ezo::Kind::None, NAN, NAN, 25}}) {
+        const history::Entry e = history::pack(700, v);
+        const auto* raw = reinterpret_cast<const uint8_t*>(&e);
+        values.insert(values.end(), raw, raw + sizeof(e));
+    }
+    return {bytes("1798470000 alarm ph_low 0\n"), bytes("1798470000 settings - 2\n"), values};
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -178,6 +230,7 @@ int main(int argc, char** argv) {
                    {"ezo", t_ezo, ezo_seeds(), false},
                    {"config", t_config, config_seeds(), true},
                    {"cal", t_cal, cal_seeds(), true},
+                   {"history", t_history, history_seeds(), false},
                },
                {"\"sensor\"", "\"fixed\"", "\"mid\"", "\"single\"", "\"clear\""});
 }

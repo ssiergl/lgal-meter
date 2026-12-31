@@ -29,6 +29,7 @@ static std::string report(const Input& in) {
     std::string s = o.critical ? "red" : "";
     if (o.warning) s += s.empty() ? "yellow" : "+yellow";
     for (const std::string& c : o.conditions) s += " " + c;
+    CHECK(o.critical == (o.alarms > 0) && o.warning == (o.conditions.size() > o.alarms));
     return s;
 }
 

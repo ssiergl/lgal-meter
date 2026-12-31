@@ -13,6 +13,8 @@
 #include "meter/cal_json.h"
 #include "meter/condition.h"
 #include "meter/config.h"
+#include "meter/history.h"
+#include "meter/history_api.h"
 #include "meter/readings.h"
 #include "meter/state_json.h"
 
@@ -78,7 +80,9 @@ esp_err_t put_config(httpd_req_t* req) {
     if (!config::parse(doc.root(), &c, &field)) return http::send_error(req, "400 Bad Request", "invalid_param", field);
     if (const esp_err_t err = config::set(c); err != ESP_OK)
         return http::send_error(req, "500 Internal Server Error", "storage_failed", esp_err_to_name(err));
-    lgal::events::note("settings", req);
+    const bool limits = doc.root()["limits"].valid();
+    if (limits) lgal::events::note("settings", req, history::kLimits);
+    if (!limits || doc.root().size() > 1) lgal::events::note("settings", req, history::kMeasuring);
     return send_config(req);
 }
 
@@ -121,6 +125,7 @@ esp_err_t register_handlers(httpd_handle_t server) {
     http::route(server, "/api/v1/meter/config", HTTP_PUT, put_config);
     http::route(server, "/api/v1/meter/cal", HTTP_GET, get_cal);
     http::route(server, "/api/v1/meter/cal", HTTP_POST, post_cal);
+    history::register_handlers(server);
     lgal::ws::set_status_writer(write_live);
     return ESP_OK;
 }

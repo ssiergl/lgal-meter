@@ -14,6 +14,7 @@ The environment sets the state it starts in, besides the variables of the core:
   MOCK_WATER=fresh             water of the tank, default sea
   MOCK_PROBE=no_ezo            state of the probe (docs/technical.md 7.1), default ok
   MOCK_TEMPERATURE=no_sensor   state of the temperature (7.5), default ok
+  MOCK_PAST=none               a new device, its history is empty
   MOCK_STEADY=30               seconds until a reading stands still, default 3 (on the device 30)
 
 POST /mock/meter changes something while it runs, one or more of:
@@ -41,6 +42,7 @@ os.environ.setdefault("MOCK_KIND", "ph")
 sys.path.append(str(ROOT / "components/lgal_core/tools/mock"))
 import server  # noqa: E402
 import sys_mock  # noqa: E402
+from past import Past  # noqa: E402
 from sys_mock import DEMO, KIND, TIME, env, err, supply_state  # noqa: E402
 
 DAY = 86400
@@ -129,6 +131,8 @@ class Meter(server.Device):
         self.records = []
         if self.ezo in POINTS and self.points:
             self.records = [self.record(time.time() - 2 * DAY), self.record(time.time() - 374 * DAY, slope=(98.9, -3.0))]
+        self.past = Past(time.time(), env("PAST") != "none")
+        self.past.begin(self.ezo, self.records)
         self.cal = Calibration()
         self.solution, self.refuse, self.result, self.restorable = None, False, "good", True
         self.news = None  # after a calibration: what the EZO has now, until the meter has asked for it
@@ -244,6 +248,7 @@ class Meter(server.Device):
         warning += ["time_invalid"] if not TIME["valid"] else []
         warning += [f"{name}_{part['state']}" for name, part in (("probe", probe), ("temperature", temperature))
                     if part["state"] not in ("ok", "starting", "off", "calibrating")]
+        self.critical = len(critical)
         return {"critical": bool(critical), "warning": bool(warning), "conditions": critical + warning}
 
     def state_json(self):
@@ -261,6 +266,15 @@ class Meter(server.Device):
 
     def live(self):
         return {**self.state_json(), "cal": self.cal_json()}
+
+    def keep(self):
+        """For the history (history::watch); there is nothing without a valid time"""
+        state = self.state_json()
+        if not TIME["valid"]:
+            return
+        there = {"probe": ("ph", "us_cm", "psu"), "temperature": ("celsius",)}
+        values = {name: state[part].get(name) if state[part]["state"] == "ok" else None for part, names in there.items() for name in names}
+        self.past.watch(state["alarms"]["conditions"], self.critical, values)
 
     def record(self, at, steps=None, slope=SLOPES["good"], condition="good"):
         """A calibration that was completed"""
@@ -338,6 +352,7 @@ class Meter(server.Device):
     def give_up(self, why=None):
         if self.cal.state == "done":
             self.records.pop(0)
+            self.past.note("restored", by="device")
         lost = self.cal.changed and not self.cal.can_restore
         if self.cal.changed and not lost:
             self.cal.go("restoring")
@@ -352,6 +367,7 @@ class Meter(server.Device):
 
     def tick(self):
         """The EZO has done its work"""
+        self.keep()
         c = self.cal
         if c.age() < WORK_S or self.probe == "no_ezo":
             return
@@ -367,7 +383,10 @@ class Meter(server.Device):
             c.go("waiting" if c.at < len(c.steps) else "done")
             if c.state == "done":
                 self.records = [self.record(time.time(), c.steps, SLOPES[self.result], self.result), *self.records][:8]
+                self.past.note("calibration", self.result if self.ezo == "ph" else "", "device")
         elif c.state in ("restoring", "clearing"):
+            if c.state == "clearing":
+                self.past.note("cleared", by="device")
             self.to_tank(**({"points": 0} if c.state == "clearing" else {}))
         elif self.news is not None:
             vars(self).update(self.news)
@@ -469,6 +488,7 @@ class Meter(server.Device):
         if wrong or wrong_limit:
             return err(h, 400, "invalid_param", wrong or wrong_limit)
         self.config.update({k: v for k, v in body.items() if k in allowed}, limits=limits)
+        self.past.note("settings", "limits" if "limits" in body else "measuring")
         return h.send(200, self.config)
 
     def post_cal(self, h, body):
@@ -502,7 +522,12 @@ class Meter(server.Device):
         h.send(200, {})
 
     def route(self, h, method, path, q, body):
+        water = self.ezo, self.config["water"] == "fresh"
         answers = {
+            ("GET", "/api/v1/meter/history"): lambda: h.send(200, self.past.chart(q, *water)),
+            ("GET", "/api/v1/meter/history.csv"): lambda: h.send(200, self.past.csv(q, *water), "text/csv; charset=utf-8",
+                                                                  [("Content-Disposition", 'attachment; filename="lgal-meter.csv"')]),
+            ("GET", "/api/v1/meter/events"): lambda: h.send(200, self.past.list(q)),
             ("GET", "/api/v1/meter/state"): lambda: h.send(200, self.state_json()),
             ("GET", "/api/v1/meter/probe"): lambda: h.send(200, self.details_json()),
             ("GET", "/api/v1/meter/config"): lambda: h.send(200, self.config),

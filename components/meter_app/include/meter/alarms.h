@@ -31,6 +31,7 @@ struct Output {
     // "ph_low", "salinity_high", "conductivity_low", "temperature_high", and the name of the state of a faulty probe
     // or temperature: "probe_no_ezo", "temperature_no_sensor"
     std::vector<std::string> conditions;
+    size_t alarms = 0;  // so many of them, at the front, are alarms, the others warnings
 };
 
 Output evaluate(const Input& in);

@@ -16,6 +16,7 @@
 #include "meter/cal.h"
 #include "meter/config.h"
 #include "meter/ha.h"
+#include "meter/history.h"
 #include "meter/limits.h"
 #include "meter/meter_api.h"
 #include "meter/pins.h"
@@ -32,19 +33,21 @@ bool may_update(std::string& reason) {
     return false;
 }
 
-// The light, and the same in Home Assistant
+// The light, the same in Home Assistant, and the history
 void report() {
     meter::limits::update();
     const meter::Readings r = meter::readings();
     lgal::led::set(lgal::led::State::Service, r.probe.state == meter::probe::State::Calibrating);
     const meter::alarms::Output now = meter::alarms_of(r);
     lgal::start::status_light(now.critical, now.warning, now.conditions);
+    meter::history::watch(r, now);
 }
 }  // namespace
 
 extern "C" void app_main(void) {
     lgal::start::basics();
     meter::config::init();
+    meter::history::init();
 
     lgal::start::Supply supply;
     supply.limits = meter::pins::kSupplyLimits;
