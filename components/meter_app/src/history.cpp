@@ -89,6 +89,7 @@ const char* area_name(int32_t area) {
         case lgal::events::kTime: return "time";
         case lgal::events::kLed: return "led";
         case lgal::events::kName: return "name";
+        case lgal::events::kDisplay: return "display";
         case kMeasuring: return "measuring";
         case kLimits: return "limits";
         default: return "";

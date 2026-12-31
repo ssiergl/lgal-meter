@@ -31,7 +31,7 @@ add({
     'ev.mqtt': 'MQTT changed', 'ev.time_set': 'Time set', 'ev.password': 'Password changed', 'ev.key_added': 'API key added', 'ev.key_removed': 'API key deleted',
     // and more about it
     'ew.supply_low': 'Supply voltage too low', 'ew.supply_missing': 'No supply voltage', 'ew.rtc_fault': 'Clock module does not answer', 'ew.time_invalid': 'No valid time',
-    'ew.language': 'Language', 'ew.time': 'Time zone / time server', 'ew.led': 'Status LED', 'ew.name': 'Device name', 'ew.measuring': 'Probe', 'ew.limits': 'Limits',
+    'ew.language': 'Language', 'ew.time': 'Time zone / time server', 'ew.led': 'Status LED', 'ew.display': 'Display', 'ew.name': 'Device name', 'ew.measuring': 'Probe', 'ew.limits': 'Limits',
     'ew.power_on': 'Power on', 'ew.restart': 'Restart', 'ew.crash': 'After a crash', 'ew.power_low': 'After a voltage dip',
     'eb.browser': 'Browser', 'eb.api_key': 'API key',
   },

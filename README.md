@@ -74,16 +74,17 @@ of KiCad report no errors, but nothing has been built or tested.
 The firmware has its base: LAN with Wi-Fi as fallback, setup Wi-Fi with a wizard, sign-in, maintenance
 page, updates over the network, time via NTP with the clock module, supply voltage, status light and
 button. It measures pH or conductivity and the temperature, leads through calibrating, shows the readings
-in its web UI and in Home Assistant over MQTT and gives an alarm when a value is beyond its limits. It builds,
-but has not run on a device. The display and a chart of the readings follow.
+on its display, in its web UI and in Home Assistant over MQTT, keeps a history of them and gives an alarm when a
+value is beyond its limits. It builds and passes its tests, but has not run on a device.
 
-You can try the web UI in the browser without a device:
+You can try the web UI and the display in the browser without a device:
 
 ```bash
 python3 tools/mock/meter.py
 ```
 
-Then open `http://localhost:8767/`, password `test-admin-pw`. More in the
+Then open `http://localhost:8767/`, password `test-admin-pw`; the front of the device with its display is at
+`http://localhost:8767/mock/display`. More in the
 [technical documentation](docs/technical.md#mock-server-without-a-device).
 
 ## Repository

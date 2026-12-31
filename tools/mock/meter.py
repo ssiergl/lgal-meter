@@ -8,6 +8,9 @@ follows the rules of the firmware (components/meter_app/src/cal_core.cpp), only 
 
   python3 tools/mock/meter.py [port]     -> http://127.0.0.1:8767/, password test-admin-pw
 
+http://127.0.0.1:8767/mock/display is the front of the device: its display, the two buttons and the status
+light (tools/mock/display.py).
+
 The environment sets the state it starts in, besides the variables of the core:
 
   MOCK_KIND=ec                 which device it is: ph (default), ec or temp, empty = none stored
@@ -28,6 +31,7 @@ POST /mock/meter changes something while it runs, one or more of:
   {"result": "doubtful"}      so the next calibrations of a pH probe turn out, default good
   {"restorable": false}       the EZO does not give its old calibration out, so it cannot get it back
   {"failure": "forgotten"}    why the last calibration did not come to its end
+  {"volts": 9.4}              supply voltage: below 10 V it is too low, below 7 V there is none
 """
 import calendar
 import datetime
@@ -43,6 +47,7 @@ os.environ.setdefault("MOCK_KIND", "ph")
 sys.path.append(str(ROOT / "components/lgal_core/tools/mock"))
 import server  # noqa: E402
 import sys_mock  # noqa: E402
+from display import Front  # noqa: E402
 from past import Past  # noqa: E402
 from sys_mock import DEMO, KIND, TIME, env, err, supply_state  # noqa: E402
 
@@ -119,6 +124,7 @@ class Calibration:
 
 class Meter(server.Device):
     volts, limits = 23.9, (7, 10)  # kSupplyLimits of the board
+    display = True
     texts = (ROOT / "components/webui/core_i18n.js").read_text(encoding="utf-8")
 
     def __init__(self):
@@ -144,6 +150,7 @@ class Meter(server.Device):
         self.back_at = 0  # the probe is in the water of the tank again
         led_json = sys_mock.led_json  # the light of the core shows a warning all the time
         sys_mock.led_json = lambda: {**led_json(), "shown": self.light()}
+        self.front = Front(self)
 
     def set_probe(self, state):
         # an EZO of the other kind is the wrong one, in a device without a kind only one for something else
@@ -273,8 +280,12 @@ class Meter(server.Device):
         alarms = self.state_json()["alarms"]
         if alarms["critical"]:
             return "critical"
+        if sys_mock.ota_status()["state"] in ("running", "rebooting"):
+            return "ota"
         if self.probe_state() == "calibrating":
             return "service"
+        if sys_mock.net_status()["ap"]["active"]:
+            return "setup_ap"
         return "warning" if alarms["warning"] else "idle_lan"
 
     def live(self):
@@ -453,6 +464,15 @@ class Meter(server.Device):
             return "all_stored"
         return self.set(body) or (self.store(body) if action == "store" else None)
 
+    def carry_out(self, command):
+        """What the user wants at the display. Returns the same as start(), None without a command"""
+        if not command:
+            return None
+        if command["action"] == "setup":
+            sys_mock.AP["until"] = time.time() + 30 * 60  # CONFIG_LGAL_SETUP_AP_TIMEOUT_MIN
+            return None
+        return self.start(command) if command["action"] == "start" else self.go_on(command)
+
     def set(self, body):
         step, value = self.cal.step(), body.get("value")
         lo, hi = POINTS[self.cal.kind][step["point"]][2:]
@@ -547,7 +567,7 @@ class Meter(server.Device):
             self.records[0]["calibrated_at"] = None if days is None else int(time.time() - days * DAY)
         if "failure" in body:
             self.cal.failure = body["failure"]
-        for name in ("solution", "refuse", "result", "restorable", "bath"):
+        for name in ("solution", "refuse", "result", "restorable", "bath", "volts"):
             setattr(self, name, body.get(name, getattr(self, name)))
         h.send(200, {})
 
@@ -569,7 +589,7 @@ class Meter(server.Device):
             ("POST", "/mock/meter"): lambda: self.change(h, body),
         }
         if (method, path) not in answers:
-            return False
+            return self.front.route(h, method, path, body)
         with server.LOCK:
             answers[method, path]()
         return True

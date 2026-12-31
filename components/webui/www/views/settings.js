@@ -19,7 +19,7 @@ add({
     'me.source': 'Temperature of the water', 'me.sensor': 'from the sensor', 'me.fixed': 'fixed value', 'me.celsius': 'Fixed temperature',
     'me.source.h': 'The reading of the probe depends on it. A fixed value is meant for a device without a temperature sensor.',
     'me.remind': 'Reminder to calibrate', 'me.never': 'never', 'me.months': '{n} months',
-    'me.remind.h': 'This page and Home Assistant show when the next calibration is due.',
+    'me.remind.h': 'This page, the display and Home Assistant show when the next calibration is due.',
     'me.saved': 'Settings saved.',
   },
 });

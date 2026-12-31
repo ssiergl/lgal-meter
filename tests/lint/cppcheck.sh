@@ -17,5 +17,6 @@ cppcheck -q -j4 --std=c++20 --enable=warning,performance,portability --error-exi
     -DLGAL_BOARD_HEADER='"meter/boards/m1v1.h"' \
     -Icomponents/lgal_core/include -Icomponents/meter_hal/include \
     -Icomponents/meter_app/include -Icomponents/webui/include \
+    -Icomponents/meter_display/include -Icomponents/lgal_core/optional/lgal_display/include \
     -i components/lgal_core \
     components main

@@ -1,0 +1,127 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The front of the meter in its mock (tools/mock/display.py): sizes of the enclosure (hardware/m1v1/enclosure) in
+     millimetres, at full size one pixel of the display is one of the screen. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LGAL Meter – front</title>
+<link rel="icon" href="../ui/icon.svg">
+<link rel="stylesheet" href="../ui/lgal.css">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); }
+  main { display: flex; flex-wrap: wrap; gap: 40px; justify-content: center; align-items: center; padding: 24px; box-sizing: border-box; min-height: 100vh; }
+  .front { --mm: min(6.536px, calc((100vh - 48px) / 122.5), calc((100vw - 48px) / 109)); position: relative; flex: none; width: calc(109 * var(--mm));
+    height: calc(122.5 * var(--mm)); border-radius: calc(4 * var(--mm)); background: linear-gradient(160deg, #f1f4f6, #d8dee2);
+    box-shadow: 0 2px 0 #fff inset, 0 24px 60px rgba(0, 0, 0, .55); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .front > * { position: absolute; transform: translate(-50%, -50%); }
+  .glass { left: 50%; top: calc(41.2 * var(--mm)); width: calc(74.5 * var(--mm)); height: calc(50 * var(--mm)); background: #05080a;
+    display: grid; place-items: center; box-shadow: 0 0 0 calc(.6 * var(--mm)) #b9c2c8; }
+  .glass img { width: calc(73.44 * var(--mm)); height: calc(48.96 * var(--mm)); display: block; }
+  .key { top: calc(82.85 * var(--mm)); width: calc(15 * var(--mm)); height: calc(15 * var(--mm)); border: 0; padding: 0; border-radius: 50%; cursor: pointer;
+    background: radial-gradient(circle at 40% 35%, #4a5055, #15181b 62%); box-shadow: 0 0 0 calc(.5 * var(--mm)) #23282c, 0 calc(.8 * var(--mm)) calc(1.6 * var(--mm)) rgba(0, 0, 0, .5); }
+  .key.down { background: radial-gradient(circle at 50% 50%, #30363b, #0d0f11 70%); box-shadow: 0 0 0 calc(.5 * var(--mm)) #23282c; }
+  .key:focus-visible { outline: 3px solid var(--acc); outline-offset: 4px; }
+  .light { left: 50%; top: calc(101.5 * var(--mm)); width: calc(8 * var(--mm)); height: calc(8 * var(--mm)); border-radius: 50%; background: #c9d0d4;
+    box-shadow: 0 0 0 calc(.4 * var(--mm)) #aab4ba; }
+  .light i { position: absolute; inset: 0; border-radius: 50%; background: var(--c); box-shadow: 0 0 calc(5 * var(--mm)) var(--c); animation: var(--a, none); }
+  @keyframes blink { 50%, 100% { opacity: 0; } 0%, 49% { opacity: 1; } }
+  @keyframes pulse { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+  .side { width: 320px; display: grid; gap: 14px; }
+  .side h1 { font-size: 20px; margin: 0; }
+  .side p { margin: 0; }
+  .side label { display: grid; gap: 4px; font-size: 14px; color: var(--mut); }
+  .side select { font-size: 15px; }
+  pre { white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .light i { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="front">
+    <div class="glass"><img id="picture" alt="" hidden></div>
+    <button class="key" id="left" style="left: calc(33.5 * var(--mm))" aria-label="Left button"></button>
+    <button class="key" id="right" style="left: calc(75.5 * var(--mm))" aria-label="Right button"></button>
+    <div class="light" id="light" role="img" aria-label="Status light"><i></i></div>
+  </div>
+  <div class="side">
+    <h1>Front of the meter</h1>
+    <p class="mut small">The pictures come from the firmware. Hold a button by holding the mouse, or use the arrow keys ← and →. The
+      language, the limits and the brightness are in the <a href="../" target="lgal-meter">web pages</a>.</p>
+    <p class="small" id="percent"></p>
+    <pre id="error" class="small" hidden></pre>
+    <label>Probe<select id="probe"><option>ok<option>starting<option>uncalibrated<option>implausible<option>wrong_ezo<option>no_ezo</select></label>
+    <label>Temperature sensor<select id="temperature"><option>ok<option>starting<option>no_sensor<option>implausible<option>no_converter</select></label>
+    <label>Condition of the pH probe<select id="condition"><option>good<option>aging<option>worn<option>doubtful</select></label>
+    <label>The next calibration makes it<select id="result"><option>good<option>aging<option>worn<option>doubtful</select></label>
+    <label>Last calibration<select id="days"><option value="2">2 days ago<option value="400">400 days ago</select></label>
+    <label>Supply<select id="supply"><option value="ok">24 V<option value="low">9.4 V, too low<option value="missing">none</select></label>
+  </div>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const kLight = {  // colour and rhythm, as in the firmware (led.cpp)
+    critical: ['#ff3b30', 'blink .25s steps(1) infinite'], ota: ['#ffffff', 'blink .5s steps(1) infinite'],
+    service: ['#e040fb', 'pulse 1.5s infinite'], setup_ap: ['#ffffff', 'pulse 3s infinite'], warning: ['#ffcc00', 'blink 2s steps(1) infinite'],
+    idle_lan: ['#22c55e', 'none'], idle_wlan: ['#22c55e', 'none'],
+  };
+  const down = { left: false, right: false };
+  let shown = 0, asking = false;
+
+  const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  async function ask() {
+    if (asking) return;
+    asking = true;
+    try {
+      const s = await (await post('display', down)).json();
+      if (s.picture && s.picture !== shown) {
+        shown = s.picture;
+        $('picture').src = 'display.png?' + shown + '.' + performance.now();
+        $('picture').alt = s.texts.join(', ');
+      }
+      // on a screen the real steps would be too dark, the eye gets used to them in front of the device
+      $('picture').style.filter = `brightness(${s.percent ? .5 + s.percent / 200 : 0})`;
+      $('picture').hidden = !s.picture;
+      $('percent').textContent = s.error ? '' : s.picture ? `Brightness: ${s.percent} %` : 'The program of the display is being built …';
+      $('error').hidden = !s.error;
+      $('error').textContent = s.error || '';
+      const [colour, rhythm] = kLight[s.light] || ['transparent', 'none'];
+      $('light').style.setProperty('--c', colour);
+      $('light').style.setProperty('--a', rhythm);
+      for (const [id, value] of Object.entries(s.plays)) if (document.activeElement !== $(id) && value) $(id).value = value;
+    } catch {  // the device restarts, or the mock has ended
+      $('picture').hidden = true;
+      $('light').style.setProperty('--c', 'transparent');
+      shown = 0;
+    }
+    asking = false;
+  }
+
+  function press(name, on) {
+    if (down[name] === on) return;
+    down[name] = on;
+    $(name).classList.toggle('down', on);
+    ask();
+  }
+  for (const name of ['left', 'right']) {
+    $(name).addEventListener('pointerdown', e => { e.currentTarget.setPointerCapture(e.pointerId); press(name, true); });
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) $(name).addEventListener(end, () => press(name, false));
+  }
+  const keyOf = e => (e.target.closest('select') ? null : { ArrowLeft: 'left', ArrowRight: 'right' }[e.key]);
+  addEventListener('keydown', e => { if (keyOf(e)) { e.preventDefault(); press(keyOf(e), true); } });
+  addEventListener('keyup', e => { if (keyOf(e)) press(keyOf(e), false); });
+  addEventListener('blur', () => { press('left', false); press('right', false); });
+
+  const change = { days: v => ({ days: Number(v) }), supply: v => ({ volts: { ok: 23.9, low: 9.4, missing: 0 }[v] }) };
+  for (const s of document.querySelectorAll('select')) {
+    s.addEventListener('change', () => { post('meter', change[s.id] ? change[s.id](s.value) : { [s.id]: s.value }); s.blur(); });
+  }
+  setInterval(ask, 100);
+  ask();
+</script>
+</body>
+</html>

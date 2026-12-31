@@ -11,7 +11,8 @@ circuit in short: [CLAUDE.md](../CLAUDE.md).
 
 > **Status (12/2026):** circuit board v1.0 and enclosure are designed, not built. The firmware has its
 > base (7.7), measures pH or conductivity (7.1) and the temperature (7.5), leads through calibrating (7.2), rates
-> the pH probe (7.3) and has a web UI (9); the rest of sections 7, 8 and 9 describes what is planned.
+> the pH probe (7.3), watches limits and keeps a history (7.4), and it has a display (7.6), a web UI (9) and Home
+> Assistant (8). It builds and passes its tests, but has not run on a device. What is still missing says "planned".
 
 The document takes the pH device as its example. It measures pH and temperature all the time and
 reports the values to its web UI, Home Assistant and later to the **LGAL Doser**. It takes a normal lab
@@ -490,8 +491,7 @@ openings differ.
 
 ## 7. Firmware
 
-The base (7.7) is there, pH or conductivity is measured (7.1) and calibrated (7.2), the pH probe is rated (7.3), and
-the temperature is measured (7.5). Limits and a history are there as well (7.4), 7.6 is planned.
+All of this section is there, except where it says "planned". It has not run on a device yet.
 
 ### 7.1 Measuring
 
@@ -530,9 +530,9 @@ the temperature is measured (7.5). Limits and a history are there as well (7.4),
 
 ### 7.2 Calibrating
 
-The meter leads through a calibration step by step and decides when a point can be stored. The web UI (9) and later
-the display (7.6) only show it, everything goes over REST (section 8). The calibration itself is kept by the EZO.
-Which solutions it starts with depends on the water of the tank, a setting (`water`, section 8).
+The meter leads through a calibration step by step and decides when a point can be stored. The web UI (9) and the
+display (7.6) only show it, everything goes over REST (section 8). The calibration itself is kept by the EZO. Which
+solutions it starts with depends on the water of the tank, a setting (`water`, section 8).
 
 **Points for pH:** the EZO calculates below and above pH 7 separately, each side has a slope of its own. So pH 7 is
 always needed, and of the other two the one on the side of the water:
@@ -693,39 +693,51 @@ pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
 
 ### 7.6 Display
 
-- **Driver:** ST7796S through `esp_lcd` (ESP-IDF), user interface with LVGL. Driving the display, brightness,
-  front buttons and the basic pictures become an optional part of `lgal_core`, the pictures with readings
-  belong to the meter (section 10).
-- **Main picture:** pH large, temperature below it. State as colour and text. Small chart of the last
-  24 hours.
-- **Calibrating:** while the wizard (7.2) runs, the display shows the current step: "Probe in pH 7 –
-  wait – stable – stored", with live value and temperature of the buffer.
-- **Info:** host name, IP address, firmware version, setup Wi-Fi active.
+- **Driver:** ST7796S through `esp_lcd` (ESP-IDF), drawn with LVGL. Driving the display, brightness, front buttons and
+  the basic pictures are an optional part of `lgal_core`, the pictures with readings belong to the meter
+  (`meter_display`, section 10). The display gets its 3.3 V from the board, so without the 12–24 V supply it stays off.
+- **Main picture:** the reading in large, the temperature beside it, below them a curve of the last 24 hours. At the
+  top the state as colour and text, the network and the time. The left button goes on to the temperature in large, to
+  the conductivity with an EZO EC in sea water, and to the probe with its condition (7.3), slope and offset or cell
+  constant and the dates of its calibrations.
+- **Alarm and warning:** an alarm (7.4) fills the picture with the value and its limit until somebody presses OK. After
+  that it only stands at the top, where a warning is from the start. The menu lists them all.
+- **Calibrating:** from the start of a calibration, here or in the web UI, the display shows its current step (7.2):
+  the solution, what to do with the probe, its value and how still it stands, the temperature, and at the end how
+  good the probe is.
+- **Info:** model, name, network, IP address and firmware version.
+- **Setup:** while the setup Wi-Fi is on, its name and address are in the menu. A device that is not set up yet shows
+  them all the time.
 - **Two front buttons:** what they do is shown at the bottom of the picture above each button.
 
   | Picture | left | right |
   |---|---|---|
-  | Readings | change view | menu |
+  | Readings | next view | menu |
   | Menu | next | OK |
-  | Calibrating | cancel | store point (only with a stable value) |
-  | Alarm | details | acknowledge |
+  | Calibrating | cancel | store the point (only with a stable value) |
+  | Alarm | details | OK |
 
   So a calibration (1/2/3 points in the menu) and the setup Wi-Fi can be started at the device too. OK
-  has to be held for about 3 s for them, so that it does not happen by accident. The setup Wi-Fi is
+  has to be held for 3 s for them, so that it does not happen by accident. The setup Wi-Fi is
   needed here because the button SW1 is inside; its password is on the rating plate. All other settings
-  stay in the web UI.
+  stay in the web UI. After 2 minutes without a press the main picture comes back, except during a calibration.
 - **Button at GPIO 0 (SW1):** only setup Wi-Fi (3 s) and factory reset (10 s), as in the Doser. The
   factory reset is not in the menu, so nobody triggers it from outside.
-- **Continuous operation (24/7):** the backlight normally runs dimmed (initially 25 %), it gets bright for
-  a short time after a button press and on an alarm. That spares the LEDs, which age first.
+- **Continuous operation (24/7):** the backlight normally runs dimmed (25 % at first), that spares the LEDs, which age
+  first. It is at 100 % for a minute after a press, during a calibration and as long as nobody has acknowledged an
+  alarm.
+- **Brightness:** adjustable in the web UI, at night darker or off (times through RTC/NTP). When it is off, the first
+  press only switches it on. The settings are behind `GET/PUT /api/v1/system/display` of the core.
 - **Restarting the display:** reset through GPIO 41 at start, once a day and when both front buttons are
-  held together for 5 s. Through MISO (GPIO 39) the firmware can also read back the state of the display and
-  restart it when it hangs; whether this works reliably has to be tried on the built board. Measuring and
-  network go on meanwhile.
-- **Brightness:** adjustable, dimmed or off at night (times through RTC/NTP). On an alarm the display gets
-  bright again.
-- With an EZO EC the main picture shows conductivity or salinity instead of pH, in the variant "temperature
-  only" the temperature in large. The calibration for pH and conductivity is missing in its menu.
+  held together for 5 s. Measuring and network go on meanwhile. Planned: through MISO (GPIO 39) the firmware can also
+  read back the state of the display and restart it when it hangs; whether this works reliably has to be tried on the
+  built board.
+- **Language:** the one of the web UI. The texts are in `components/meter_display/lang/`, those of the core in its own
+  folder.
+- With an EZO EC the main picture shows salinity instead of pH, in fresh water conductivity, and in the variant
+  "temperature only" the temperature in large. That one has no calibration in its menu.
+- It has only run on a computer so far (section 9, mock server). The colours, the direction of the picture and the clock
+  of the SPI bus (20 MHz for now) have to be checked on the built board.
 
 ### 7.7 Base
 
@@ -1025,7 +1037,9 @@ not known is `null`:
 | `probe_uncalibrated`, `probe_implausible`, `probe_wrong_ezo`, `probe_no_ezo` | state of the probe (7.1) |
 | `temperature_no_sensor`, `temperature_implausible`, `temperature_no_converter` | state of the temperature (7.5) |
 
-Planned: `lgal_ha` gets its own device module, next to `doser.py` and `doser_entities.py`.
+The integration [LG Aquatic Life for Home Assistant](https://github.com/ssiergl/lgal-ha) knows the meter as well
+(`meter.py` and `meter_entities.py` there). It works without MQTT, over the REST API with an API key, and also has the
+settings and the limits.
 
 ## 9. Web UI
 
@@ -1054,8 +1068,6 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 | LGAL Meter Temp | It only shows the temperature with its limits, there is nothing else to set |
 | Live values | Over the WebSocket (section 8). Without this connection the page asks every 2 s |
 
-Planned: the display (7.6).
-
 ### Mock server (without a device)
 
 `tools/mock/meter.py` plays the meter on the computer, for trying out the web UI and for its tests. It only needs
@@ -1067,8 +1079,14 @@ python3 tools/mock/meter.py
 
 Then open `http://localhost:8767/`, password `test-admin-pw`, engineering key `test-eng-key`. The pages come straight
 from their folders, after a change a reload is enough. Water, probe and temperature are made up. A calibration follows
-the rules of the firmware, only faster: a reading stands still after 3 s. The environment sets which of the three
-devices it is and the state it starts in:
+the rules of the firmware, only faster: a reading stands still after 3 s.
+
+`http://localhost:8767/mock/display` is the front of the device: the display (7.6), the light and the two buttons, held
+with the mouse or the keys ← and →. The pictures are drawn by the code of the firmware, which the mock builds for the
+computer the first time. That needs a C++ compiler and LVGL, which a build of the firmware puts into
+`managed_components/`. Beside it stands what can be tried out: a missing sensor, a worn probe, a low supply.
+
+The environment sets which of the three devices the mock is and the state it starts in:
 
 ```bash
 MOCK_KIND=ec MOCK_TEMPERATURE=no_sensor python3 tools/mock/meter.py
@@ -1088,7 +1106,7 @@ The file lists these variables, the
 | Place | What | Examples |
 |---|---|---|
 | Core | what every device needs, whatever its job | start with emergency mode, network, web server, updates, MQTT, clock module, time zones, supply voltage, light, button, pins of the base (6.1), frame of the web UI with its design, languages and settings, tools, build settings, steps of the CI and the release |
-| Core, optional | what only some devices have, but in the same way. In a folder of its own in the core; a device switches it on with one line in its `CMakeLists.txt`, the others do not even build it | so far only planned: display with brightness, front buttons and basic pictures |
+| Core, optional | what only some devices have, but in the same way. In a folder of its own in the core; a device switches it on with one line in its `CMakeLists.txt`, the others do not even build it | display with brightness and its card in the web UI, front buttons and basic pictures (`lgal_display`) |
 | Device | what makes the device. Not in the core, not even as an option | EZO, PT-1000, measuring, calibrating, limits, history, pictures with readings; in the Doser pumps, dosing and schedules |
 
 Every device uses all that the core has, so MQTT with Home Assistant as well. Only the optional parts are a matter of
@@ -1115,7 +1133,7 @@ lgal_meter/
 │  ├─ lgal_core/          submodule lgal-core
 │  ├─ meter_hal/          pins per board, drivers: ADS1115, PT-1000, EZO
 │  ├─ meter_app/          pH, conductivity, temperature, calibrating, settings, limits, alarms, history, REST, MQTT
-│  ├─ meter_display/      planned: pictures of the display with readings
+│  ├─ meter_display/      pictures of the display with readings, their texts in lang/
 │  └─ webui/              web UI: pages of the meter for the frame of the core
 ├─ brand/                 submodule lgal-brand: logo and shared web design
 ├─ main/                  start of the firmware: the steps of the core, those of the meter in between
@@ -1124,7 +1142,7 @@ lgal_meter/
 ├─ hardware/              KiCad, enclosure
 ├─ .github/workflows/     CI and release: they put the steps of the core together
 ├─ tests/                 host/ (tests without a device, chips and EZO are simulated), fuzz/, lint/ (cppcheck),
-│                         tools/ (mock and firmware), e2e/ (web UI in the browser)
+│                         tools/ (mock and firmware), display/ (its pictures), e2e/ (web UI in the browser)
 └─ docs/
 ```
 
@@ -1187,8 +1205,9 @@ The settings of ESP-IDF come from three files, what comes later wins: those of a
   | Static analysis | `tests/lint/cppcheck.sh` | Needs cppcheck |
   | Image size | `python3 components/lgal_core/tools/check_image_size.py <build directory>` | The image fills at most 85 % of its OTA slot |
   | Mock and firmware | `python3 -m pytest tests/tools` | Addresses, names, error codes and the access of API keys are the same in the mock and in the sources of the firmware. The browser tests only see the mock |
+  | Display | `python3 -m pytest tests/display` | Where the two buttons lead, and that every text has its place in every language. The pictures are those of the firmware, on the computer (section 9, mock server). Needs a C++ compiler and a build of the firmware, which loads LVGL |
   | Web UI in the browser | `npx --prefix components/lgal_core/tests/e2e playwright test -c tests/e2e` | The pages of the meter in Chromium, WebKit (Safari, iPhone) and Firefox: what they show and do, accessibility, the size of a phone. How to install Playwright is in `components/lgal_core/tests/e2e/config.js` |
-  | Translations | `python3 components/lgal_core/tools/check_translations.py` | Every language of the web UI has all texts |
+  | Translations | `python3 components/lgal_core/tools/check_translations.py` | Every language of the web UI and of the display has all texts |
   | ESLint | see `components/lgal_core/tests/lint/eslint.config.js`, for `components/webui/www`, `brand/web` and `tests/e2e` | Wrong names and other mistakes in the JavaScript |
 
   The core tests its own parts in its repository, its pages as well. The CI runs in Debian containers; its steps and
@@ -1202,8 +1221,8 @@ The settings of ESP-IDF come from three files, what comes later wins: those of a
 | **0 – First board** | schematic and layout `m1v1` with base, EZO channel and temperature channel, soldered by hand. In parallel: EZO driver at the devkit with a carrier board | assembled board, EZO driver runs |
 | **1 – `lgal-core`** | done, see 10 | core as a repository of its own |
 | **2 – Start-up** | base first, then the EZO channel: measure the isolated voltage, check the isolation (no continuity between GND and GND_ISO, not even with the PT-1000 plugged in), then plug in the EZO. Temperature first with fixed resistors, then with the PT-1000 against a reference thermometer. Measure in the tank with lab probe, then industrial probe, with running pumps and heater | noise, stability, calibration and temperature adjustment checked |
-| **3 – Firmware** | measuring, calibration wizard, REST, MQTT, web UI, display | measuring and calibrating through web UI and display, values and alarms in Home Assistant over MQTT |
-| **4 – Home Assistant** | device module in `lgal_ha` | the meter in the integration |
+| **3 – Firmware** | measuring, calibration wizard, REST, MQTT, web UI, display. Written and tested on the computer (7 to 9), not on the device yet | measuring and calibrating through web UI and display, values and alarms in Home Assistant over MQTT |
+| **4 – Home Assistant** | done, see 8 | the meter in the integration |
 | **5 – Enclosure and board revision** | corrections from phase 2 in a new board version | finished device |
 | **6 – Long-term test** | weeks in operation, comparison with a reference measurement, network and power failures | release |
 

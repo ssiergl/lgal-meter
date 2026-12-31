@@ -7,6 +7,9 @@ cmake_minimum_required(VERSION 3.22)
 # idf.py -B build-m1v1-N8R8 -DBOARD=m1v1 -DVARIANT=N8R8 build
 set(BOARD "m1v1" CACHE STRING "Board the firmware is built for, see boards/")
 
+# Parts of the core that not every device has
+set(LGAL_OPTIONAL lgal_display)
+
 # Settings, board and module variant are handled the same way for all LGAL devices
 include(components/lgal_core/cmake/device.cmake OPTIONAL RESULT_VARIABLE device_cmake)
 if(NOT device_cmake)

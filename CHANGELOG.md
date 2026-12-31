@@ -11,6 +11,10 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- Display: pH, or salinity or conductivity, the temperature, a curve of the last 24 hours and the state of the meter,
+  with two buttons below it. It leads through a calibration, shows an alarm in red, opens the setup Wi-Fi and gives
+  the address of the meter. Its brightness and a night mode are in the settings of the web UI, its language is the one
+  of the web UI. `http://localhost:8767/mock/display` of `tools/mock/meter.py` shows it without a device.
 - Web UI: pH, or salinity or conductivity, the temperature and how the probe is, with what to
   do when something is wrong. A simple and a pro view, for computer and phone. Settings and maintenance are those
   of every LGAL device. `tools/mock/meter.py` shows it without a device.

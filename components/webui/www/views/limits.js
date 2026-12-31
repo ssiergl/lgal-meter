@@ -12,7 +12,7 @@ import { digits, kLimits, limited } from '../lib/readings.js';
 add({
   en: {
     'li.title': 'Limits',
-    'li.hint': 'When a value is beyond its limit for a minute, the light blinks red and Home Assistant gets an alarm. An empty field is no limit.',
+    'li.hint': 'When a value is beyond its limit for a minute, the light blinks red, the display shows it and Home Assistant gets an alarm. An empty field is no limit.',
     'li.low': '{v}, at least', 'li.high': '{v}, at most',
     'li.range': '{v}: 0 to {max}', 'li.order': '{v}: the upper limit has to be above the lower one',
     'li.saved': 'Limits saved.',

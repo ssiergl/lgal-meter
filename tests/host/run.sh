@@ -27,7 +27,8 @@ suite() {
     echo
     # shellcheck disable=SC2086  # $CXX and $srcs are word lists
     $CXX '-DLGAL_BOARD_HEADER="meter/boards/m1v1.h"' -I tests/host/stubs \
-        -I components/lgal_core/include -I components/meter_hal/include -I components/meter_app/include \
+        -I components/lgal_core/include -I components/lgal_core/optional/lgal_display/include \
+        -I components/meter_hal/include -I components/meter_app/include -I components/meter_display/include \
         "tests/host/test_$name.cpp" $srcs -o "$OUT/$name"
     "$OUT/$name"
 }
@@ -61,4 +62,7 @@ suite ha meter_app/src/ha_core.cpp meter_app/src/state_json.cpp meter_app/src/li
 suite limits meter_app/src/limits_core.cpp
 suite alarms meter_app/src/alarms.cpp meter_app/src/limits_core.cpp meter_app/src/probe_core.cpp meter_app/src/temperature_core.cpp
 suite history meter_app/src/history_core.cpp meter_hal/src/ezo_core.cpp lgal_core/src/json.cpp
+suite display meter_display/src/feed.cpp meter_app/src/cal_core.cpp meter_app/src/condition_core.cpp \
+    meter_app/src/config_core.cpp meter_hal/src/ezo_core.cpp lgal_core/src/posix_tz.cpp lgal_core/src/json.cpp \
+    lgal_core/src/json_reader.cpp
 suite config meter_app/src/config.cpp meter_app/src/config_core.cpp lgal_core/src/json.cpp lgal_core/src/json_reader.cpp

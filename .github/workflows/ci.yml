@@ -3,8 +3,8 @@
 
 # Host tests, a short fuzz run, the checks (translations, mock, ESLint, cppcheck), the browser tests of
 # the web UI (Playwright against the mock) and the firmware of every board and module variant with its
-# size and SBOM on each push to main and each pull request. The release workflow calls it too and
-# publishes only when all of it passed.
+# size, its SBOM and the pictures of its display on each push to main and each pull request. The release
+# workflow calls it too and publishes only when all of it passed.
 #
 # The steps are the building blocks of the core that all LGAL devices use
 # (components/lgal_core/.github/actions); here stands what the meter has. GitHub only offers Ubuntu
@@ -77,3 +77,9 @@ jobs:
         with:
           board: ${{ matrix.board }}
           variant: ${{ matrix.variant }}
+      - name: Pictures of the display
+        # LVGL, which draws them, came with the build. The variants have the same ones
+        if: matrix.variant == 'N16R8'
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends g++ python3-pytest
+          python3 -m pytest -q tests/display

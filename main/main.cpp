@@ -10,12 +10,14 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lgal/display/display.h"
 #include "lgal/led.h"
 #include "lgal/ota.h"
 #include "lgal/start.h"
 #include "meter/adjust.h"
 #include "meter/cal.h"
 #include "meter/config.h"
+#include "meter/display/show.h"
 #include "meter/ha.h"
 #include "meter/history.h"
 #include "meter/limits.h"
@@ -56,9 +58,10 @@ extern "C" void app_main(void) {
     const bool powered = lgal::start::check_supply(supply);
     lgal::start::clock_module();
     bool measures = true;
-    if (powered) {  // else the A/D converter and the EZO are off as well
+    if (powered) {  // else the A/D converter, the EZO and the display are off as well
         const bool temperature = meter::temperature::start(), probe = meter::probe::start();
         measures = temperature && probe;
+        meter::display::start();
     }
 
     // Without a network (it does not start, emergency mode) the meter goes on measuring
@@ -68,6 +71,7 @@ extern "C" void app_main(void) {
     if (const httpd_handle_t server = lgal::start::web_server()) {
         webui::add_texts();
         meter::api::register_handlers(server);
+        lgal::display::register_handlers(server);
     }
 
     lgal::ota::set_guard(may_update);
