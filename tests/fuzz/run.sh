@@ -18,6 +18,7 @@ ${HOST_CXX:-c++} -std=c++20 -O1 -g -fno-omit-frame-pointer -fsanitize=address,un
     -I components/meter_app/include \
     tests/fuzz/fuzz_parsers.cpp \
     components/meter_hal/src/ezo_core.cpp \
+    components/meter_app/src/adjust_core.cpp \
     components/meter_app/src/cal_core.cpp \
     components/meter_app/src/cal_json.cpp \
     components/meter_app/src/config_core.cpp \

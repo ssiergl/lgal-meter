@@ -8,7 +8,9 @@
 #include "lgal/events.h"
 #include "lgal/http.h"
 #include "lgal/json.h"
+#include "lgal/timesync.h"
 #include "lgal/ws.h"
+#include "meter/adjust.h"
 #include "meter/cal.h"
 #include "meter/cal_json.h"
 #include "meter/condition.h"
@@ -115,6 +117,37 @@ esp_err_t post_cal(httpd_req_t* req) {
     }
     return send_cal(req);
 }
+
+esp_err_t send_adjustment(httpd_req_t* req) {
+    lgal::Json j;
+    j.obj();
+    adjust::write(j, adjust::get());
+    j.end();
+    return http::send_json(req, j.c_str());
+}
+
+esp_err_t get_adjustment(httpd_req_t* req) {
+    if (!http::authorize(req)) return ESP_OK;
+    return send_adjustment(req);
+}
+
+esp_err_t post_adjustment(httpd_req_t* req) {
+    if (!http::authorize(req)) return ESP_OK;
+    std::string body;
+    lgal::JsonReader doc;
+    lgal::JsonToken tok[24];
+    if (!http::read_json(req, 256, &body, &doc, tok, 24)) return ESP_OK;
+    adjust::Adjustment a;
+    const char* field = nullptr;
+    if (!adjust::parse(doc.root(), &a, &field)) return http::send_error(req, "400 Bad Request", "invalid_param", field);
+    if (const adjust::ErrorText* e = adjust::refused(a)) return http::send_error(req, "409 Conflict", e->code, e->message);
+    const auto time = lgal::timesync::status();
+    if (a.count && time.valid) a.utc = time.utc;
+    if (const esp_err_t err = adjust::set(a); err != ESP_OK)
+        return http::send_error(req, "500 Internal Server Error", "storage_failed", esp_err_to_name(err));
+    lgal::events::note(a.count ? "adjusted" : "unadjusted", req);
+    return send_adjustment(req);
+}
 }  // namespace
 
 esp_err_t register_handlers(httpd_handle_t server) {
@@ -125,6 +158,8 @@ esp_err_t register_handlers(httpd_handle_t server) {
     http::route(server, "/api/v1/meter/config", HTTP_PUT, put_config);
     http::route(server, "/api/v1/meter/cal", HTTP_GET, get_cal);
     http::route(server, "/api/v1/meter/cal", HTTP_POST, post_cal);
+    http::route(server, "/api/v1/meter/temp/cal", HTTP_GET, get_adjustment);
+    http::route(server, "/api/v1/meter/temp/cal", HTTP_POST, post_adjustment);
     history::register_handlers(server);
     lgal::ws::set_status_writer(write_live);
     return ESP_OK;

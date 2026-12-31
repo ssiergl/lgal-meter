@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lgal/i2c_bus.h"
+#include "meter/adjust.h"
 #include "meter/ads1115.h"
 #include "meter/config.h"
 #include "meter/pins.h"
@@ -24,7 +25,10 @@ void publish(State state, float ohm) {
     Status now;
     now.state = state;
     now.ohm = ohm;
-    if (now.state == State::Ok) now.celsius = pt1000::celsius(now.ohm);
+    if (now.state == State::Ok) {
+        now.measured = pt1000::celsius(now.ohm);
+        now.celsius = adjust::get().apply(now.measured);
+    }
     portENTER_CRITICAL(&s_mux);
     const State before = s_status.state;
     s_status = now;

@@ -3,13 +3,13 @@
 
 // Calibrating step by step (docs/technical.md 7.2), in a dialog like that of the doser. The device knows what comes
 // next and when a point can be stored, the dialog only shows it. So it goes on after a reload or in another browser.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from 'lgal/lib/api.js';
 import { html } from 'lgal/lib/html.js';
 import { add, t } from 'lgal/lib/i18n.js';
 import { Amount, parseNum, Seg, useMsg } from 'lgal/lib/ui.js';
 import { calibrate, saveConfig } from '../lib/data.js';
-import { Facts, Head, slopeRows, Water } from '../lib/parts.js';
+import { Dialog, Facts, slopeRows, Step, Water } from '../lib/parts.js';
 import { calibratedChip, conductivity, digits, solution } from '../lib/readings.js';
 
 add({
@@ -85,16 +85,6 @@ function useRequests() {
     if (!quiet) setBusy(false);
   };
   return { busy, run, note: msg.node };
-}
-
-// What the dialog shows at one step. The button that led to it is gone, so its title gets the focus: at once, a moment
-// later it could take it away from a field in which somebody types already
-function Step({ title, chip, onNext, children }) {
-  const form = useRef(null);
-  useLayoutEffect(() => form.current.querySelector('h2').focus(), []);
-  return html`<form class="card dialog" role="dialog" aria-modal="true" aria-labelledby="cal-title" novalidate ref=${form}
-    onSubmit=${e => { e.preventDefault(); onNext(); }}>
-    <${Head} id="cal-title" title=${title} chip=${chip}/>${children}</form>`;
 }
 
 function Start({ s, pro, onClose }) {
@@ -220,17 +210,7 @@ function Now({ s, pro, onClose }) {
   return html`<${Point} key=${at} s=${s} pro=${pro} at=${at}/>`;
 }
 
-// The dialog over the page. A click beside it only closes it as long as nothing has begun. Escape closes it at any
-// time: a calibration that is running goes on, and the page has a button that leads back to it.
+// A calibration that is running goes on when the dialog is closed, and the page has a button that leads back to it
 export function Calibration(props) {
-  const { s, onClose } = props;
-  const [opener] = useState(() => document.activeElement);
-  useLayoutEffect(() => {
-    const esc = e => { if (e.key === 'Escape') onClose(); };
-    addEventListener('keydown', esc);
-    return () => { removeEventListener('keydown', esc); opener?.focus(); };
-  }, []);
-  return html`<div class="overlay meter" onClick=${e => { if (e.target === e.currentTarget && s.cal.state === 'idle') onClose(); }}>
-    <${Now} ...${props}/>
-  </div>`;
+  return html`<${Dialog} onClose=${props.onClose} loose=${props.s.cal.state === 'idle'}><${Now} ...${props}/></${Dialog}>`;
 }

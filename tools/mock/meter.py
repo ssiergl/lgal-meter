@@ -21,6 +21,7 @@ POST /mock/meter changes something while it runs, one or more of:
 
   {"probe": "implausible", "temperature": "no_sensor"}   states as above
   {"condition": "worn"}       of the pH probe: good, aging, worn, doubtful
+  {"bath": 12.5}              °C that the temperature sensor measures, at the start 25.4
   {"days": 400}               so long ago is the last calibration, null: nobody knows when it was
   {"solution": 4.0}           the probe is in this one, whatever the meter waits for; null: in the right one
   {"refuse": true}            the EZO does not take over a point
@@ -57,6 +58,8 @@ POINTS = {}
 for kind, point, *values in re.findall(r"\{Kind::(\w+), Point::(\w+), (\d+), (\d+), (\d+), (\d+)\}", CAL):
     POINTS.setdefault(kind.lower(), {})[point.lower()] = tuple(map(int, values))
 REFUSED = dict(re.findall(r'\{"(\w+)", "([^"]+)"\}', CAL))
+# The same for adjusting the temperature
+ADJUST = dict(re.findall(r'\{"(\w+)", "([^"]+)"\}', (ROOT / "components/meter_app/src/adjust_core.cpp").read_text(encoding="utf-8")))
 
 # Slope in % and offset in mV that lead to a rating (condition_core.cpp)
 SLOPES = {"good": (97.3, -4.2), "aging": (88.1, -12.6), "worn": (79.4, -33.0), "doubtful": (106.8, 3.1)}
@@ -124,6 +127,7 @@ class Meter(server.Device):
                        "limits": {name: {"low": None, "high": None} for name in LIMITS}}
         self.temperature = env("TEMPERATURE") or "ok"
         self.had_sensor = self.temperature == "ok"
+        self.adjustment = {"adjusted_at": None, "points": []}
         self.points, self.slope, self.k = 2, SLOPES["good"], 1.0
         self.set_probe(env("PROBE") or "ok")
         if self.probe == "no_ezo":  # it never answered, so nothing is known about it
@@ -135,6 +139,7 @@ class Meter(server.Device):
         self.past.begin(self.ezo, self.records)
         self.cal = Calibration()
         self.solution, self.refuse, self.result, self.restorable = None, False, "good", True
+        self.bath = 25.4  # °C, what the PT-1000 is in
         self.news = None  # after a calibration: what the EZO has now, until the meter has asked for it
         self.back_at = 0  # the probe is in the water of the tank again
         led_json = sys_mock.led_json  # the light of the core shows a warning all the time
@@ -155,9 +160,17 @@ class Meter(server.Device):
         """The water moves a little all the time"""
         return 0 if DEMO else size * math.sin(int(time.time() / 2) / 3)
 
-    def celsius(self):
+    def measured(self):
         """The PT-1000 is in the solution during a calibration"""
-        return 22.0 if self.cal.busy() and self.cal.state != "done" else round(25.4 + self.wave(0.04), 2)
+        return 22.0 if self.cal.busy() and self.cal.state != "done" else round(self.bath + self.wave(0.04), 2)
+
+    def celsius(self):
+        """The same as it is adjusted (adjust::Adjustment::apply)"""
+        t, points = self.measured(), [(p["measured"], p["actual"]) for p in self.adjustment["points"]]
+        if not points:
+            return t
+        (m, a), (m2, a2) = points[0], points[-1]
+        return round(a + (t - m) * ((a2 - a) / (m2 - m) if len(points) == 2 else 1), 2)
 
     def water(self):
         """What the probe shows in the water of the tank"""
@@ -230,11 +243,11 @@ class Meter(server.Device):
                 "compensation": self.compensation_json(), "firmware": firmware}
 
     def temperature_json(self):
-        state, t = self.temperature_state(), self.celsius()
-        ohms = round(1000 * (1 + t * (3.9083e-3 - 5.775e-7 * t)), 1)
+        state, measured = self.temperature_state(), self.measured()
+        ohms = round(1000 * (1 + measured * (3.9083e-3 - 5.775e-7 * measured)), 1)
         ohms = {"ok": ohms, "calibrating": ohms, "implausible": 452.3}.get(state)
-        t = t if state == "ok" else None
-        return {"state": state, "celsius": t, "limit": self.limit("celsius", t), "ohms": ohms}
+        t, measured = (self.celsius(), measured) if state == "ok" else (None, None)
+        return {"state": state, "celsius": t, "measured": measured, "limit": self.limit("celsius", t), "ohms": ohms}
 
     def alarms_json(self, probe, temperature):
         """What there is to report (alarms.cpp)"""
@@ -503,6 +516,23 @@ class Meter(server.Device):
             return err(h, 409, wrong, REFUSED[wrong])
         return err(h, 400, "invalid_param", wrong) if wrong else h.send(200, self.cal_json())
 
+    def adjust(self, h, body):
+        """POST /api/v1/meter/temp/cal (adjust_core.cpp)"""
+        points = body.get("points")
+        if not isinstance(points, list) or len(points) > 2 or not all(
+                isinstance(p, dict) and number(p.get("measured"), -200, 200) and number(p.get("actual"), 0, 50) for p in points):
+            return err(h, 400, "invalid_param", "points")
+        wrong = "too_far" if any(abs(p["actual"] - p["measured"]) > 5.001 for p in points) else None
+        if len(points) == 2 and not wrong:
+            (m, a), (m2, a2) = ((p["measured"], p["actual"]) for p in points)
+            wrong = "too_close" if abs(m2 - m) < 9.999 else "points_differ" if abs((a2 - a) / (m2 - m) - 1) > 0.1 else None
+        if wrong:
+            return err(h, 409, wrong, ADJUST[wrong])
+        self.adjustment = {"adjusted_at": int(time.time()) if points and TIME["valid"] else None,
+                           "points": [{"measured": p["measured"], "actual": p["actual"]} for p in points]}
+        self.past.note("adjusted" if points else "unadjusted")
+        return h.send(200, self.adjustment)
+
     def change(self, h, body):
         """POST /mock/meter"""
         if "probe" in body:
@@ -517,7 +547,7 @@ class Meter(server.Device):
             self.records[0]["calibrated_at"] = None if days is None else int(time.time() - days * DAY)
         if "failure" in body:
             self.cal.failure = body["failure"]
-        for name in ("solution", "refuse", "result", "restorable"):
+        for name in ("solution", "refuse", "result", "restorable", "bath"):
             setattr(self, name, body.get(name, getattr(self, name)))
         h.send(200, {})
 
@@ -534,6 +564,8 @@ class Meter(server.Device):
             ("PUT", "/api/v1/meter/config"): lambda: self.put_config(h, body),
             ("GET", "/api/v1/meter/cal"): lambda: h.send(200, self.cal_json()),
             ("POST", "/api/v1/meter/cal"): lambda: self.post_cal(h, body),
+            ("GET", "/api/v1/meter/temp/cal"): lambda: h.send(200, self.adjustment),
+            ("POST", "/api/v1/meter/temp/cal"): lambda: self.adjust(h, body),
             ("POST", "/mock/meter"): lambda: self.change(h, body),
         }
         if (method, path) not in answers:

@@ -16,7 +16,7 @@ pytest.register_assert_rewrite("api_contract")
 import api_contract  # noqa: E402
 from api_contract import *  # noqa: E402, F403 - the tests every device takes over
 
-STATE, CONFIG, CAL, HISTORY, EVENTS = (f"/api/v1/meter/{name}" for name in ("state", "config", "cal", "history", "events"))
+STATE, CONFIG, CAL, ADJUST, HISTORY, EVENTS = (f"/api/v1/meter/{name}" for name in ("state", "config", "cal", "temp/cal", "history", "events"))
 
 
 @pytest.fixture(scope="module")
@@ -45,6 +45,7 @@ def test_pages_have_a_text_for_every_name(contract):
     wanted += [f"cf.{name}" for name in names("cal_core.cpp", "Failure")]
     wanted += [f"cs.{name}" for name in names("cal_core.cpp", "State") if name not in ("idle", "waiting", "done")]
     wanted += [f"ce.{name}" for name in ("value", "k", "celsius", "busy")]
+    wanted += [f"err.{code}" for code in re.findall(r'= \{"(\w+)", "', source("adjust_core.cpp"))]
     # the history: its events, those of the core as well, and what they are about
     wanted += [f"ev.{name}" for name in {*re.findall(r'\bnote\("(\w+)"', contract.firmware), "alarm", "warning", "over"}]
     wanted += [f"ew.{name}" for name in re.findall(r': return "(\w+)";', source("history.cpp"))]
@@ -78,7 +79,7 @@ def test_settings(mock):
     fixed = {"temperature_source": "fixed", "fixed_celsius": 24.5}
     assert mock.json("PUT", CONFIG, fixed) == (200, {**config, **fixed})
     state = mock.json("GET", STATE)[1]
-    assert state["temperature"] == {"state": "off", "celsius": None, "limit": None, "ohms": None}
+    assert state["temperature"] == {"state": "off", "celsius": None, "measured": None, "limit": None, "ohms": None}
     assert state["probe"]["compensation"] == {"celsius": 24.5, "source": "fixed"}
     assert mock.json("PUT", CONFIG, config) == (200, config)
 
@@ -155,6 +156,36 @@ def test_events(contract):
         alarm, change = ask()["events"][:2]
         assert (alarm["code"], alarm["what"], alarm["by"]) == ("alarm", "ph_low", "device")
         assert (change["code"], change["what"], change["by"]) == ("settings", "limits", "browser")
+
+
+def test_adjusting(contract):
+    def adjust(*points):
+        """-> 200, or why it is refused"""
+        status, answer = client.json("POST", ADJUST, {"points": [{"measured": m, "actual": a} for m, a in points]})
+        return status if status == 200 else answer["error"]["code"] if status == 409 else answer["error"]["message"]
+
+    temperature = lambda: client.json("GET", STATE)[1]["temperature"]  # noqa: E731
+    with contract.running(MOCK_DEMO="1") as client:
+        none = {"adjusted_at": None, "points": []}
+        assert client.json("GET", ADJUST) == (200, none)
+        assert adjust((25.4, 25)) == 200
+        now = client.json("GET", ADJUST)[1]
+        assert contract.unknown_fields(now) == []
+        assert now["points"] == [{"measured": 25.4, "actual": 25}] and abs(now["adjusted_at"] - time.time()) < 5
+        assert (temperature()["celsius"], temperature()["measured"]) == (25, 25.4)
+        assert adjust((25.4, 25), (10, 10.6)) == 200
+        client.json("POST", "/mock/meter", {"bath": 17.7})
+        assert (temperature()["celsius"], temperature()["measured"]) == (17.8, 17.7)
+        refused = {"too_far": [(25, 30.01)], "too_close": [(25, 25), (34.99, 35)], "points_differ": [(20, 20), (30, 31.1)]}
+        assert set(refused) == set(re.findall(r'= \{"(\w+)", "', source("adjust_core.cpp")))
+        for code, points in refused.items():
+            assert adjust(*points) == code
+        for wrong in (None, {}, {"points": 1}, {"points": [1]}, {"points": [{"measured": 25}]}):
+            assert client.json("POST", ADJUST, wrong)[1]["error"]["code"] in ("invalid_param", "bad_json")
+        assert adjust((49, 50.01)) == "points" and adjust((1, 1), (20, 20), (40, 40)) == "points"
+        assert len(client.json("GET", ADJUST)[1]["points"]) == 2
+        assert adjust() == 200 and client.json("GET", ADJUST)[1] == none
+        assert [e["code"] for e in client.json("GET", EVENTS + "?limit=2")[1]["events"]] == ["unadjusted", "adjusted"]
 
 
 class Calibrating:

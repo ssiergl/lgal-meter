@@ -10,7 +10,8 @@ namespace meter::temperature {
 
 struct Status {
     State state = State::Off;
-    float celsius = 0;  // only with Ok
+    float celsius = 0;   // only with Ok, as adjust.h corrects it
+    float measured = 0;  // the same without the adjustment
     float ohm = pt1000::kUnknown;
 };
 

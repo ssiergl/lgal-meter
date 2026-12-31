@@ -43,8 +43,8 @@ void write_slope(lgal::Json& j, bool has_slope, const ezo::Slope& s) {
 
 void write_temperature(lgal::Json& j, const temperature::Status& s, limits::Side limit) {
     j.obj("temperature").kv("state", temperature::state_name(s.state));
-    if (s.state == temperature::State::Ok) j.kv("celsius", static_cast<double>(s.celsius), 2);
-    else j.null("celsius");
+    if (s.state == temperature::State::Ok) j.kv("celsius", static_cast<double>(s.celsius), 2).kv("measured", static_cast<double>(s.measured), 2);
+    else j.null("celsius").null("measured");
     write_limit(j, limit);
     if (s.ohm >= 0) j.kv("ohms", static_cast<double>(s.ohm), 1);
     else j.null("ohms");

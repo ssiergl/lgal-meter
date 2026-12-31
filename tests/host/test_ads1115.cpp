@@ -9,6 +9,7 @@
 
 #include "freertos/task.h"
 #include "lgal/i2c_bus.h"
+#include "meter/adjust.h"
 #include "meter/ads1115.h"
 #include "meter/config.h"
 #include "meter/temperature.h"
@@ -71,7 +72,10 @@ static TaskFunction_t g_task = nullptr;
 static config::Config g_config;
 static Variant g_variant = Variant::Unknown;
 
+static adjust::Adjustment g_adjustment;
+
 config::Config meter::config::get() { return g_config; }
+adjust::Adjustment meter::adjust::get() { return g_adjustment; }
 Variant meter::variant() { return g_variant; }
 
 namespace lgal::i2c {
@@ -193,6 +197,10 @@ static void test_task() {
     g_chip.input = rtd::read(1000);
     run(1500);
     CHECK(ok_near(0));
+    g_adjustment = {0, 1, {{25, 25.4f}}};
+    run(1500);
+    CHECK(ok_near(0.4) && near(temperature::status().measured, 0, 0.02));
+    g_adjustment = {};
 
     g_chip.input = rtd::read(rtd::kOpen);
     run(1500);

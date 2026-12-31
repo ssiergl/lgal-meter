@@ -75,7 +75,7 @@ static void test_line() {
         Topic back = Topic::Alarm;
         CHECK(parse_topic(topic_name(t), &back) && back == t && !parse_topic("", &back) && !parse_topic("alarms", &back));
     }
-    CHECK(topic_of("over") == Topic::Alarm && topic_of("cleared") == Topic::Calibration && topic_of("start") == Topic::System);
+    CHECK(topic_of("over") == Topic::Alarm && topic_of("cleared") == Topic::Calibration && topic_of("adjusted") == Topic::Calibration && topic_of("start") == Topic::System);
     CHECK(topic_of("key_added") == Topic::Settings && topic_of("what a new core has") == Topic::Settings);
     CHECK(std::string(by_name(By::Device)) == "device" && std::string(by_name(By::Browser)) == "browser" && std::string(by_name(By::ApiKey)) == "api_key");
 }

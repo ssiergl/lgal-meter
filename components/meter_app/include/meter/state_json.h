@@ -11,8 +11,8 @@
 
 namespace meter {
 
-// "temperature":{"state":"ok","celsius":25.43,"limit":null,"ohms":1099.0}; limit is "low" or "high" when the value is
-// beyond it
+// "temperature":{"state":"ok","celsius":25.43,"measured":25.26,"limit":null,"ohms":1098.4}; measured is without the
+// adjustment, limit is "low" or "high" when the value is beyond it
 void write_temperature(lgal::Json& j, const temperature::Status& s, limits::Side limit = {});
 
 // Members into the open object, by what the EZO is made for: "ph":8.213 or "us_cm":53100,"psu":35.02,

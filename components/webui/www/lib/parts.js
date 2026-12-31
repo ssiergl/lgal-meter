@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Small parts of the cards that several views show.
+// Small parts of the cards that several views show, and the frame of their dialogs.
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from 'lgal/lib/html.js';
 import { add, t } from 'lgal/lib/i18n.js';
 import { Seg } from 'lgal/lib/ui.js';
@@ -37,6 +38,28 @@ export const slopes = slope => [['pr.acid', slope?.acid], ['pr.base', slope?.bas
   .map(([key, v]) => [t(key), digits(v, 1) + ' %']);
 export const slopeRows = slope => [...slopes(slope),
   ...((slope?.offset_mv ?? null) === null ? [] : [[t('pr.offset'), digits(slope.offset_mv, 1) + ' mV']])];
+
+// A dialog over the page, like those of the doser. Escape closes it at any time, a click beside it only while nothing
+// would be lost (loose). Afterwards the focus is back on the button that opened it.
+export function Dialog({ onClose, loose, children }) {
+  const [opener] = useState(() => document.activeElement);
+  useLayoutEffect(() => {
+    const esc = e => { if (e.key === 'Escape') onClose(); };
+    addEventListener('keydown', esc);
+    return () => { removeEventListener('keydown', esc); opener?.focus(); };
+  }, []);
+  return html`<div class="overlay meter" onClick=${e => { if (e.target === e.currentTarget && loose) onClose(); }}>${children}</div>`;
+}
+
+// What a dialog shows at one step. The button that led to it is gone, so its title gets the focus: at once, a moment
+// later it could take it away from a field in which somebody types already
+export function Step({ title, chip, onNext, children }) {
+  const form = useRef(null);
+  useLayoutEffect(() => form.current.querySelector('h2').focus(), []);
+  return html`<form class="card dialog" role="dialog" aria-modal="true" aria-labelledby="step-title" novalidate ref=${form}
+    onSubmit=${e => { e.preventDefault(); onNext(); }}>
+    <${Head} id="step-title" title=${title} chip=${chip}/>${children}</form>`;
+}
 
 // Choice of the water of the tank
 export function Water({ value, onChange, hint }) {

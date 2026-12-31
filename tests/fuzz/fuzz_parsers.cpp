@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Mutation fuzzer for the parsers of the meter that see input from outside the device: what an
-// EZO circuit, or noise on its line, sends, the settings of a request and those for calibrating; and
+// EZO circuit, or noise on its line, sends, the settings of a request and those for calibrating and adjusting; and
 // for what a power cut may have left in the files of the history
 // (tests/fuzz/run.sh, engine in components/lgal_core/tests/fuzz/fuzz.h).
 //
@@ -13,12 +13,14 @@
 #include <ctime>
 
 #include "fuzz.h"
+#include "meter/adjust_core.h"
 #include "meter/cal_json.h"
 #include "meter/config_core.h"
 #include "meter/ezo_core.h"
 #include "meter/history_core.h"
 
 using namespace lgal::fuzz;
+namespace adjust = meter::adjust;
 namespace cal = meter::cal;
 namespace config = meter::config;
 namespace ezo = meter::ezo;
@@ -110,6 +112,27 @@ std::vector<Bytes> config_seeds() {
             bytes(R"({"temperature_source":"fixed","fixed_celsius":0})"),
             bytes(R"({"fixed_celsius":49.995,"remind_months":0,"water":"fresh"})"),
             bytes(R"({"limits":{"ph":{"low":7.8,"high":8.6},"psu":{"low":33},"us_cm":{"high":500000},"celsius":{"low":null}}})")};
+}
+
+void t_adjust(const Bytes& b) {
+    lgal::JsonToken tok[24];
+    lgal::JsonReader doc;
+    adjust::Adjustment a;
+    const char* field = nullptr;
+    if (!doc.parse(reinterpret_cast<const char*>(b.data()), b.size(), tok, 24)) return;
+    if (adjust::parse(doc.root(), &a, &field) == (field != nullptr)) std::abort();
+    if (adjust::valid(a) == (adjust::refused(a) != nullptr)) std::abort();
+    if (adjust::refused(a)) return;
+    // whatever is taken over, no value of the water moves far
+    for (int i = 0; i < a.count; ++i)
+        if (!(std::fabs(a.apply(a.points[i].measured) - a.points[i].actual) < 0.01f)) std::abort();
+    for (const float t : {0.f, 25.f, 50.f})
+        if (!(std::fabs(a.apply(t) - t) <= adjust::kMaxOffset + adjust::kMaxTurn * 60)) std::abort();
+}
+
+std::vector<Bytes> adjust_seeds() {
+    return {bytes(R"({"points":[]})"), bytes(R"({"points":[{"measured":25.26,"actual":25.43}]})"),
+            bytes(R"({"points":[{"measured":10.2,"actual":10},{"measured":30.5,"actual":30.1}]})")};
 }
 
 // A calibration with so many of its three points stored
@@ -229,6 +252,7 @@ int main(int argc, char** argv) {
                {
                    {"ezo", t_ezo, ezo_seeds(), false},
                    {"config", t_config, config_seeds(), true},
+                   {"adjust", t_adjust, adjust_seeds(), true},
                    {"cal", t_cal, cal_seeds(), true},
                    {"history", t_history, history_seeds(), false},
                },

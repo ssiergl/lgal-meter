@@ -13,6 +13,7 @@
 #include "lgal/led.h"
 #include "lgal/ota.h"
 #include "lgal/start.h"
+#include "meter/adjust.h"
 #include "meter/cal.h"
 #include "meter/config.h"
 #include "meter/ha.h"
@@ -47,6 +48,7 @@ void report() {
 extern "C" void app_main(void) {
     lgal::start::basics();
     meter::config::init();
+    meter::adjust::init();
     meter::history::init();
 
     lgal::start::Supply supply;

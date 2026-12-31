@@ -119,11 +119,11 @@ static std::string json(const Status& s) {
 }
 
 static void test_json() {
-    CHECK(json({State::Ok, 25.4321f, 1098.96f}) == R"({"temperature":{"state":"ok","celsius":25.43,"limit":null,"ohms":1099.0}})");
-    CHECK(json({State::Ok, -3.1f, 987.87f}) == R"({"temperature":{"state":"ok","celsius":-3.10,"limit":null,"ohms":987.9}})");
-    CHECK(json({}) == R"({"temperature":{"state":"off","celsius":null,"limit":null,"ohms":null}})");
-    CHECK(json({State::NoSensor, 0, pt1000::kUnknown}) == R"({"temperature":{"state":"no_sensor","celsius":null,"limit":null,"ohms":null}})");
-    CHECK(json({State::Implausible, 0, 0}) == R"({"temperature":{"state":"implausible","celsius":null,"limit":null,"ohms":0.0}})");
+    CHECK(json({State::Ok, 25.4321f, 25.2621f, 1098.36f}) == R"({"temperature":{"state":"ok","celsius":25.43,"measured":25.26,"limit":null,"ohms":1098.4}})");
+    CHECK(json({State::Ok, -3.1f, -3.1f, 987.87f}) == R"({"temperature":{"state":"ok","celsius":-3.10,"measured":-3.10,"limit":null,"ohms":987.9}})");
+    CHECK(json({}) == R"({"temperature":{"state":"off","celsius":null,"measured":null,"limit":null,"ohms":null}})");
+    CHECK(json({State::NoSensor}) == R"({"temperature":{"state":"no_sensor","celsius":null,"measured":null,"limit":null,"ohms":null}})");
+    CHECK(json({State::Implausible, 0, 0, 0}) == R"({"temperature":{"state":"implausible","celsius":null,"measured":null,"limit":null,"ohms":0.0}})");
 }
 
 int main() {

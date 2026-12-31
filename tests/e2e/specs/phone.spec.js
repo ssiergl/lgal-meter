@@ -4,7 +4,7 @@
 // The pages of the meter at phone size (projects "phone" and "iphone"), in every language, because German,
 // French or Polish texts are much longer than English ones
 import { overflow } from '../../../components/lgal_core/tests/e2e/checks.js';
-import { expect, open, proMode, test } from './fixtures.js';
+import { change, expect, open, proMode, test } from './fixtures.js';
 
 // so far the texts of the meter are only there in English
 test.use({ allowErrors: /status of 404 .*\/ui\/lang\// });
@@ -47,6 +47,16 @@ for (const lang of ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'tr', 'zh']) {
           }
           await expect(page.getByRole('dialog')).toHaveCount(0);
         }
+        // adjusting the temperature: a second point
+        await change(page, { temperature: 'ok', bath: 12 });
+        expect((await page.request.post('api/v1/meter/temp/cal', { data: { points: [{ measured: 25.4, actual: 25 }] } })).ok()).toBe(true);
+        await open(page);
+        await page.reload();
+        await page.locator('main .warmth button').click();
+        await page.locator('#ad-actual').fill('99');  // more than there can be
+        await page.getByRole('dialog').locator('button[type=submit]').click();
+        await expect(page.getByRole('dialog').locator('.msg.err')).toBeVisible();
+        found.push(...(await overflow(page)).map(o => `adjusting: ${o}`));
         expect(found.join('\n')).toBe('');
       });
     });

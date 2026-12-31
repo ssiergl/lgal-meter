@@ -3,6 +3,8 @@
 
 idf_component_register(
     SRCS
+        "src/adjust_core.cpp"
+        "src/adjust.cpp"
         "src/alarms.cpp"
         "src/cal_core.cpp"
         "src/cal.cpp"

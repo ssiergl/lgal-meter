@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The page of the meter: the readings and their limits, how good the probe is, when it was calibrated and with what
-// (docs/technical.md 7.3), its settings, and calibrating it. One device has one probe, so everything is here.
+// (docs/technical.md 7.3), its settings, calibrating it and adjusting the temperature. One device has one probe, so
+// everything is here.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from 'lgal/lib/html.js';
 import { add, t } from 'lgal/lib/i18n.js';
@@ -13,6 +14,7 @@ import { LastDay } from '../lib/chart.js';
 import { calibrate, loadConfig, loadDetails } from '../lib/data.js';
 import { calibrationDates, Facts, Head, slopeRows, slopes } from '../lib/parts.js';
 import { date, digits, kindOf, limitOfProbe, limitsOf, probeHint, probeValue, rating, solution, stateChip, temperatureHint } from '../lib/readings.js';
+import { adjustedBy, Adjusting } from './adjust.js';
 import { Calibration } from './calibrate.js';
 import { Limits } from './limits.js';
 import { Settings } from './settings.js';
@@ -36,7 +38,7 @@ add({
   },
 });
 
-function Reading({ cls, title, state, text, unit, more, hint, limits, facts, value }) {
+function Reading({ cls, title, state, text, unit, more, hint, limits, facts, value, children }) {
   const rows = [limits.range && [t('lm.range'), limits.range], ...facts].filter(Boolean);
   return html`<section class=${'card reading ' + cls}>
     <${Head} title=${title} chip=${limits.chip || stateChip(state)}/>
@@ -46,7 +48,17 @@ function Reading({ cls, title, state, text, unit, more, hint, limits, facts, val
     ${hint && html`<p class="small">${hint}</p>`}
     ${value && html`<${LastDay} value=${value}/>`}
     ${rows.length > 0 && html`<${Facts} rows=${rows}/>`}
+    ${children}
   </section>`;
+}
+
+function Temperature({ s, pro, onAdjust }) {
+  const { temperature } = s.meter, { state, celsius, ohms } = temperature;
+  const facts = pro ? [ohms !== null && [t('pb.ohms'), digits(ohms, 1) + ' Ω'], s.adjusted.points.length > 0 && [t('ad.adjusted'), adjustedBy(s.adjusted)]] : [];
+  return html`<${Reading} cls="warmth" state=${state} title=${t('m.temperature')} text=${digits(celsius, 1)} unit=${celsius === null ? '' : '°C'}
+    hint=${temperatureHint(temperature)} limits=${limitsOf(s, 'temperature')} value="celsius" facts=${facts}>
+    ${state === 'ok' && html`<div class="row"><button type="button" class="sec" onClick=${onAdjust}>${t('ad.open')}</button></div>`}
+  </${Reading}>`;
 }
 
 function Condition({ s, pro, onCalibrate }) {
@@ -85,10 +97,10 @@ export function Probe() {
   const s = useStore();
   const pro = usePrefs().mode === 'pro';
   const probe = s.meter?.probe;
-  const [open, setOpen] = useState(false);  // the dialog of the calibration; it closes when that is over
+  const [open, setOpen] = useState('');  // the dialog that is open: 'calibrate' or 'adjust'
   const running = !!s.cal && s.cal.state !== 'idle', ran = useRef(running);
   useEffect(() => {
-    if (ran.current && !running) setOpen(false);
+    if (ran.current && !running) setOpen('');  // the calibration is over
     ran.current = running;
   }, [running]);
   // the details are not among the live values: they change with these
@@ -96,22 +108,20 @@ export function Probe() {
   useEffect(() => { loadDetails(); }, [changes]);
   // the limits as well: somebody may have changed them elsewhere
   useEffect(() => { loadConfig(); }, [probe?.limit, s.meter?.temperature.limit]);
-  if (!s.info || !probe || !s.config || !s.details || !s.cal) return html`<div class="empty">…</div>`;
-  const { temperature } = s.meter, { compensation: comp, calibration } = probe, { calibrations } = s.details;
+  if (!s.info || !probe || !s.config || !s.details || !s.cal || !s.adjusted) return html`<div class="empty">…</div>`;
+  const { compensation: comp, calibration } = probe, { calibrations } = s.details;
   const temp = kindOf(s) === 'temp';
   return html`<div class="page-head"><h1>${t('nav.home')}</h1></div>
     <div class="grid meter pair">
       ${!temp && html`<${Reading} cls="water" state=${probe.state} ...${probeValue(s)} hint=${probeHint(s)}
         limits=${limitsOf(s, 'probe')} value=${limitOfProbe(s)}
         facts=${pro && comp ? [[t('pb.with'), t('pb.' + comp.source, { v: digits(comp.celsius, 1) })], [t('pb.ezo'), probe.firmware]] : []}/>`}
-      ${(temp || s.config.temperature_source === 'sensor') && html`<${Reading} cls="warmth" state=${temperature.state} title=${t('m.temperature')}
-        text=${digits(temperature.celsius, 1)} unit=${temperature.celsius === null ? '' : '°C'} hint=${temperatureHint(temperature)}
-        limits=${limitsOf(s, 'temperature')} value="celsius" facts=${pro && temperature.ohms !== null ? [[t('pb.ohms'), digits(temperature.ohms, 1) + ' Ω']] : []}/>`}
+      ${(temp || s.config.temperature_source === 'sensor') && html`<${Temperature} s=${s} pro=${pro} onAdjust=${() => setOpen('adjust')}/>`}
       ${temp && html`<${Limits} s=${s}/>`}
     </div>
     ${!temp && html`<div class="detail meter">
       <div class="col">
-        ${calibration && html`<${Condition} s=${s} pro=${pro} onCalibrate=${() => setOpen(true)}/>`}
+        ${calibration && html`<${Condition} s=${s} pro=${pro} onCalibrate=${() => setOpen('calibrate')}/>`}
         <${Settings} s=${s}/>
       </div>
       <div class="col">
@@ -122,5 +132,6 @@ export function Probe() {
         </section>`}
       </div>
     </div>`}
-    ${open && html`<${Calibration} s=${s} pro=${pro} onClose=${() => setOpen(false)}/>`}`;
+    ${open === 'calibrate' && html`<${Calibration} s=${s} pro=${pro} onClose=${() => setOpen('')}/>`}
+    ${open === 'adjust' && html`<${Adjusting} s=${s} pro=${pro} onClose=${() => setOpen('')}/>`}`;
 }
