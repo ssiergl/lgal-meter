@@ -21,20 +21,39 @@ reports to its web UI, to Home Assistant and later to the
 
 <p align="center"><img src="hardware/m1v1/enclosure/v1.0/enclosure_v1.0.png" width="70%" alt="Enclosure of the LGAL Meter with the lid off"></p>
 
-> **Important:** This is a design. Circuit board and enclosure are drawn but not built, and the
-> firmware is not complete. Read the [project status](#project-status) before you buy parts.
+<h3 align="center">Dashboard – Desktop</h3>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/probe-dark.png">
+    <img src="docs/images/en/probe-light.png" width="90%" alt="Web UI with pH, temperature and the condition of the probe">
+  </picture>
+</p>
 
-## Features (planned)
+<h3 align="center">Dashboard – Mobile</h3>
+<p align="center"><img src="docs/images/en/probe-phone.png" width="300" alt="The same page on a phone"></p>
+
+<h3 align="center">Display – at the device</h3>
+<p align="center"><img src="docs/images/en/display-front.png" width="420" alt="Front of the device: display with pH, temperature and the curve of the last 24 hours, two buttons and the status light"></p>
+
+> **Important:** This is a design. Circuit board and enclosure are drawn but not built, and the
+> firmware has not run on a device yet. Read the [project status](#project-status) before you buy parts.
+
+## Features
 
 - **pH or conductivity:** Atlas Scientific EZO pH or EZO EC on a galvanically isolated channel, so
   that pumps and heaters in the water do not disturb the measurement. For a lab probe (SMA, or BNC
   with an adapter) or an industrial probe with built-in PT-1000.
 - **Temperature** from a PT-1000 for temperature compensation and display.
+- **Calibrating step by step,** in the browser or at the device: it waits until the value stands still, refuses the
+  wrong solution and tells how good the probe is and when it is due again.
+- **Limits and history:** an alarm when a value is too low or too high, the readings of the last 90 days as charts.
 - **Web UI** right on the device, no cloud and no app: **simple** and **pro** view, dark and light theme.
 - **3.5" display** with value, temperature, 24-hour chart and calibration guide; two buttons.
 - **Networked:** LAN as the main connection, Wi-Fi as fallback, time via NTP with a clock module as
   fallback.
-- **Home Assistant / MQTT** and updates over the network, on the shared firmware base
+- **Home Assistant:** over MQTT, or without a broker with the integration
+  [lgal-ha](https://github.com/ssiergl/lgal-ha).
+- **Updates over the network** with automatic rollback, on the shared firmware base
   [lgal-core](https://github.com/ssiergl/lgal-core).
 - **12–24 V supply**, works with the power supply of the LGAL Doser.
 - **Made to be built at home:** only through-hole parts to solder, suitable for beginners.
@@ -58,13 +77,14 @@ Pin assignment and circuit: [CLAUDE.md](CLAUDE.md).
 
 | Document | For |
 |---|---|
+| [User guide](docs/user-guide.md) | owners: setup, calibrating, daily use, troubleshooting |
 | [Build guide](docs/build-guide.md) | makers: parts list, electrical safety, soldering, assembly and test |
 | [Technical documentation](docs/technical.md) | developers: design of circuit and firmware, API, MQTT, decisions |
 | [Changelog](CHANGELOG.md) | what changed from version to version |
 | [Security](SECURITY.md) | reporting vulnerabilities privately |
 
-The user guide follows with the web UI. German versions of the README and the guides are in
-[README.de.md](README.de.md) and [docs/de/](docs/de/).
+German versions of the README and the guides are in [README.de.md](README.de.md) and
+[docs/de/](docs/de/).
 
 ## Project status
 

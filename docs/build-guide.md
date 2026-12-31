@@ -330,8 +330,8 @@ Afterwards write the device password and the name of the setup Wi-Fi (`LG-Aquati
    0.1 %), then with the PT-1000 against a reference thermometer. The web UI shows the value, in the
    pro view also the resistance.
 3. **Isolation:** with the PT-1000 plugged in there is still no continuity between GND and GND_ISO.
-4. **pH or conductivity:** calibrate with fresh buffers or standards, the page "Probe" of the web UI leads through it.
-   Then check noise and drift for a few hours.
+4. **pH or conductivity:** calibrate with fresh buffers or standards, the page "Probe" of the web UI leads through it
+   ([user guide](user-guide.md#7-calibrating)). Then check noise and drift for a few hours.
 5. **Display and buttons:** after about 3 seconds with the logo the display shows the readings. The picture must be
    upright and its colours right, and each button does what the display shows above it.
 6. **LAN, Wi-Fi, clock:** as in the LGAL Doser.

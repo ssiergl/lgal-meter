@@ -11,6 +11,8 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- [User guide](docs/user-guide.md): setup, calibrating, looking after the probe, limits and history, the display,
+  settings, and what to do when something does not work.
 - Display: pH, or salinity or conductivity, the temperature, a curve of the last 24 hours and the state of the meter,
   with two buttons below it. It leads through a calibration, shows an alarm in red, opens the setup Wi-Fi and gives
   the address of the meter. Its brightness and a night mode are in the settings of the web UI, its language is the one

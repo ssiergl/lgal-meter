@@ -1093,7 +1093,8 @@ MOCK_KIND=ec MOCK_TEMPERATURE=no_sensor python3 tools/mock/meter.py
 ```
 
 The file lists these variables, the
-[mock of the core](https://github.com/ssiergl/lgal-core#pages-without-a-device) those of every device.
+[mock of the core](https://github.com/ssiergl/lgal-core#pages-without-a-device) those of every device. With
+`MOCK_DEMO=1` it plays a clean device for the pictures of the guides, `tests/e2e/screenshots.config.js` takes them.
 
 ## 10. Shared base: `lgal-core`
 
