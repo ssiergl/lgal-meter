@@ -47,8 +47,10 @@ reports to its web UI, to Home Assistant and later to the
 - **Calibrating step by step,** in the browser or at the device: it waits until the value stands still, refuses the
   wrong solution and tells how good the probe is and when it is due again.
 - **Limits and history:** an alarm when a value is too low or too high, the readings of the last 90 days as charts.
-- **Web UI** right on the device, no cloud and no app: **simple** and **pro** view, dark and light theme.
-- **3.5" display** with value, temperature, 24-hour chart and calibration guide; two buttons.
+- **Web UI** right on the device, no cloud and no app: **simple** and **pro** view, dark and light theme, in English,
+  German, French, Spanish, Italian, Dutch, Polish, Turkish and Chinese (all but English and German
+  machine-translated).
+- **3.5" display** with value, temperature, 24-hour chart and calibration guide, in the same languages; two buttons.
 - **Networked:** LAN as the main connection, Wi-Fi as fallback, time via NTP with a clock module as
   fallback.
 - **Home Assistant:** over MQTT, or without a broker with the integration

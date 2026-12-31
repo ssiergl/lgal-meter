@@ -11,6 +11,8 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- The web UI and the display in nine languages: English and German, plus machine-translated French, Spanish, Italian,
+  Dutch, Polish, Turkish and Chinese.
 - The history also has the updates of the firmware, with the version before and the new one.
 - Watchdog for measuring: if the task of the probe or of the temperature hangs for 10 seconds, the meter restarts
   instead of showing its last value for ever.

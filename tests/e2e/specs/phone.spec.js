@@ -6,9 +6,6 @@
 import { overflow } from '../../../components/lgal_core/tests/e2e/checks.js';
 import { change, expect, open, proMode, test } from './fixtures.js';
 
-// so far the texts of the meter are only there in English
-test.use({ allowErrors: /status of 404 .*\/ui\/lang\// });
-
 // Opens another page and waits for what only that one has: for a moment the old one is still there
 async function turn(page, hash, own) {
   await open(page, hash);
