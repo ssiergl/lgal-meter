@@ -11,8 +11,10 @@ Entscheidungen, Schaltung und der Plan für die Firmware. Projektüberblick:
 [CLAUDE.md](../../CLAUDE.md).
 
 > **Stand (12/2026):** Platine v1.0 und Gehäuse sind entworfen, nicht gebaut. Die Firmware hat ihre
-> Basis (7.7), misst pH oder Leitfähigkeit (7.1) und die Temperatur (7.5), führt durch das Kalibrieren (7.2)
-> und bewertet die pH-Sonde (7.3); der Rest der Abschnitte 7, 8 und 9 beschreibt, was geplant ist.
+> Basis (7.7), misst pH oder Leitfähigkeit (7.1) und die Temperatur (7.5), führt durch das Kalibrieren (7.2),
+> bewertet die pH-Sonde (7.3), überwacht Grenzwerte und führt einen Verlauf (7.4), und sie hat ein Display (7.6),
+> eine Web-UI (9) und Home Assistant (8). Sie lässt sich bauen und besteht ihre Tests, lief aber noch auf keinem
+> Gerät. Was noch fehlt, ist als geplant gekennzeichnet.
 
 Das Dokument nimmt das pH-Gerät als Beispiel. Es misst pH und Temperatur dauerhaft und meldet die
 Werte an Web-UI, Home Assistant und später an den **LGAL Doser**. Es nimmt eine normale Laborsonde
@@ -49,7 +51,7 @@ Scientific Gen 3 Industrial pH Probe mit PT-1000.
   Hostnamen ist die Variante zu erkennen: `lgal-meter-ph-xxxx`. Sie wird über USB hinterlegt und lässt sich später
   ändern (6.9). Board-ID `m1v1`.
 - **Betriebsspannung 12–24 V** über die Recom-Regler wie beim Doser (6.1).
-- **Anzeige am Gerät:** IPS-TFT 3,5" (ST7796S, SPI) mit Messwert, Temperatur, Zustand,
+- **Display am Gerät:** IPS-TFT 3,5" (ST7796S, SPI) mit Messwert, Temperatur, Zustand,
   24-h-Kurve und Anleitung beim Kalibrieren (6.5, 7.6).
 
 ---
@@ -115,10 +117,10 @@ Scientific Gen 3 Industrial pH Probe mit PT-1000.
 
 ### 4.1 Normale Laborsonde
 
-Stecker BNC. Das Gerät hat nur **SMA-Buchsen**, die Laborsonde braucht
-also einen Adapter von BNC auf SMA. Die Buchse ist eine gewinkelte Platinenbuchse (Durchsteck) am Rand des EZO-Kanals und schaut durch die Unterseite des Gehäuses. So gibt es kein
-Koaxkabel im Gerät, und der Weg zum Eingang des EZO bleibt kurz.
-Ohne eigenen Temperaturfühler gilt die Temperaturquelle "fest" oder "extern", siehe 5.3.
+Stecker BNC. Das Gerät hat nur **SMA-Buchsen**, die Laborsonde braucht also einen Adapter von BNC auf SMA. Die Buchse
+ist eine gewinkelte Platinenbuchse (Durchsteck) am Rand des EZO-Kanals und schaut durch die Unterseite des Gehäuses. So
+gibt es kein Koaxkabel im Gerät, und der Weg zum Eingang des EZO bleibt kurz. Ohne eigenen Temperaturfühler gilt die
+Temperaturquelle "fest" oder "extern", siehe 5.3.
 
 ### 4.2 Industriesonde (Atlas Gen 3 Industrial, mit PT-1000)
 
@@ -226,8 +228,8 @@ fehlender Fühler kein Fehler. Geplant: eine externe Quelle über MQTT/HA, spät
 | Uhr | DS3231-Modul (mit AT24C32), I²C 0x68 |
 | Status | RGB-Licht, gemeinsame Anode, 3× NPN |
 | Taster | Setup / Werksreset, GPIO 0 |
-| Front-Taster | 2 × Drucktaster 12 mm, Typ PBS-33B (tastend, Schließer, Kunststoff, wegen Salzwasser kein Edelstahl), nebeneinander im Deckel unter der Anzeige, jeder an einem eigenen Stecker auf der Platine (JST-XH 2-polig, J9 links, J10 rechts: 1 Signal, 2 GND). Links GPIO 21, rechts GPIO 38, je 10 kΩ Pull-up und 100 nF zum Entprellen auf der Platine |
-| Anzeige | IPS-TFT 3,5", ST7796S, SPI, als Modul an eigenem Stecker (6.5) |
+| Front-Taster | 2 × Drucktaster 12 mm, Typ PBS-33B (tastend, Schließer, Kunststoff, wegen Salzwasser kein Edelstahl), nebeneinander im Deckel unter dem Display, jeder an einem eigenen Stecker auf der Platine (JST-XH 2-polig, J9 links, J10 rechts: 1 Signal, 2 GND). Links GPIO 21, rechts GPIO 38, je 10 kΩ Pull-up und 100 nF zum Entprellen auf der Platine |
+| Display | IPS-TFT 3,5", ST7796S, SPI, als Modul an eigenem Stecker (6.5) |
 | Versorgung | 12–24 V Gleichspannung, Recom R-78E5.0-1.0 und R-78E3.3-0.5 (Durchsteck) |
 
 **Versorgung 12–24 V:** Die Recom-Regler vertragen bis 28 V am Eingang. Davor sitzen Sicherung,
@@ -247,11 +249,11 @@ abweichen:
 - **4 / 5** UART zum EZO, über die Optokoppler (6.2).
 - **7** Hintergrundlicht über einen PNP als High-Side-Schalter (BC327) mit 10 kΩ Basis-Pull-up, damit
   das Licht beim Start aus ist.
-- **15–18** SPI3 der Anzeige. Zusammen mit 7 sind das die Pins, die beim Doser frei und keine
-  Strapping-Pins sind. So kann die Anzeige in der ganzen Reihe auf denselben Pins bleiben.
-- **41** Reset von Anzeige und Touch-Controller mit 10 kΩ Pull-up, damit sie beim Start nicht im Reset
+- **15–18** SPI3 des Displays. Zusammen mit 7 sind das die Pins, die beim Doser frei und keine
+  Strapping-Pins sind. So kann das Display in der ganzen Reihe auf denselben Pins bleiben.
+- **41** Reset von Display und Touch-Controller mit 10 kΩ Pull-up, damit sie beim Start nicht im Reset
   hängen.
-- **39** MISO der Anzeige, damit die Firmware sie zurücklesen kann (7.6).
+- **39** MISO des Displays, damit die Firmware es zurücklesen kann (7.6).
 - **21, 38** Front-Taster.
 - **2, 42, 1** Touch SDA, SCL, INT. Der Touch-Controller braucht einen eigenen I²C-Bus (6.5).
 - **40** frei.
@@ -379,9 +381,9 @@ galvanische Trennung, direkt an 3,3 V, GND und I²C der Basis:
   im Verhältnis heraus, das RC-Filter vor dem Teiler hält die Schaltfrequenz fern. 50 Hz
   dämpft der ADS1115 bei 8 Messungen/s nur teilweise, deshalb mittelt die Firmware mehrere Werte.
 - **Layout:** ADS1115-Modul, Teiler und Filter mit eigener ruhiger Massefläche, abseits der
-  Recom-Regler, des ESP32-Moduls und der Leitungen zur Anzeige.
+  Recom-Regler, des ESP32-Moduls und der Leitungen zum Display.
 
-### 6.5 Anzeige
+### 6.5 Display
 
 | Punkt | Wahl |
 |---|---|
@@ -389,7 +391,7 @@ galvanische Trennung, direkt an 3,3 V, GND und I²C der Basis:
 | Front | das Deckglas des Moduls, ohne zusätzliche Scheibe. Weiches Dichtband rund um das Fenster, siehe 6.6 |
 | Bedienung | zwei Front-Taster, ihre Beschriftung steht im Bild darüber (7.6) |
 | Touch | vollständig verdrahtet, ob er genutzt wird, entscheidet die Firmware. Die Bedienung hängt nicht davon ab: Nasse Finger und Spritzer lösen Fehleingaben aus |
-| Anschluss | ein JST-XH-Stecker, 15-polig, für Anzeige und Touch (J7), mit den Pin-Nummern der Buchse am Modul: 1 VCC (3,3 V), 3 GND, 4 MISO, 5 MOSI, 6 SCLK, 8 LCD_CS, 9 LCD_DC, 10 LCD_RST, 11 LCD_BL, 12 TP_SDA, 13 TP_SCL, 14 TP_INT, 15 TP_RST. Die Platine nutzt 2 (3V3) und 7 (SD_CS, Kartenhalter) nicht. Diese Buchse (GH1.25, 15-polig) gibt es nur als SMD-Teil, deshalb hat die Platine einen JST-XH-Stecker wie für die anderen Kabel. Verdrahtung in der [Nachbau-Anleitung](nachbau.md#kabel-zum-deckel) |
+| Anschluss | ein JST-XH-Stecker, 15-polig, für Display und Touch (J7), mit den Pin-Nummern der Buchse am Modul: 1 VCC (3,3 V), 3 GND, 4 MISO, 5 MOSI, 6 SCLK, 8 LCD_CS, 9 LCD_DC, 10 LCD_RST, 11 LCD_BL, 12 TP_SDA, 13 TP_SCL, 14 TP_INT, 15 TP_RST. Die Platine nutzt 2 (3V3) und 7 (SD_CS, Kartenhalter) nicht. Diese Buchse (GH1.25, 15-polig) gibt es nur als SMD-Teil, deshalb hat die Platine einen JST-XH-Stecker wie für die anderen Kabel. Verdrahtung in der [Nachbau-Anleitung](nachbau.md#kabel-zum-deckel) |
 | Bus | SPI3, getrennt vom W5500 |
 | Hintergrundlicht | PNP BC327 (TO-92) schaltet 3,3 V auf den BL-Pin des Moduls. PWM für die Helligkeit, GPIO 7 low = an |
 | Versorgung | 3,3 V aus dem R-78E3.3 (laut Hersteller typisch 63 mA) |
@@ -399,7 +401,7 @@ Pegelwandler mit eigenen Pull-ups, der sich nicht mit den 4,7 kΩ des Gerätebus
 deshalb keine Pull-ups an diesen Leitungen. RST und TP_RST sind auf der Platine verbunden, GPIO 41 setzt beide
 zurück: mindestens 5 ms low, etwa 300 ms danach meldet sich der Touch-Controller.
 
-**Dauerbetrieb:** Das Gerät läuft 24/7. Der Reset hängt an einem GPIO, damit die Firmware die Anzeige
+**Dauerbetrieb:** Das Gerät läuft 24/7. Der Reset hängt an einem GPIO, damit die Firmware das Display
 nach einer Störung ohne Ziehen des Netzteils neu starten kann.
 
 ### 6.6 Gehäuse
@@ -411,9 +413,9 @@ auf der Platine. Die Kabel hängen nach unten, so läuft kein Wasser am Kabel en
 Erster Entwurf: [hardware/m1v1/enclosure](../../hardware/m1v1/enclosure/README.md) (englisch).
 
 - flaches Gehäuse aus dem 3D-Drucker, 109 × 122,5 × 43 mm, nicht gegen Spritzwasser abgedichtet
-- Anzeige, darunter zwei Front-Taster, jeder unter seiner Hälfte des Bildes, und mittig darunter die
+- Display, darunter zwei Front-Taster, jeder unter seiner Hälfte des Bildes, und mittig darunter die
   Statusleuchte, alles im abnehmbaren Deckel; vier Schrauben von den Seiten
-- Das Glas der Anzeige liegt von innen am Deckel an. Dichtband (EPDM, 5 × 1 mm) in einer Stufe rund um
+- Das Glas des Displays liegt von innen am Deckel an. Dichtband (EPDM, 5 × 1 mm) in einer Stufe rund um
   das Fenster hält Spritzer vom Spalt ab.
 - Beschriftung (PROBE, TEMP, LAN, 12–24 V) auf der Unterseite an den Buchsen, nicht auf der Front
 - Die Öffnung der PT-1000-Klemme ist normalerweise durch eine kleine Abdeckung verschlossen. Laschen des
@@ -425,7 +427,7 @@ Erster Entwurf: [hardware/m1v1/enclosure](../../hardware/m1v1/enclosure/README.m
 - Uhrenmodul über der Platine
 - Die Module stecken in Buchsenleisten von 7 mm Höhe, wie beim Doser. Die Öffnung für die RJ45-Buchse
   passt nur für diese Höhe.
-- Der Setup-Taster (SW1) sitzt hinter der Anzeige und ist nur bei offenem Deckel erreichbar. Das Setup-WLAN
+- Der Setup-Taster (SW1) sitzt hinter dem Display und ist nur bei offenem Deckel erreichbar. Das Setup-WLAN
   lässt sich deshalb auch mit den Front-Tastern starten (7.6), der Werksreset absichtlich nur innen.
 - Das Typenschild (Gerätepasswort, Name des Setup-WLANs) klebt hinten neben dem Hutschienenhalter. Lesen
   kann man es nur, wenn das Gerät von der Schiene genommen ist.
@@ -437,7 +439,7 @@ KiCad mit hierarchischen Blättern, damit Blöcke in anderen LGAL-Geräten wiede
 
 | Blatt | Inhalt | Wiederverwendung |
 |---|---|---|
-| `base` | ESP32-Modul, W5500, DS3231, RGB-Licht, Taster, Versorgung 12–24 V, Stecker für Anzeige und Front-Taster | alle LGAL-Geräte mit dieser Basis |
+| `base` | ESP32-Modul, W5500, DS3231, RGB-Licht, Taster, Versorgung 12–24 V, Stecker für Display und Front-Taster | alle LGAL-Geräte mit dieser Basis |
 | `iso_ezo` | DC/DC, zwei Optokoppler für UART, LDO, Buchsenleiste EZO, SMA-Buchse | Geräte mit EZO |
 | `rtd` | ADS1115-Modul, Vor- und Referenzwiderstand, Filter, Schutz, PT-1000-Buchsen (ohne Trennung) | jedes Gerät mit Temperaturmessung |
 
@@ -447,7 +449,7 @@ vier M3-Löcher passen ohne Überlappung, die Bauteile belegen rund 60 % der Fl�
 | Bereich | Inhalt |
 |---|---|
 | oben links | Stecker für Uhr, Erweiterung und Status-LED, LED-Treiber, Setup-Taster |
-| oben rechts | Stecker der Anzeige, darunter das ESP32-Modul mit der Antenne an der rechten Kante |
+| oben rechts | Stecker des Displays, darunter das ESP32-Modul mit der Antenne an der rechten Kante |
 | unten links | EZO-Kanal, weit weg von der Antenne; SMA-Buchse an der Unterkante, der EZO direkt darüber |
 | Mitte | ADS1115-Modul und Temperatur-Kanal, SMA-Buchse und Klemme an der Unterkante |
 | unten rechts | USR-ES1 mit RJ45 und Hohlbuchse an der Unterkante, darüber Sicherung, Verpolschutz, Recom-Regler und die Stecker der Front-Taster |
@@ -507,8 +509,7 @@ unbenutzten Öffnungen unterscheiden sich.
 
 ## 7. Firmware
 
-Die Basis (7.7) ist da. pH oder Leitfähigkeit wird gemessen (7.1) und kalibriert (7.2), die pH-Sonde bewertet (7.3)
-und die Temperatur gemessen (7.5). 7.4 und 7.6 sind geplant.
+Alles aus diesem Abschnitt ist da, außer wo „geplant“ steht. Auf einem Gerät lief es noch nicht.
 
 ### 7.1 Messen
 
@@ -550,8 +551,9 @@ und die Temperatur gemessen (7.5). 7.4 und 7.6 sind geplant.
 ### 7.2 Kalibrieren
 
 Das Meter führt Schritt für Schritt durch die Kalibrierung und entscheidet, wann ein Punkt gespeichert werden kann.
-Web-UI (geplant) und Anzeige (7.6) zeigen sie nur an, bis dahin geht sie über REST (Abschnitt 8). Die Kalibrierung
-selbst liegt im EZO.
+Die Web-UI (9) und das Display (7.6) zeigen sie nur an, alles geht über REST (Abschnitt 8). Die Kalibrierung
+selbst liegt im EZO. Mit welchen Lösungen sie beginnt, hängt vom Wasser des Beckens ab, einer Einstellung (`water`,
+Abschnitt 8).
 
 **Punkte bei pH:** Der EZO rechnet unter und über pH 7 getrennt, jede Seite hat ihre eigene Steilheit. pH 7 wird also
 immer gebraucht, und von den anderen beiden der auf der Seite des Wassers:
@@ -608,9 +610,9 @@ Punkt oder drei sind möglich, und ein einzelner lässt sich wiederholen, sobald
 - **Gespeichert:** Danach muss der EZO den Wert der Lösung zeigen, auf 0,1 pH oder 5 % genau. Sonst muss der Punkt noch
   einmal gespeichert werden.
 - **Abbruch:** Der EZO bekommt seine alte Kalibrierung zurück. Das Meter hält sie im Flash, bis die neue vollständig
-  ist, das klappt also auch nach einem Stromausfall. Von selbst bricht es ab, wenn 30 Minuten lang niemand
-  weitermacht. Sind bis dahin alle Punkte gespeichert, gilt die neue Kalibrierung. Ein EZO vor Firmware 2.10 (2017)
-  gibt seine Kalibrierung nicht heraus: Dort ist die alte mit dem ersten Punkt verloren.
+  ist, das klappt also auch nach einem Stromausfall, und der Werksreset löscht sie nicht. Von selbst bricht es ab, wenn
+  30 Minuten lang niemand weitermacht. Sind bis dahin alle Punkte gespeichert, gilt die neue Kalibrierung. Ein EZO vor
+  Firmware 2.10 (2017) gibt seine Kalibrierung nicht heraus: Dort ist die alte mit dem ersten Punkt verloren.
 
 **Befehle des EZO** (Treiber `meter/ezo.h`):
 
@@ -663,10 +665,28 @@ unter und über pH 7 in % und ihren Versatz in pH 7 in mV. Das Meter macht darau
   am gleichen Tag des Monats. Nur bei pH, eine Leitfähigkeitssonde nutzt sich nicht ab (7.2). Das Meter kennt nur
   Kalibrierungen, die mit ihm gemacht wurden, nicht die eines EZO aus einem anderen Gerät.
 
-### 7.4 Alarme und Verlauf
+### 7.4 Grenzwerte und Verlauf
 
-- Ober- und Untergrenze für pH und Temperatur, mit Hysterese. Melden über LED, MQTT/HA und Web-UI.
-- Verlauf im Flash (z. B. 1-Minuten-Werte für 30 Tage), Export als CSV.
+- **Grenzwerte:** ein unterer und ein oberer für pH, Salinität (im Süßwasser die Leitfähigkeit) und Temperatur. Sie sind
+  Einstellungen (Abschnitt 8) und aus, bis sie jemand setzt, denn die richtigen Werte hängen vom Becken ab.
+- Ein Wert jenseits seines Grenzwerts ist nach 60 s ein **Alarm**, damit eine Hand im Becken keiner ist: Das Licht
+  blinkt rot (7.7), Home Assistant und die Web-UI sagen, welcher Wert es ist. Er endet, wenn der Wert wieder ein Stück
+  innerhalb des Grenzwerts liegt (0,05 pH, 0,3 PSU, 1 % der Leitfähigkeit, 0,2 °C), damit er nicht ständig kommt und
+  geht.
+- Ohne einen verlässlichen Wert (Kalibrierung, ein Fehler, eine nicht kalibrierte Sonde) gibt es keinen solchen Alarm.
+  Diese Zustände melden sich selbst. Eine feste Temperatur hat auch keine Grenzwerte.
+- **Verlauf:** Jede Minute speichert das Meter seine Werte, und als **Ereignis** alles, was passiert: einen Alarm oder
+  eine Warnung und ihr Ende, eine Kalibrierung, eine Änderung der Einstellungen und woher sie kam (Web-UI oder
+  API-Schlüssel), jeden Start mit seinem Grund und jedes Update der Firmware. Alles bleibt 90 Tage. Die Web-UI (9) zeigt
+  es, die Werte lassen sich als CSV exportieren (Abschnitt 8).
+- Gespeichert werden nur verlässliche Werte, wie bei den Grenzwerten. Eine nicht kalibrierte Sonde hinterlässt eine
+  Lücke, und ohne gültige Uhrzeit wird gar nichts gespeichert.
+- Er liegt auf der Partition `storage` (LittleFS), mit einer Datei pro Tag (UTC) für die Werte, 8 Byte pro Minute, und
+  einer für die Ereignisse, je eine Zeile Text. 90 Tage sind etwa 1 MB. Sind vorher schon drei Viertel der Partition
+  voll, gehen die ältesten Tage zuerst. Geschrieben wird in einem eigenen Task, damit das Messen nie auf den Flash
+  wartet. Der Werksreset löscht den Verlauf, ein Update behält ihn.
+- **Abnutzung des Flash:** Jeder neue Wert löscht einen Block von 4 KB, LittleFS nimmt alle reihum. Mit 8 MB Flash wird
+  jeder etwa 3-mal am Tag gelöscht. Er hält das 100 000-mal aus.
 
 ### 7.5 Temperatur
 
@@ -688,44 +708,62 @@ unter und über pH 7 in % und ihren Versatz in pH 7 in mV. Das Meter macht darau
   | `no_converter` | Der ADS1115 antwortet nicht |
   | `off` | nicht gemessen: keine 12–24-V-Versorgung, oder eine feste Temperatur ist eingestellt (5.3) |
 
-- **Geplant:** Abgleich in der Web-UI, ein Offset gegen ein Referenzthermometer (1 Punkt), optional 2 Punkte (Offset
-  und Steigung). Ohne Fühler fällt die Temperaturquelle zurück (5.3).
+- **Abgleich** mit einem Referenzthermometer, in der Web-UI: Ein Punkt verschiebt alle Werte um seinen Unterschied, ein
+  zweiter, mindestens 10 °C entfernt, dreht sie außerdem, sodass beide stimmen. Einer reicht, am besten bei der
+  Temperatur des Beckens: Was an Fehler übrig ist, kommt von den Toleranzen von Fühler, Kabel und Referenzwiderstand und
+  hängt kaum von der Temperatur ab. Mehr als 5 °C Unterschied oder eine Steigung, die um mehr als 10 % abweicht, werden
+  als Irrtum abgelehnt.
+- Alles, was die Temperatur benutzt, bekommt die abgeglichene: Display, Grenzwerte, Verlauf, Home Assistant und der EZO
+  (5.3).
 
-### 7.6 Anzeige
+### 7.6 Display
 
-- **Treiber:** ST7796S über `esp_lcd` (ESP-IDF), Oberfläche mit LVGL. Ansteuerung der Anzeige, Helligkeit,
-  Front-Taster und die Grundbilder werden ein zuschaltbarer Teil von `lgal_core`, die Bilder mit Messwerten
-  gehören zum Meter (Abschnitt 10).
-- **Hauptbild:** pH-Wert groß, darunter Temperatur. Zustand als Farbe und Text (gültig,
-  instabil, Sonde fehlt, Kalibrierung fällig, Grenzwert verletzt). Kleine Kurve der letzten 24 h.
-- **Kalibrieren:** Läuft der Assistent (7.2), zeigt die Anzeige den aktuellen Schritt: "Sonde in
-  pH 7 – warte – stabil – gespeichert", mit Live-Wert und Temperatur des Puffers.
-- **Info:** Hostname, IP-Adresse, Firmware-Version, Setup-WLAN aktiv.
-- **Zwei Front-Taster**: Was sie gerade tun, steht unten im Bild über dem jeweiligen Taster.
+- **Treiber:** ST7796S über `esp_lcd` (ESP-IDF), gezeichnet mit LVGL. Ansteuerung des Displays, Helligkeit, Front-Taster
+  und die Grundbilder sind ein zuschaltbarer Teil von `lgal_core`, die Bilder mit Messwerten gehören zum Meter
+  (`meter_display`, Abschnitt 10). Das Display bekommt seine 3,3 V von der Platine, ohne die 12–24-V-Versorgung bleibt
+  es also aus.
+- **Hauptbild:** der Messwert in groß, daneben die Temperatur, darunter eine Kurve der letzten 24 Stunden. Oben der
+  Zustand als Farbe und Text, das Netzwerk und die Uhrzeit. Der linke Taster schaltet weiter zur Temperatur in groß, mit
+  einem EZO EC im Meerwasser zur Leitfähigkeit und zur Sonde mit ihrem Zustand (7.3), Steilheit und Versatz oder
+  Zellkonstante und den Tagen ihrer Kalibrierungen.
+- **Alarm und Warnung:** Ein Alarm (7.4) füllt das Bild mit dem Wert und seinem Grenzwert, bis jemand OK drückt. Danach
+  steht er nur noch oben, wo eine Warnung von Anfang an steht. Das Menü listet alle auf.
+- **Kalibrieren:** Vom Start einer Kalibrierung an, hier oder in der Web-UI, zeigt das Display ihren aktuellen Schritt
+  (7.2): die Lösung, was mit der Sonde zu tun ist, ihren Wert und wie ruhig er steht, die Temperatur und am Ende, wie
+  gut die Sonde ist.
+- **Info:** Modell, Name, Netzwerk, IP-Adresse und Firmware-Version.
+- **Einrichtung:** Solange das Setup-WLAN an ist, stehen sein Name und seine Adresse im Menü. Ein Gerät, das noch nicht
+  eingerichtet ist, zeigt sie die ganze Zeit.
+- **Zwei Front-Taster:** Was sie gerade tun, steht unten im Bild über dem jeweiligen Taster.
 
   | Bild | links | rechts |
   |---|---|---|
-  | Messwerte | Ansicht wechseln | Menü |
+  | Messwerte | nächste Ansicht | Menü |
   | Menü | Weiter | OK |
   | Kalibrieren | Abbrechen | Punkt speichern (erst bei stabilem Wert) |
-  | Alarm | Details | Quittieren |
+  | Alarm | Details | OK |
 
-  Kalibrieren (Auswahl 1/2/3 Punkte im Menü) und Setup-WLAN lassen sich so auch am Gerät starten. Damit das
-  nicht aus Versehen passiert, muss OK dafür etwa 3 s gehalten werden. Das Setup-WLAN gehört hierher, weil der
-  Taster SW1 innen sitzt; sein Passwort steht auf dem Typenschild. Alle weiteren Einstellungen bleiben in der
-  Web-UI.
+  Kalibrieren (1/2/3 Punkte im Menü) und Setup-WLAN lassen sich so auch am Gerät starten. Damit das nicht aus Versehen
+  passiert, muss OK dafür 3 s gehalten werden. Das Setup-WLAN gehört hierher, weil der Taster SW1 innen sitzt; sein
+  Passwort steht auf dem Typenschild. Alle weiteren Einstellungen bleiben in der Web-UI. Nach 2 Minuten ohne Tastendruck
+  kommt das Hauptbild zurück, außer bei einer Kalibrierung.
 - **Taster an GPIO 0 (SW1):** nur Setup-WLAN (3 s) und Werksreset (10 s) wie beim Doser. Der Werksreset steht
   nicht im Menü, damit ihn niemand von außen auslöst.
-- **Dauerbetrieb (24/7):** Normal läuft das Hintergrundlicht gedimmt (Startwert 25 %), hell wird es für kurze Zeit nach
-  einem Tastendruck und bei Alarm. Das schont die LEDs, die als Erstes altern.
-- **Neustart der Anzeige:** Reset über GPIO 41 beim Start, einmal täglich und wenn beide
-  Front-Taster zusammen 5 s gehalten werden. Über MISO (GPIO 39) kann die
-  Firmware außerdem den Zustand der Anzeige zurücklesen und sie neu starten, wenn sie hängt; ob das zuverlässig
-  klappt, muss sich an der gebauten Platine zeigen. Messung und Netzwerk laufen dabei weiter.
-- **Helligkeit:** einstellbar, nachts gedimmt oder aus (Zeiten über RTC/NTP). Bei Alarm wird
-  die Anzeige wieder hell.
-- Bei einem gesteckten EZO EC zeigt das Hauptbild Leitfähigkeit bzw. Salinität statt pH, in der Variante
-  „nur Temperatur“ die Temperatur groß. Das Kalibrieren für pH und Leitfähigkeit fehlt dort im Menü.
+- **Dauerbetrieb (24/7):** Normal läuft das Hintergrundlicht gedimmt (anfangs 25 %), das schont die LEDs, die als Erstes
+  altern. Mit 100 % läuft es eine Minute lang nach einem Tastendruck, während einer Kalibrierung und solange niemand
+  einen Alarm quittiert hat.
+- **Helligkeit:** in der Web-UI einstellbar, nachts dunkler oder aus (Zeiten über RTC/NTP). Ist es aus, schaltet der
+  erste Tastendruck es nur ein. Die Einstellungen liegen im Core hinter `GET/PUT /api/v1/system/display`.
+- **Neustart des Displays:** Reset über GPIO 41 beim Start, einmal täglich und wenn beide Front-Taster zusammen 5 s
+  gehalten werden. Messung und Netzwerk laufen dabei weiter. Geplant: Über MISO (GPIO 39) kann die Firmware außerdem den
+  Zustand des Displays zurücklesen und es neu starten, wenn es hängt; ob das zuverlässig klappt, muss sich an der
+  gebauten Platine zeigen.
+- **Sprache:** die der Web-UI. Die Texte stehen in `components/meter_display/lang/`, die des Core in seinem eigenen
+  Ordner.
+- Mit einem EZO EC zeigt das Hauptbild Salinität statt pH, im Süßwasser die Leitfähigkeit, und in der Variante „nur
+  Temperatur“ die Temperatur in groß. Diese hat kein Kalibrieren im Menü.
+- Bisher lief es nur am Computer (Abschnitt 9, Mock-Server). Farben, Richtung des Bildes und der Takt des SPI-Busses
+  (vorerst 20 MHz) müssen an der gebauten Platine geprüft werden.
 
 ### 7.7 Basis
 
@@ -743,6 +781,9 @@ Beim Meter gilt:
 - **Start:** Die Schritte sind die aller LGAL-Geräte (`lgal/start.h` im Core), `main/main.cpp` setzt die des Meters
   dazwischen. Ein Teil, das nicht startet, fehlt nur, und das Meter misst ohne es weiter: LAN oder WLAN, Uhrenmodul,
   Webserver.
+- **Watchdog:** Die Tasks der Sonde und der Temperatur stehen unter dem Task-Watchdog, wie die Idle-Tasks beider Kerne.
+  Hängt einer davon 10 s lang, schreibt das Meter einen Absturzbericht und startet neu. Sonst würde es für immer seinen
+  letzten Wert zeigen, und es käme kein Alarm.
 - **Notbetrieb:** Ein Gerät, das immer wieder abstürzt, misst kaum noch. Nach drei Abstürzen in Folge, jeweils weniger
   als 10 Minuten nach dem Start, startet das Meter ohne Netzwerk und alles, was daran hängt (LAN, WLAN, Webserver, MQTT,
   Updates), und misst weiter. Nach einer Stunde startet es mit Netzwerk neu, sofort, wenn der Taster 3 s gehalten wird
@@ -751,7 +792,6 @@ Beim Meter gilt:
 - **Neue Firmware** bleibt nur, wenn das Meter damit erreichbar ist und misst, sonst kommt die vorherige zurück. Ein
   Fühler oder EZO, der nicht antwortet, ist dafür kein Grund. Solange jemand kalibriert, startet kein Update (`409`,
   `calibration_running`), und während eines Updates keine Kalibrierung: Ein Update endet mit einem Neustart.
-- **Startseite:** `/` zeigt die Wartungsseite, bis das Meter eine eigene Web-UI hat.
 - **Versorgungsspannung:** gemessen an GPIO 6, zu sehen in `GET /api/v1/system/info` (`supply` mit `state` und
   `volts`, daneben die Version der Platine, `board_rev`). Beide Schwellen haben 0,5 V Hysterese.
 
@@ -766,7 +806,7 @@ Beim Meter gilt:
 
   | Farbe | Bedeutung |
   |---|---|
-  | Rot, schnell blinkend | keine 12–24-V-Versorgung oder der Notbetrieb |
+  | Rot, schnell blinkend | keine 12–24-V-Versorgung, ein Wert jenseits seines Grenzwerts (7.4) oder der Notbetrieb |
   | Weiß, schnell blinkend | Firmware-Update läuft |
   | Magenta, pulsierend | eine Kalibrierung läuft. Antwortet der EZO nicht, ist das Licht gelb |
   | Weiß, langsam pulsierend | Setup-WLAN an |
@@ -790,11 +830,12 @@ mit `key_not_allowed`.
 ```json
 {
   "probe": {
-    "state": "ok", "kind": "ph", "ph": 8.213, "condition": "good",
+    "state": "ok", "kind": "ph", "ph": 8.213, "condition": "good", "limit": null,
     "calibration": {"points": 2, "calibrated_at": 1798470000, "due_at": 1830006000, "due": false},
     "compensation": {"celsius": 25.43, "source": "sensor"}, "firmware": "2.17"
   },
-  "temperature": {"state": "ok", "celsius": 25.43, "ohms": 1099.0}
+  "temperature": {"state": "ok", "celsius": 25.43, "measured": 25.26, "limit": null, "ohms": 1098.4},
+  "alarms": {"critical": false, "warning": false, "conditions": []}
 }
 ```
 
@@ -803,12 +844,15 @@ mit `key_not_allowed`.
   fehlt. Bei `wrong_ezo` folgt nur noch `firmware`.
 - `ph`: Mit einem EZO EC stehen hier stattdessen `us_cm` (Leitfähigkeit in µS/cm) und `psu` (Salinität).
 - `condition`: Bewertung der pH-Sonde (7.3), `null` mit einem EZO EC oder ohne Kalibrierung
+- `limit`: `low` oder `high`, solange der Wert jenseits dieses Grenzwerts liegt (7.4)
 - `calibration`: wie viele Punkte der EZO hat, wann das war (UTC in Sekunden, `null` wenn nicht bekannt), wann die
   nächste Kalibrierung fällig ist (`due_at`, `null` ohne Erinnerung, 7.3) und ob es schon so weit ist (`due`)
+- `measured`: die Temperatur ohne ihren Abgleich (7.5)
 - `compensation`: die Temperatur, mit der der EZO rechnet, und ihre Herkunft `source`: `sensor`, `last` oder `fixed`
   (5.3)
 - `firmware`: Version des EZO
 - `ohms`: Widerstand des PT-1000. Er steht auch bei `implausible` da, um die Ursache zu finden.
+- `alarms`: was das Meter zu melden hat, dasselbe wie über MQTT (siehe dort)
 
 `GET /api/v1/meter/probe` liefert, was hinter der Bewertung steckt, und die letzten Kalibrierungen, die neueste zuerst:
 
@@ -833,13 +877,24 @@ mit `key_not_allowed`.
 `GET /api/v1/meter/config` liefert die Einstellungen. `PUT` ändert die, die in der Anfrage stehen, und gibt alle zurück:
 
 ```json
-{"temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12}
+{
+  "temperature_source": "sensor", "fixed_celsius": 25.00, "remind_months": 12, "water": "sea",
+  "limits": {
+    "ph": {"low": 7.80, "high": 8.60}, "psu": {"low": null, "high": null},
+    "us_cm": {"low": null, "high": null}, "celsius": {"low": 24.00, "high": 27.00}
+  }
+}
 ```
 
 - `temperature_source`: woher der EZO die Temperatur des Wassers bekommt, `sensor` (PT-1000) oder `fixed` (5.3). Ein
   LGAL Meter Temp benutzt immer den Fühler.
 - `fixed_celsius`: 0 bis 50 °C
 - `remind_months`: nach so vielen Monaten ist die Kalibrierung einer pH-Sonde wieder fällig (`due`), 1 bis 24, 0 = nie
+- `water`: Meerwasser (`sea`) oder Süßwasser (`fresh`), danach richtet sich, mit welchen Lösungen eine Kalibrierung
+  beginnt (7.2)
+- `limits`: `low` und `high` jedes Werts (7.4), `null` = keiner. Das Gerät sieht nur auf die Werte, die es hat. Die
+  größten: 14 bei `ph`, 50 bei `psu`, 500 000 bei `us_cm`, 50 bei `celsius`. `PUT` nimmt auch einzelne an, z. B.
+  `{"limits": {"ph": {"high": 8.5}}}`.
 
 `GET /api/v1/meter/cal` zeigt, wie weit eine Kalibrierung (7.2) ist. Läuft keine, sind nur `state` und `failure` da:
 
@@ -863,7 +918,7 @@ mit `key_not_allowed`.
   | `preparing` | die alte Kalibrierung wird ausgelesen, einige Sekunden |
   | `waiting` | wartet auf die Sonde in der Lösung von `step`, dann auf `store` |
   | `storing` | der EZO übernimmt den Punkt, einige Sekunden |
-  | `done` | alle Punkte sind gespeichert, die Sonde kommt zurück ins Wasser |
+  | `done` | alle Punkte sind gespeichert, die Sonde kommt zurück ins Wasser. Die neue Kalibrierung mit ihrer Bewertung ist schon die erste in `calibrations` (`/api/v1/meter/probe`), in `/api/v1/meter/state` steht sie nach `finish` |
   | `restoring` | abgebrochen, der EZO bekommt seine alte Kalibrierung zurück. Antwortet er nicht, wird auf ihn gewartet |
   | `clearing` | die Kalibrierung wird gelöscht |
 
@@ -884,7 +939,7 @@ mit `key_not_allowed`.
 
 | Anfrage | |
 |---|---|
-| `{"action": "start", "water": "sea"}` | startet mit den Punkten für Meerwasser (`sea`, Vorgabe) oder Süßwasser (`fresh`), oder mit denen in `"points": ["mid", "low", "high"]`. `"k": 10` bei einem EZO EC: Zellkonstante einer anderen Sonde, 0,1 bis 10 |
+| `{"action": "start"}` | startet mit den Punkten für das Wasser aus den Einstellungen, für das in `"water": "fresh"` oder mit denen in `"points": ["mid", "low", "high"]`. `"k": 10` bei einem EZO EC: Zellkonstante einer anderen Sonde, 0,1 bis 10 |
 | `{"action": "set", "value": 10.06, "celsius": 20}` | Wert und Temperatur der aktuellen Lösung, eins davon reicht. `"celsius": null` geht zurück zum Fühler |
 | `{"action": "store"}` | speichert den aktuellen Punkt. `value` und `celsius` sind auch hier möglich. `"force": true` wartet nicht, bis der Messwert steht |
 | `{"action": "finish"}` | die Sonde ist wieder im Wasser |
@@ -904,23 +959,76 @@ Was nicht geht, wird abgelehnt, mit `400` und `invalid_param` (die Meldung ist d
 | `not_steady` | der Messwert wandert noch |
 | `wrong_solution` | der Messwert passt nicht zum Wert der Lösung |
 
-Geplant:
+`GET /api/v1/meter/temp/cal` liefert den Abgleich der Temperatur (7.5), `POST` ersetzt ihn. Jeder seiner Punkte,
+höchstens zwei, hat den Wert des Fühlers (`measured`) und den des Referenzthermometers (`actual`). Ohne Punkte ist die
+Temperatur nicht abgeglichen, und `adjusted_at` ist `null`:
 
-| Methode | Pfad | Inhalt |
+```json
+{"adjusted_at": 1798470000, "points": [{"measured": 25.26, "actual": 25.43}]}
+```
+
+Eine Anfrage braucht nur die Punkte. Abgelehnt wird sie mit `409` und `too_far` (mehr als 5 °C Unterschied), `too_close`
+(zwei Punkte weniger als 10 °C auseinander) oder `points_differ` (sie passen nicht zusammen).
+
+`GET /api/v1/meter/history?from=1798383600&to=1798470000&step=5` liefert die Werte des Verlaufs (7.4) zwischen zwei
+Zeitpunkten (UTC in Sekunden), in Schritten von so vielen Minuten (5 ohne `step`), höchstens 400:
+
+```json
+{
+  "keep_days": 90, "from": 1798383600, "step": 5, "count": 288,
+  "ph": [[8.213, 8.206, 8.221], null], "celsius": [[25.43, 25.41, 25.46], [25.44, 25.42, 25.46]]
+}
+```
+
+- Jeder Schritt hat das Mittel, den kleinsten und den größten Wert, oder `null` ohne einen. Der erste beginnt bei
+  `from`.
+- `ph`, `us_cm`, `psu` und `celsius`: nur die, von denen es etwas gibt
+- `keep_days`: so lange hebt das Meter alles auf
+
+`GET /api/v1/meter/history.csv?from=…&to=…` liefert den Wert jeder Minute, mit der Zeit in UTC und in der Zeitzone des
+Geräts.
+
+`GET /api/v1/meter/events` liefert die Ereignisse, das neueste zuerst. Alle Parameter können fehlen: `from` und `to` wie
+oben, `kind`, `limit` (50, höchstens 200) und `offset`. `more` sagt, ob es danach noch weitere gibt:
+
+```json
+{
+  "more": false,
+  "events": [
+    {"utc": 1798470000, "kind": "alarm", "code": "alarm", "what": "ph_low", "by": "device"},
+    {"utc": 1798466400, "kind": "settings", "code": "settings", "what": "limits", "by": "browser"}
+  ]
+}
+```
+
+| `kind` | `code` | `what` |
 |---|---|---|
-| GET | `/api/v1/meter/history` | Verlauf |
-| GET/PUT | `/api/v1/meter/config` | weitere Einstellungen: Messtakt, Grenzen |
-| POST | `/api/v1/meter/temp/cal` | Abgleich der Temperatur (Offset, optional Steigung) |
+| `alarm` | `alarm`, `warning`, `over` | der Grund, wie über MQTT |
+| `calibration` | `calibration`, `cleared`, `restored`, bei der Temperatur `adjusted` und `unadjusted` | bei `calibration` die Bewertung einer pH-Sonde (7.3) |
+| `settings` | `settings`, `network`, `mqtt`, `time_set`, `password`, `key_added`, `key_removed` | bei `settings`: `measuring`, `limits`, `language`, `time`, `led` oder `name` |
+| `system` | `start`, `updated` | bei `start`: `power_on`, `restart`, `power_low` oder `crash`, bei `updated` die Firmware vorher und jetzt: `0.1.0/0.2.0` |
+
+`by` ist `device` (das Gerät), `browser` oder `api_key`.
 
 ### WebSocket `/api/v1/ws`
 
-Er kommt aus dem Core und liefert bisher nur die Uhrzeit. Geplant: Live-Werte und Fortschritt des
-Kalibrier-Assistenten.
+Er kommt aus dem Core. In seiner Statusmeldung stehen die Messwerte (`probe`, `temperature` und `alarms` wie in
+`/api/v1/meter/state`) und wie weit eine Kalibrierung ist (`cal`, wie bei `/api/v1/meter/cal`):
+
+```json
+{
+  "type": "status", "seq": 42, "utc": 1798470000, "time_valid": true,
+  "probe": {}, "temperature": {}, "alarms": {}, "cal": {}
+}
+```
+
+Das Gerät sendet sie nach dem Verbinden, bei jeder Änderung (es sieht alle 250 ms nach) und mindestens alle 10 s. Es
+nimmt bis zu 4 Verbindungen an. Die Anmeldung ist dieselbe wie bei REST.
 
 ### MQTT / Home Assistant
 
-Steht in den Einstellungen ein Broker (`PUT /api/v1/mqtt`, später in der Web-UI), meldet sich das Meter in Home
-Assistant an. Diese Entitäten bringt es selbst mit:
+Steht in den Einstellungen ein Broker (Web-UI oder `PUT /api/v1/mqtt`), meldet sich das Meter in Home Assistant an.
+Diese Entitäten bringt es selbst mit:
 
 | Entität | Gerät | |
 |---|---|---|
@@ -955,22 +1063,72 @@ allein. `conditions` sagt, warum:
 
 | Grund | Bedeutung |
 |---|---|
-| `supply_missing` | keine 12–24-V-Versorgung. Bisher der einzige Alarm, alle anderen sind Warnungen |
-| `supply_low` | Versorgung unter 10 V |
+| `supply_missing` | Alarm: keine 12–24-V-Versorgung |
+| `ph_low`, `ph_high`, ebenso mit `salinity_`, `conductivity_` und `temperature_` | Alarm: Der Wert liegt jenseits dieses Grenzwerts (7.4) |
+| `supply_low` | Versorgung unter 10 V. Das und alle weiteren sind Warnungen |
 | `rtc_fault`, `time_invalid` | das Uhrenmodul antwortet nicht, es gibt keine gültige Uhrzeit |
 | `probe_uncalibrated`, `probe_implausible`, `probe_wrong_ezo`, `probe_no_ezo` | Zustand der Sonde (7.1) |
 | `temperature_no_sensor`, `temperature_implausible`, `temperature_no_converter` | Zustand der Temperatur (7.5) |
 
-Geplant: In `lgal_ha` kommt ein eigenes Gerätemodul dazu, neben `doser.py` und `doser_entities.py`.
+Die Integration [LG Aquatic Life für Home Assistant](https://github.com/ssiergl/lgal-ha/blob/main/README.de.md) kennt
+das Meter auch (dort `meter.py` und `meter_entities.py`). Sie kommt ohne MQTT aus, über die REST-API mit einem
+API-Schlüssel, und hat auch die Einstellungen und die Grenzwerte.
 
-## 9. Web-UI (geplant)
+## 9. Web-UI
 
-- **Startseite:** großer pH-Wert, Temperatur, Zustand, Kurve der letzten 24 h.
-- **Kalibrieren:** Assistent aus 7.2.
-- **Sonde:** Steilheit, Historie, Erinnerung.
-- **Einstellungen:** Temperaturquelle, Temperatur-Abgleich, Grenzen, Messtakt, Helligkeit und
-  Nachtzeiten der Anzeige.
-- Netzwerk, Update und System kommen aus `lgal_core`.
+`http://lgal-meter-ph-xxxx.local/` öffnet sie (Namen: 7.7). Sie besteht aus zwei Teilen:
+
+- Der **Rahmen**, bei allen LGAL-Geräten gleich, kommt aus dem [Core](https://github.com/ssiergl/lgal-core#web-ui)
+  (`components/lgal_core/www/ui/`): Kopf, Menü und Sprachen, die Seiten für Einstellungen und Wartung und der
+  Engineering-Bereich. Sie funktionieren wie beim
+  [Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/technik.md#weboberfläche-m5).
+- Die **Seiten des Meters** liegen in `components/webui/www/`. `app.js` übergibt sie dem Rahmen, `lib/data.js` ergänzt
+  die Daten, die er lädt, um die Messwerte, und `lib/texts.js` ersetzt die Texte des Core, die beim Meter mehr sagen,
+  z. B. dass ohne die 12–24-V-Versorgung nichts gemessen wird.
+
+Beide sind in die Firmware gepackt, deshalb passen Oberfläche und API immer zusammen. Einen Node-Build gibt es nicht,
+`idf.py build` reicht. Das Aussehen kommt aus `brand/web/`, in `style.css` steht nur, was das Meter selbst braucht.
+
+| Thema | Verhalten |
+|---|---|
+| Ansicht | **Einfach** oder **Profi**, pro Browser gespeichert. Profi ergänzt die Einzelheiten, hier und auf den Seiten des Core |
+| Sonde | Die Seite des Meters: pH und Temperatur in groß, jeweils mit ihrem Zustand (7.1, 7.5) und ihren Grenzwerten (7.4) und, wenn etwas nicht stimmt, mit dem, was zu tun ist. Eine kleine Kurve der letzten 24 Stunden führt zum Verlauf. Profi: die Temperatur, mit der der EZO rechnet, und woher sie kommt, die Firmware des EZO, der Widerstand des PT-1000. Darunter der Zustand der Sonde (7.3), was er bedeutet und was zu tun ist, der Tag der letzten Kalibrierung und der der nächsten. Profi: Steilheit und Versatz, bei einem EZO EC die Zellkonstante, und die letzten Kalibrierungen mit ihren Lösungen und Steilheiten. Hier steht auch alles, was man für die Sonde einstellt: die Grenzwerte der Werte, die dieses Gerät hat (7.4), und in der Karte „Einstellungen“ (Abschnitt 8) das Wasser, die Temperatur vom Fühler oder eine feste und bei einem EZO pH die Erinnerung |
+| Kalibrieren | In einem Dialog über der Seite, ein Schritt nach dem anderen (7.2). **Beginn:** das Wasser, gespeichert als Einstellung, und was dafür gebraucht wird. **Jeder Punkt:** was mit der Sonde zu tun ist, ihr Messwert, wie ruhig er steht, der Wert auf der Flasche und ohne Fühler die Temperatur der Lösung. **Ende:** die Bewertung, bei einer zweifelhaften, alternden oder verbrauchten Sonde auch der Weg zurück zur alten Kalibrierung. Das Meter merkt sich den Stand: Wird der Dialog geschlossen oder die Seite neu geladen, läuft die Kalibrierung weiter, und die Seite führt dorthin zurück, auch in einem anderen Browser. Profi: eine bis drei Lösungen, die Zellkonstante eines EZO EC, eine andere Temperatur als die des Fühlers, Speichern ohne Warten, Steilheit und Versatz, Kalibrierung löschen |
+| Verlauf | Die Werte der letzten 24 Stunden, von 7 oder 30 Tagen oder eines Zeitraums aus ganzen Tagen (7.4): je Wert ein Diagramm mit dem Mittel, dem Bereich vom kleinsten bis zum größten Wert und den Grenzwerten, ein Punkt, wo die Sonde kalibriert wurde, und dasselbe als Tabelle. Auf ein Diagramm zeigen oder tippen zeigt die Werte dieses Zeitpunkts in allen. Profi: die Ereignisse, alle oder eine Art, und der Export als CSV |
+| Abgleichen | Dafür hat die Karte der Temperatur einen Dialog (7.5): was das Meter zeigt, und ein Feld für das, was das Referenzthermometer zeigt. Profi: ein zweiter Punkt, und um wie viel die Temperatur abgeglichen ist |
+| Einstellungen | Nur was zum ganzen Gerät gehört: die Karten des Core. Beim Doser ist es genauso, dort hat jeder Pumpenkopf seine Einstellungen auf seiner eigenen Seite |
+| LGAL Meter EC | Es zeigt die Salinität in PSU und darunter die Leitfähigkeit, im Süßwasser (`water`, Abschnitt 8) nur die Leitfähigkeit |
+| LGAL Meter Temp | Es zeigt nur die Temperatur mit ihren Grenzwerten, sonst gibt es nichts einzustellen |
+| Live-Werte | Über den WebSocket (Abschnitt 8). Ohne diese Verbindung fragt die Seite alle 2 s nach |
+
+### Mock-Server (ohne Gerät)
+
+`tools/mock/meter.py` spielt das Meter auf dem Computer, um die Web-UI auszuprobieren und für ihre Tests. Es braucht nur
+Python:
+
+```bash
+python3 tools/mock/meter.py
+```
+
+Danach `http://localhost:8767/` öffnen, Passwort `test-admin-pw`, Engineering-Schlüssel `test-eng-key`. Die Seiten
+kommen direkt aus ihren Ordnern, nach einer Änderung reicht Neuladen. Wasser, Sonde und Temperatur sind erfunden. Eine
+Kalibrierung läuft nach den Regeln der Firmware, nur schneller: Ein Messwert steht nach 3 s ruhig.
+
+`http://localhost:8767/mock/display` ist die Front des Geräts: das Display (7.6), das Licht und die beiden Taster,
+gehalten mit der Maus oder den Tasten ← und →. Die Bilder zeichnet der Code der Firmware, den der Mock beim ersten Mal
+für den Computer baut. Dafür braucht er einen C++-Compiler und LVGL, das ein Bau der Firmware in `managed_components/`
+ablegt. Daneben steht, was sich ausprobieren lässt: ein fehlender Fühler, eine verbrauchte Sonde, eine zu niedrige
+Versorgung.
+
+Die Umgebung bestimmt, welches der drei Geräte der Mock ist und in welchem Zustand er startet:
+
+```bash
+MOCK_KIND=ec MOCK_TEMPERATURE=no_sensor python3 tools/mock/meter.py
+```
+
+Diese Variablen stehen in der Datei, die aller Geräte beim
+[Mock des Core](https://github.com/ssiergl/lgal-core#pages-without-a-device). Mit `MOCK_DEMO=1` spielt es ein
+aufgeräumtes Gerät für die Bilder der Anleitungen, `tests/e2e/screenshots.config.js` nimmt sie auf.
 
 ## 10. Gemeinsame Basis: `lgal-core`
 
@@ -982,11 +1140,11 @@ Geplant: In `lgal_ha` kommt ein eigenes Gerätemodul dazu, neben `doser.py` und 
 | Ort | Was | Beispiele |
 |---|---|---|
 | Core | was jedes Gerät braucht, egal was es tut | Start mit Notbetrieb, Netz, Webserver, Updates, MQTT, Uhrenmodul, Zeitzonen, Versorgungsspannung, Licht, Taster, Pins der Basis (6.1), Rahmen der Web-UI mit Gestaltung, Sprachen und Einstellungen, Tools, Einstellungen fürs Bauen, Schritte der CI und des Release |
-| Core, zuschaltbar | was nur manche Geräte haben, dann aber gleich. In einem eigenen Ordner im Core; ein Gerät schaltet es mit einer Zeile in seiner `CMakeLists.txt` ein, bei den anderen wird es gar nicht erst gebaut | bisher nur geplant: Anzeige mit Helligkeit, Front-Tastern und Grundbildern |
+| Core, zuschaltbar | was nur manche Geräte haben, dann aber gleich. In einem eigenen Ordner im Core; ein Gerät schaltet es mit einer Zeile in seiner `CMakeLists.txt` ein, bei den anderen wird es gar nicht erst gebaut | Display mit Helligkeit und seiner Karte in der Weboberfläche, Front-Tastern und Grundbildern (`lgal_display`) |
 | Gerät | was das Gerät ausmacht. Nicht im Core, auch nicht zuschaltbar | EZO, PT-1000, Messen, Kalibrieren, Grenzwerte, Verlauf, Bilder mit Messwerten; beim Doser Pumpen, Dosieren und Zeitpläne |
 
 Jedes Gerät nutzt alles, was der Core hat, also auch MQTT mit Home Assistant. Nur bei den zuschaltbaren Teilen hat es
-die Wahl. Im Meter fehlt die Web-UI (9) noch.
+die Wahl.
 
 In den Core kommt ein Teil erst, wenn ein Gerät ihn dort wirklich braucht. Später vielleicht: eine KiCad-Bibliothek der
 Basis.
@@ -1010,15 +1168,17 @@ lgal_meter/
 ├─ components/
 │  ├─ lgal_core/          Submodul lgal-core
 │  ├─ meter_hal/          Pins je Board, Treiber: ADS1115, PT-1000, EZO
-│  ├─ meter_app/          pH, Leitfähigkeit, Temperatur, Kalibrieren, Einstellungen, Alarme, REST, MQTT; geplant: Grenzwerte, Verlauf
-│  ├─ meter_display/      geplant: Bilder der Anzeige mit Messwerten
-│  └─ webui/              Texte des Meters für die Seiten des Core; geplant: eigene Seiten
+│  ├─ meter_app/          pH, Leitfähigkeit, Temperatur, Kalibrieren, Einstellungen, Grenzwerte, Alarme, Verlauf, REST, MQTT
+│  ├─ meter_display/      Bilder des Displays mit Messwerten, ihre Texte in lang/
+│  └─ webui/              Web-UI: Seiten des Meters für den Rahmen des Core
 ├─ brand/                 Submodul lgal-brand: Logo und gemeinsames Web-Design
 ├─ main/                  Start der Firmware: die Schritte des Core, dazwischen die des Meters
-├─ tools/                 Provisionieren, Update-Upload, Release-Build: starten die Tools des Core
+├─ tools/                 Provisionieren, Update-Upload, Release-Build: starten die Tools des Core;
+│                         mock/ (das Meter ohne Gerät)
 ├─ hardware/              KiCad, Gehäuse
 ├─ .github/workflows/     CI und Release: setzen die Schritte des Core zusammen
-├─ tests/                 host/ (Tests ohne Gerät, Chips und EZO werden simuliert), fuzz/, lint/ (cppcheck)
+├─ tests/                 host/ (Tests ohne Gerät, Chips und EZO werden simuliert), fuzz/, lint/ (cppcheck),
+│                         tools/ (Mock und Firmware), display/ (seine Bilder), e2e/ (Web-UI im Browser)
 └─ docs/
 ```
 
@@ -1071,13 +1231,25 @@ Die Einstellungen von ESP-IDF kommen aus drei Dateien, was später kommt, gilt: 
   [Doser](https://github.com/ssiergl/lgal-doser/blob/main/docs/de/technik.md#release).
 - **Lizenzen fremder Software:** `tools/third_party_notices.py` schreibt
   [THIRD-PARTY-NOTICES.txt](../../THIRD-PARTY-NOTICES.txt) aus den Lizenzdateien von ESP-IDF und den Komponenten. Nach
-  einem Update von ESP-IDF oder einer Komponente ausführen; bei einer Komponente, deren Lizenz es nicht kennt, bricht es ab.
-- **Prüfungen**, auch in der CI: `tests/host/run.sh` (Host-Tests, brauchen nur einen C++-Compiler; mit `SAN=1` unter
-  AddressSanitizer und UndefinedBehaviorSanitizer), `tests/fuzz/run.sh [Runden] [Startwert]` (Fuzzer der Parser, die
-  Eingaben von außerhalb des Geräts sehen), `tests/lint/cppcheck.sh` (statische Analyse, braucht cppcheck) und
-  `python3 components/lgal_core/tools/check_image_size.py <Build-Verzeichnis>` (das Image füllt höchstens 85 % seines
-  OTA-Slots). Der Core prüft seine eigenen Teile in seinem Repository. Die CI läuft in Debian-Containern; ihre Schritte
-  und die des Release sind Bausteine, die der Core für alle LGAL-Geräte hat (`components/lgal_core/.github/actions/`).
+  einem Update von ESP-IDF oder einer Komponente ausführen; bei einer Komponente, deren Lizenz es nicht kennt, bricht es
+  ab.
+- **Prüfungen**, auch in der CI:
+
+  | Prüfung | Befehl | |
+  |---|---|---|
+  | Host-Tests | `tests/host/run.sh` | Sie brauchen nur einen C++-Compiler. Mit `SAN=1` laufen sie unter AddressSanitizer und UndefinedBehaviorSanitizer |
+  | Fuzzer | `tests/fuzz/run.sh [Runden] [Startwert]` | Die Parser, die Eingaben von außerhalb des Geräts sehen |
+  | Statische Analyse | `tests/lint/cppcheck.sh` | Braucht cppcheck |
+  | Image-Größe | `python3 components/lgal_core/tools/check_image_size.py <Build-Verzeichnis>` | Das Image füllt höchstens 85 % seines OTA-Slots |
+  | Mock und Firmware | `python3 -m pytest tests/tools` | Adressen, Namen, Fehlercodes und die Rechte der API-Schlüssel sind im Mock dieselben wie in den Quellen der Firmware. Die Browser-Tests sehen nur den Mock |
+  | Display | `python3 -m pytest tests/display` | Wohin die beiden Taster führen, und dass jeder Text in jeder Sprache seinen Platz hat. Die Bilder sind die der Firmware, am Computer (Abschnitt 9, Mock-Server). Braucht einen C++-Compiler und einen Bau der Firmware, der LVGL lädt |
+  | Web-UI im Browser | `npx --prefix components/lgal_core/tests/e2e playwright test -c tests/e2e` | Die Seiten des Meters in Chromium, WebKit (Safari, iPhone) und Firefox: was sie zeigen und tun, Barrierefreiheit, Handygröße. Wie man Playwright installiert, steht in `components/lgal_core/tests/e2e/config.js` |
+  | Übersetzungen | `python3 components/lgal_core/tools/check_translations.py` | Jede Sprache der Web-UI und des Displays hat alle Texte |
+  | ESLint | siehe `components/lgal_core/tests/lint/eslint.config.js`, für `components/webui/www`, `brand/web` und `tests/e2e` | Falsche Namen und andere Fehler im JavaScript |
+
+  Der Core prüft seine eigenen Teile in seinem Repository, auch seine Seiten. Die CI läuft in Debian-Containern; ihre
+  Schritte und die des Release sind Bausteine, die der Core für alle LGAL-Geräte hat
+  (`components/lgal_core/.github/actions/`).
 
 ## 13. Meilensteine
 
@@ -1086,8 +1258,8 @@ Die Einstellungen von ESP-IDF kommen aus drei Dateien, was später kommt, gilt: 
 | **0 – Erste Platine** | Schaltplan und Layout `m1v1` mit Basis, EZO-Kanal und Temperatur-Kanal, von Hand gelötet. Parallel: EZO-Treiber am Devkit mit einem Carrier Board | bestückte Platine, EZO-Treiber läuft |
 | **1 – `lgal-core`** | erledigt, siehe 10 | Core als eigenes Repo |
 | **2 – Inbetriebnahme** | Basis zuerst, dann der EZO-Kanal: isolierte Spannung messen, Trennung prüfen (kein Durchgang zwischen GND und GND_ISO, auch nicht mit gestecktem PT-1000), dann EZO stecken. Temperatur erst mit Festwiderständen, dann mit dem PT-1000 gegen ein Referenzthermometer. Messung im Becken mit Laborsonde, dann Industriesonde, mit laufenden Pumpen und Heizstab | Rauschen, Stabilität, Kalibrierung und Temperatur-Abgleich geprüft |
-| **3 – Firmware** | Messung, Kalibrier-Assistent, REST, MQTT, Web-UI, Anzeige | Messen und Kalibrieren über Web-UI und Anzeige, Werte und Alarme in Home Assistant über MQTT |
-| **4 – Home Assistant** | Gerätemodul in `lgal_ha` | das Meter in der Integration |
+| **3 – Firmware** | Messung, Kalibrier-Assistent, REST, MQTT, Web-UI, Display. Geschrieben und am Computer getestet (7 bis 9), noch nicht am Gerät | Messen und Kalibrieren über Web-UI und Display, Werte und Alarme in Home Assistant über MQTT |
+| **4 – Home Assistant** | erledigt, siehe 8 | das Meter in der Integration |
 | **5 – Gehäuse und Platinenrevision** | Korrekturen aus Phase 2 in einer neuen Platinenversion | fertiges Gerät |
 | **6 – Dauertest** | Wochen im Betrieb, Vergleich mit einer Referenzmessung, Netzwerk- und Stromausfälle | Freigabe |
 

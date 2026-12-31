@@ -70,7 +70,7 @@ Teile, bei denen man leicht danebengreift:
 | 5 | 1 | Ethernet-Modul W5500 | USR-ES1 (z. B. Joy-IT SBC-USR-ES1) | Reihenabstand 20,32 mm, wie beim LGAL Doser |
 | 6 | 1 | Uhrmodul DS3231 mit AT24C32-EEPROM | Typ ZS-042 (etwa 38 × 22 mm) | mit Kabel an J5: JST-XH-Stecker 4-polig auf 2,54-mm-Buchsen, **nach der Beschriftung verdrahten**: J5 hat 3,3 V, SDA, SCL, GND |
 | 7 | 1 | Pufferbatterie für das Uhrmodul | LIR2032 (3,6 V, Akku) | eine CR2032 **nur nach Auslöten der Ladediode** am Modul, siehe [Sicherheit](#3-elektrische-sicherheit) |
-| 8 | 1 | Anzeige | Waveshare 3.5inch Capacitive Touch LCD (ST7796S), Nr. 29318 | mit Kabel, siehe [Kabel zum Deckel](#kabel-zum-deckel) |
+| 8 | 1 | Display | Waveshare 3.5inch Capacitive Touch LCD (ST7796S), Nr. 29318 | mit Kabel, siehe [Kabel zum Deckel](#kabel-zum-deckel) |
 | 9 | 2 | Front-Taster | Drucktaster 12 mm, tastend, Schließer, Kunststoff, Gewinde M12, Kopf etwa 17,5 mm, z. B. Typ PBS-33B | Kunststoff wegen Salzwasser; darf nicht rasten |
 | 10 | 1 | RGB-Leuchte, gemeinsame Anode, mit Stecker | Mentor 2660.8302 | braucht eine 2 × 2-Verlängerung (2,54 mm, Buchse auf Stifte, etwa 10 cm) |
 | 11 | 1 | Temperaturfühler | PT-1000 mit SMA-Stecker | oder mit offenen Litzen an der Klemme J202, nie beides |
@@ -151,7 +151,7 @@ Nicht in dieser Liste, aus anderen Shops:
 | U103 | 2 | Buchsenleiste 1 × 3, 2,54 mm, 7 mm hoch | beliebig, oder eine 1 × 7 am mittleren Kontakt durchtrennt |
 | Front-Taster | 2 | Drucktaster 12 mm, Typ PBS-33B, tastend | beliebig |
 | U201 | 1 | [ADS1115-Modul](https://www.berrybase.de/ads1115-4-kanal-16-bit-ad-wandler-breakout-board) | BerryBase |
-| Anzeige | 1 | [Waveshare 29318](https://www.waveshare.com/3.5inch-capacitive-touch-lcd.htm) | Waveshare, [Eckstein](https://eckstein-shop.de/waveshare-3-5inch-capacitive-touch-lcd-lcd-display-unit-320x480-29318), BerryBase |
+| Display | 1 | [Waveshare 29318](https://www.waveshare.com/3.5inch-capacitive-touch-lcd.htm) | Waveshare, [Eckstein](https://eckstein-shop.de/waveshare-3-5inch-capacitive-touch-lcd-lcd-display-unit-320x480-29318), BerryBase |
 
 Pinbelegung und Schaltung (englisch): [CLAUDE.md](../../CLAUDE.md).
 
@@ -206,14 +206,14 @@ aus Netzteil, Wasser und Salz:
 
 ### Kabel zum Deckel
 
-Anzeige und Front-Taster haben auf der Platine je einen eigenen JST-XH-Stecker. Links und rechts sind von vorn
+Display und Front-Taster haben auf der Platine je einen eigenen JST-XH-Stecker. Links und rechts sind von vorn
 gesehen gemeint. Pin 1 liegt an der Ecke, die im Aufdruck markiert ist, bei J7 ist das das rechte Ende.
 
-**Anzeige und Touch (J7, 15-polig):** Der Anzeige liegt ein Kabel für ihre 15-polige GH1.25-Buchse bei. Das
+**Display und Touch (J7, 15-polig):** Dem Display liegt ein Kabel für seine 15-polige GH1.25-Buchse bei. Das
 andere Ende abschneiden und an alle 15 Adern JST-XH-Kontakte crimpen. Jede Ader kommt auf dieselbe Pin-Nummer
-wie an der Anzeige:
+wie am Display:
 
-| Pin an J7 und Anzeige | Signal |
+| Pin an J7 und Display | Signal |
 |---|---|
 | 1 | VCC, 3,3 V |
 | 2 | 3V3, nicht genutzt |
@@ -238,7 +238,7 @@ Pin 2 führt Spannung.
 AWG 26) von etwa 15 cm löten (zügig, höchstens 3 s je Öse, das Gehäuse ist aus Kunststoff) und an das andere
 Ende einen 2-poligen Stecker crimpen. Die Taster haben keine Polung.
 
-Vor dem Einstecken mit dem Multimeter prüfen, dass 3,3 V und GND der Anzeige nicht vertauscht sind.
+Vor dem Einstecken mit dem Multimeter prüfen, dass 3,3 V und GND des Displays nicht vertauscht sind.
 
 ## 5. Firmware aufspielen und provisionieren
 
@@ -312,7 +312,7 @@ Engineering-Schlüssel getrennt aufbewahren, er gehört nicht aufs Typenschild.
      "Manual switching to UART mode").
 2. Gehäuse: der Reihenfolge in seiner [README](../../hardware/m1v1/enclosure/README.md#print-and-parts)
    (englisch) folgen. Der Hutschienenhalter kommt vor der Platine dran.
-3. Uhrmodul (J5), Anzeige (J7), Front-Taster (J9 links, J10 rechts) und RGB-Leuchte (J4, schwarze Ader beim
+3. Uhrmodul (J5), Display (J7), Front-Taster (J9 links, J10 rechts) und RGB-Leuchte (J4, schwarze Ader beim
    Aufdruck BK) anschließen.
 4. Abdeckungen: die Abdeckung der PT-1000-Klemme von hinten bis zum Anschlag in den Deckel schieben; sie
    bleibt nur weg, wenn der PT-1000 offene Litzen hat. LGAL Meter Temp: genauso die Abdeckung der Öffnung
@@ -325,18 +325,16 @@ Engineering-Schlüssel getrennt aufbewahren, er gehört nicht aufs Typenschild.
 
 ## 7. Inbetriebnahme und Test
 
-Die Schritte 1, 4 und 5 brauchen Teile der Firmware, die es noch nicht gibt. Geplante Reihenfolge:
-
-1. **Ohne PT-1000:** eine feste Temperatur einstellen. Sonst meldet das Meter den fehlenden Fühler als Fehler, und das
-   Licht bleibt gelb. Bisher geht das nur über die API ([Einstellungen](technik.md#8-schnittstellen)), später in der
-   Web-UI.
+1. **Ohne PT-1000:** in der Weboberfläche eine feste Temperatur wählen (Seite „Sonde“, Karte „Einstellungen“). Sonst meldet
+   das Meter den fehlenden Fühler als Fehler, und das Licht bleibt gelb.
 2. **Temperatur:** erst mit Festwiderständen statt des PT-1000 (1000 Ω = 0 °C, 1100 Ω ≈ 25,7 °C, 0,1 %), dann
-   mit dem PT-1000 gegen ein Referenzthermometer. Den Wert zeigt nach der Anmeldung
-   `http://<Gerät>/api/v1/meter/state`.
+   mit dem PT-1000 gegen ein Referenzthermometer. Den Wert zeigt die Weboberfläche, in der Ansicht Profi auch den
+   Widerstand.
 3. **Trennung:** Auch mit gestecktem PT-1000 kein Durchgang zwischen GND und GND_ISO.
-4. **pH oder Leitfähigkeit:** mit frischen Puffern oder Standards kalibrieren, dann Rauschen und Drift über
-   einige Stunden prüfen.
-5. **Anzeige und Taster:** Jeder Taster macht das, was die Anzeige über ihm zeigt.
+4. **pH oder Leitfähigkeit:** mit frischen Puffern oder Standards kalibrieren, die Seite „Sonde“ der Weboberfläche führt
+   hindurch ([Bedienungsanleitung](benutzer.md#7-kalibrieren)). Danach Rauschen und Drift über einige Stunden prüfen.
+5. **Display und Taster:** Nach etwa 3 Sekunden mit dem Logo zeigt das Display die Messwerte. Das Bild muss aufrecht
+   stehen, die Farben müssen stimmen, und jeder Taster macht das, was das Display über ihm zeigt.
 6. **LAN, WLAN, Uhr:** wie beim LGAL Doser.
 
 ## 8. Probelauf gegen eine Referenz
