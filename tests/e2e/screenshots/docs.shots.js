@@ -172,27 +172,28 @@ for (const lang of ['en', 'de']) {
 
     test(`dialogs ${lang}`, async ({ browser, device }) => {
       const page = await start(browser, device, lang);
+      const dialog = page.getByRole('dialog');  // in German "Store" and the "Save" of the page below are the same word
       const shot = async name => {
         await settle(page, 300);
-        await page.getByRole('dialog').screenshot({ path: file(name) });
+        await dialog.screenshot({ path: file(name) });
       };
       await open(page, '#/');
       await button(page, 'ad.open').click();
-      await page.getByRole('dialog').locator('input').fill(lang === 'de' ? '25,2' : '25.2');
+      await dialog.locator('input').fill(lang === 'de' ? '25,2' : '25.2');
       await shot('adjust');
       await page.keyboard.press('Escape');
       await button(page, 'cb.title').click();
       await shot('calibrate-start');
-      await button(page, 'cb.start').click();
+      await button(dialog, 'cb.start').click();
       // on the way: the value has nearly arrived
-      await expect.poll(() => page.getByRole('dialog').locator('.steady .bar i').evaluate(i => parseInt(i.style.width, 10)), { timeout: 15_000 }).toBeGreaterThan(55);
+      await expect.poll(() => dialog.locator('.steady .bar i').evaluate(i => parseInt(i.style.width, 10)), { timeout: 15_000 }).toBeGreaterThan(55);
       await shot('calibrate-point');
       for (let point = 0; point < 2; ++point) {
-        await expect(button(page, 'cb.store')).toBeEnabled({ timeout: 15_000 });
-        await button(page, 'cb.store').click();
-        await expect(button(page, 'cb.store')).not.toBeEnabled();
+        await expect(button(dialog, 'cb.store')).toBeEnabled({ timeout: 15_000 });
+        await button(dialog, 'cb.store').click();
+        await expect(button(dialog, 'cb.store')).not.toBeEnabled();
       }
-      await expect(button(page, 'cb.finish')).toBeEnabled();
+      await expect(button(dialog, 'cb.finish')).toBeEnabled();
       await shot('calibrate-done');
     });
 
