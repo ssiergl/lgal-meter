@@ -41,6 +41,7 @@ for (const theme of ['light', 'dark']) {
       await expect(chip(page, 'Calibrated')).toBeVisible();
       found.push(...await accessibility(page, 'done'));
       await go.click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);  // loading the page anew would cut the request off
       // adjusting the temperature, when it already is
       await change(page, { temperature: 'ok' });
       expect((await page.request.post('api/v1/meter/temp/cal', { data: { offset: -0.4 } })).ok()).toBe(true);
