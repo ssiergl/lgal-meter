@@ -8,6 +8,7 @@
 *English · [Deutsch](README.de.md)*
 
 [![CI](https://github.com/ssiergl/lgal-meter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ssiergl/lgal-meter/actions/workflows/ci.yml)
+[![Beta](https://img.shields.io/github/v/release/ssiergl/lgal-meter?include_prereleases&sort=semver&label=beta)](https://github.com/ssiergl/lgal-meter/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0%20%7C%20CC%20BY--NC--SA%204.0-blue)](#license)
 [![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v6.1.1-E7352C)](https://github.com/espressif/esp-idf/releases/tag/v6.1.1)
 
@@ -97,7 +98,9 @@ The firmware has its base: LAN with Wi-Fi as fallback, setup Wi-Fi with a wizard
 page, updates over the network, time via NTP with the clock module, supply voltage, status light and
 button. It measures pH or conductivity and the temperature, leads through calibrating, shows the readings
 on its display, in its web UI and in Home Assistant over MQTT, keeps a history of them and gives an alarm when a
-value is beyond its limits. It builds and passes its tests, but has not run on a device.
+value is beyond its limits. It builds and passes its tests, but has not run on a device. The
+[release candidates](https://github.com/ssiergl/lgal-meter/releases) are for trying it on the board; 0.1.0 comes after
+that.
 
 You can try the web UI and the display in the browser without a device:
 

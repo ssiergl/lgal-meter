@@ -55,5 +55,5 @@ Code session. The shared part is the same in all repositories: change it in all 
   "LGAL Meter Temp".
 - The firmware has the layout of lgal-doser, with the same folders, submodules, CI and release
   workflow. How to build and check it: `docs/technical.md`, section 12.
-- Until the first release or the first built board, the history of `main` may be rewritten and
-  force-pushed.
+- A release starts as a release candidate (`vX.Y.Z-rc.N`) and becomes final after a test on the
+  hardware.

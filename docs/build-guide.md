@@ -256,14 +256,19 @@ two ways:
    that you already use for other LGAL devices works too: copy the file.
 
    ```bash
-   python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret
+   (umask 077; python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret)
    ```
 
-2. Build and flash the firmware:
+   `umask 077` keeps it readable for yourself only.
+
+2. Flash the firmware – from a [release](https://github.com/ssiergl/lgal-meter/releases) the complete file matching the
+   ESP board (N16R8):
 
    ```bash
-   idf.py -p /dev/cu.usbmodem* flash
+   python -m esptool --chip esp32s3 write-flash 0x0 lgal_meter-0.1.0-m1v1-N16R8-full.bin
    ```
+
+   or built yourself with `idf.py -p /dev/cu.usbmodem* flash`.
 
 3. Provision. This writes the device secret, stores which of the three devices it is, and shows the values for the
    rating plate. `--kind` is `ph`, `ec` or `temp`:
@@ -280,11 +285,19 @@ name changes.
 
 **B – without a master (single device):** at the first start the device creates a random secret itself and shows
 **device password and engineering key exactly once** on the serial console. So that this output is not lost, the
-board must not start right after flashing, but only when the monitor is open. Build, then flash without a restart:
+board must not start right after flashing, but only when the monitor is open. Flash without a restart, from a release:
+
+```bash
+python -m esptool --chip esp32s3 --after no-reset write-flash 0x0 lgal_meter-0.1.0-m1v1-N16R8-full.bin
+```
+
+or built yourself:
 
 ```bash
 idf.py build && (cd build && python -m esptool --chip esp32s3 --after no-reset write-flash "@flash_args")
 ```
+
+Then open the monitor:
 
 ```bash
 idf.py -p /dev/cu.usbmodem* monitor
