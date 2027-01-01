@@ -162,8 +162,8 @@ Daten laut Datenblatt (V 5.3):
   25 °C). Bei pH 8,2 sind das ca. 0,004 pH pro °C. In einem stabilen Becken ist das wenig.
 - **Beim Kalibrieren:** Hier zählt der Fühler wirklich.
   - Die Puffer haben oft Raumtemperatur, das Becken 25–26 °C.
-  - Die Puffer ändern ihren Wert selbst mit der Temperatur, typisch pH 10,00 → 10,06 bei 20 °C.
-    Der richtige Wert steht auf der Pufferflasche.
+  - Die Puffer ändern ihren Wert selbst mit der Temperatur, typisch pH 10,00 → 10,05 bei 20 °C.
+    Die Firmware rechnet aus, was sie gerade haben (7.2).
   - Steckt die Sonde im Puffer, misst der PT-1000 dessen echte Temperatur. Die Firmware gibt sie
     vor jedem Kalibrierpunkt an den EZO.
 - **Beckentemperatur nebenbei:** ohne zweiten Fühler im Becken.
@@ -188,7 +188,7 @@ Der feine Wandler lohnt sich wegen der Leitfähigkeit: Sie ändert sich um rund 
 
 - **Großes Signal, geringe Anforderungen:** Der PT-1000 ändert sich um ca. 3,85 Ω pro °C. Für
   den pH-Ausgleich reichen ±0,5 °C (≈ 0,002 pH bei pH 8,2). Für die Anzeige der Beckentemperatur
-  reichen ±0,1–0,2 °C nach einem Abgleich auf einen Punkt.
+  reichen ±0,1–0,2 °C nach einem Abgleich (7.5).
 - **Zwei Leiter reichen:** Die 3 m Kabel der Industriesonde haben zusammen deutlich unter 1 Ω.
   Das sind unter 0,1 °C Fehler, und der Abgleich nimmt sie mit heraus.
 - **Ohne Trennung:** Atlas schreibt beim EZO RTD ausdrücklich "Electrical Isolation not
@@ -588,18 +588,30 @@ Punkt oder drei sind möglich, und ein einzelner lässt sich wiederholen, sobald
 3. Das Meter wartet, bis der Messwert steht: 30 s lang ändert sich das Mittel (7.1) um weniger als 0,01 pH oder 0,5 %
    der Leitfähigkeit, und die Temperatur des Fühlers um weniger als 0,1 °C. Das kann niemand überspringen, auch nicht
    über REST: Nach einem zu früh gespeicherten Punkt wandern die Messwerte weiter (Datenblatt des EZO pH).
-4. Den Wert mit der Flasche vergleichen und den Punkt speichern.
+4. Den Wert mit der Flasche vergleichen, bei pH auch die Temperatur, für die er gilt, und den Punkt speichern.
 5. Dasselbe mit der nächsten Lösung. Nach der letzten bewertet das Meter die pH-Sonde und merkt sich das Datum (7.3).
 6. Die Sonde zurück ins Wasser stecken und abschließen. Bis dahin gibt es keine Werte vom Becken: Der Zustand der Sonde
    und der Temperatur ist `calibrating`.
 
-**Temperatur der Lösung:**
+**Temperatur der Lösung:** Der Wert auf einer Flasche gilt für 25 °C, bei manchen Herstellern von pH-Lösungen für
+20 °C. Der EZO braucht den, den die Lösung gerade hat, und das Meter rechnet ihn aus.
 
-- **pH:** Es gilt der Wert für diese Temperatur, er steht auf der Flasche: pH 10,00 hat bei 20 °C typisch 10,06.
-- **Leitfähigkeit:** Es gilt der Wert für 25 °C, das Meter rechnet ihn um: 53 mS/cm sind bei 22 °C nur 49,9 mS/cm.
-  Ohne das läge die Salinität rund 2 PSU daneben. Gerechnet wird mit der Formel für Meerwasser (praktische
-  Salzgehaltsskala, PSS-78). Lösungen aus Kaliumchlorid weichen davon zwischen 15 und 35 °C um weniger als 1 % ab. Der
-  EZO selbst darf beim Kalibrieren nicht kompensieren (Datenblatt), deshalb bekommt er 25 °C.
+- **pH:** Aus 10,00 wird bei 20 °C 10,05. Lösungen mit demselben pH bestehen meist aus denselben Stoffen, deshalb reicht
+  eine Kurve für alle Hersteller: Bei pH 4, 7, 9 und 10 liegen die Tabellen von
+  [Reagecon](https://knowledge.reagecon.com/wp-content/uploads/2025/01/pH-Value-versus-Temperature-Tables-for-Reagecon-DIN-Buffer-Standards-v2.pdf),
+  [Yokogawa](https://yokogawa.com/us/library/documents-downloads/technical-information/a-word-about-buffers) und
+  AppliChem ([7](https://www.analytics-shop.com/media/pdfs/AP272170.1211.pdf),
+  [9](https://www.analytics-shop.com/media/pdfs/AP272172.1211.pdf),
+  [10](https://www.analytics-shop.com/media/pdfs/AP272586.1211.pdf)) zwischen 15 und 30 °C höchstens 0,015 daneben.
+  Anders ist ein TRIS-Puffer, sein pH ändert sich um ein Mehrfaches: Er muss so warm sein, wie es auf seiner Flasche
+  steht.
+- **25 oder 20 °C** wird in der Web-UI gewählt. Die nächste Lösung und die nächste Kalibrierung beginnen mit derselben
+  Angabe, denn die Flaschen sind meist vom selben Hersteller. So stimmt sie auch am Display, wo man nichts eingeben
+  kann.
+- **Leitfähigkeit:** 53 mS/cm sind bei 22 °C nur 49,9 mS/cm. Ohne Umrechnen läge die Salinität rund 2 PSU daneben.
+  Gerechnet wird mit der Formel für Meerwasser (praktische Salzgehaltsskala, PSS-78). Lösungen aus Kaliumchlorid
+  weichen davon zwischen 15 und 35 °C um weniger als 1 % ab. Der EZO selbst darf beim Kalibrieren nicht kompensieren
+  (Datenblatt), deshalb bekommt er 25 °C.
 
 **Prüfungen:**
 
@@ -710,11 +722,10 @@ unter und über pH 7 in % und ihren Versatz in pH 7 in mV. Das Meter macht darau
   | `no_converter` | Der ADS1115 antwortet nicht |
   | `off` | nicht gemessen: keine 12–24-V-Versorgung, oder eine feste Temperatur ist eingestellt (5.3) |
 
-- **Abgleich** mit einem Referenzthermometer, in der Web-UI: Ein Punkt verschiebt alle Werte um seinen Unterschied, ein
-  zweiter, mindestens 10 °C entfernt, dreht sie außerdem, sodass beide stimmen. Einer reicht, am besten bei der
-  Temperatur des Beckens: Was an Fehler übrig ist, kommt von den Toleranzen von Fühler, Kabel und Referenzwiderstand und
-  hängt kaum von der Temperatur ab. Mehr als 5 °C Unterschied oder eine Steigung, die um mehr als 10 % abweicht, werden
-  als Irrtum abgelehnt.
+- **Abgleich** mit einem Referenzthermometer, in der Web-UI: Alle Werte verschieben sich um den Unterschied zwischen
+  beiden. Ein Vergleich reicht, am besten bei der Temperatur des Beckens: Was an Fehler übrig ist, kommt von den
+  Toleranzen von Fühler, Kabel und Referenzwiderstand und hängt kaum von der Temperatur ab. Mehr als 5 °C werden als
+  Irrtum abgelehnt.
 - Alles, was die Temperatur benutzt, bekommt die abgeglichene: Display, Grenzwerte, Verlauf, Home Assistant und der EZO
   (5.3).
 
@@ -864,7 +875,9 @@ mit `key_not_allowed`.
   "calibrations": [
     {
       "calibrated_at": 1798470000, "kind": "ph",
-      "steps": [{"point": "mid", "value": 7.00}, {"point": "high", "value": 10.00}],
+      "steps": [
+        {"point": "mid", "value": 7.00, "bottle_celsius": 25}, {"point": "high", "value": 10.00, "bottle_celsius": 25}
+      ],
       "slope": {"acid": null, "base": 92.1, "offset_mv": -9.4}, "condition": "good"
     }
   ]
@@ -904,10 +917,10 @@ mit `key_not_allowed`.
 {
   "state": "waiting", "failure": null, "kind": "ph", "can_restore": true,
   "steps": [
-    {"point": "mid", "value": 7.00, "stored": true},
-    {"point": "high", "value": 10.00, "stored": false}
+    {"point": "mid", "value": 7.00, "bottle_celsius": 25, "stored": true},
+    {"point": "high", "value": 10.00, "bottle_celsius": 25, "stored": false}
   ],
-  "step": 1, "expected": 10.00, "reading": 9.713, "steady": 60, "fits": true,
+  "step": 1, "expected": 10.04, "reading": 9.713, "steady": 60, "fits": true,
   "solution": {"celsius": 21.50, "source": "sensor"}
 }
 ```
@@ -928,9 +941,10 @@ mit `key_not_allowed`.
   `forgotten` (30 Minuten lang hat niemand weitergemacht), `interrupted` (Neustart mittendrin), `not_restored` (die alte
   ist verloren), `not_cleared`. Sonst `null`.
 - `can_restore`: `false`, wenn der EZO seine alte Kalibrierung nicht zurückbekommen kann
-- `steps`: die Punkte in ihrer Reihenfolge, jeder mit dem Wert seiner Lösung. `step` ist der Index des aktuellen.
+- `steps`: die Punkte in ihrer Reihenfolge, jeder mit dem Wert auf der Flasche seiner Lösung und der Temperatur, für die
+  er gilt, 25 oder 20 °C (`bottle_celsius`). `step` ist der Index des aktuellen.
   - pH: `mid` (pH 7), `low` (darunter) und `high` (darüber)
-  - Leitfähigkeit in µS/cm bei 25 °C: `dry` (sein Wert ist `null`), dann `single` oder `low` und `high`
+  - Leitfähigkeit in µS/cm: `dry` (ohne Flasche, beides ist `null`), dann `single` oder `low` und `high`
 - `expected`: was die aktuelle Lösung bei ihrer Temperatur hat
 - `reading`: was der EZO darin anzeigt
 - `steady`: 0 bis 100 %. Bei 100 steht der Messwert, und der Punkt kann gespeichert werden.
@@ -941,9 +955,9 @@ mit `key_not_allowed`.
 
 | Anfrage | |
 |---|---|
-| `{"action": "start"}` | startet mit den Punkten für das Wasser aus den Einstellungen, für das in `"water": "fresh"` oder mit denen in `"points": ["mid", "low", "high"]`. `"k": 10` bei einem EZO EC: Zellkonstante einer anderen Sonde, 0,1 bis 10 |
-| `{"action": "set", "value": 10.06, "celsius": 20}` | Wert und Temperatur der aktuellen Lösung, eins davon reicht. `"celsius": null` geht zurück zum Fühler |
-| `{"action": "store"}` | speichert den aktuellen Punkt. `value` und `celsius` sind auch hier möglich |
+| `{"action": "start"}` | startet mit den Punkten für das Wasser aus den Einstellungen, für das in `"water": "fresh"` oder mit denen in `"points": ["mid", "low", "high"]`. `"k": 10` bei einem EZO EC: Zellkonstante einer anderen Sonde, 0,1 bis 10. `"bottle_celsius": 20`: für alle Lösungen, sonst gilt die Angabe der letzten Kalibrierung |
+| `{"action": "set", "value": 9.00, "bottle_celsius": 20, "celsius": 21.5}` | was auf der Flasche der aktuellen Lösung steht, und ihre Temperatur, eins davon reicht. `bottle_celsius` gilt auch für die Lösungen danach. `celsius` zählt nur, solange es keinen Fühler gibt, `null` löscht es |
+| `{"action": "store"}` | speichert den aktuellen Punkt. Was `set` ändert, geht auch hier |
 | `{"action": "finish"}` | die Sonde ist wieder im Wasser |
 | `{"action": "cancel"}` | bricht ab |
 | `{"action": "clear"}` | löscht die Kalibrierung des EZO |
@@ -961,16 +975,15 @@ Was nicht geht, wird abgelehnt, mit `400` und `invalid_param` (die Meldung ist d
 | `not_steady` | der Messwert wandert noch |
 | `wrong_solution` | der Messwert passt nicht zum Wert der Lösung |
 
-`GET /api/v1/meter/temp/cal` liefert den Abgleich der Temperatur (7.5), `POST` ersetzt ihn. Jeder seiner Punkte,
-höchstens zwei, hat den Wert des Fühlers (`measured`) und den des Referenzthermometers (`actual`). Ohne Punkte ist die
-Temperatur nicht abgeglichen, und `adjusted_at` ist `null`:
+`GET /api/v1/meter/temp/cal` liefert den Abgleich der Temperatur (7.5), `POST` ersetzt ihn:
 
 ```json
-{"adjusted_at": 1798470000, "points": [{"measured": 25.26, "actual": 25.43}]}
+{"adjusted_at": 1798470000, "offset": 0.17}
 ```
 
-Eine Anfrage braucht nur die Punkte. Abgelehnt wird sie mit `409` und `too_far` (mehr als 5 °C Unterschied), `too_close`
-(zwei Punkte weniger als 10 °C auseinander) oder `points_differ` (sie passen nicht zusammen).
+- `offset`: was zu jedem Wert des Fühlers dazukommt, −5 bis 5 °C. `null` = nicht abgeglichen. Mehr braucht eine Anfrage
+  nicht.
+- `adjusted_at`: wann das war, `null`, wenn unbekannt
 
 `GET /api/v1/meter/history?from=1798383600&to=1798470000&step=5` liefert die Werte des Verlaufs (7.4) zwischen zwei
 Zeitpunkten (UTC in Sekunden), in Schritten von so vielen Minuten (5 ohne `step`), höchstens 400:
@@ -1095,9 +1108,9 @@ Beide sind in die Firmware gepackt, deshalb passen Oberfläche und API immer zus
 |---|---|
 | Ansicht | **Einfach** oder **Profi**, pro Browser gespeichert. Profi ergänzt die Einzelheiten, hier und auf den Seiten des Core |
 | Sonde | Die Seite des Meters: pH und Temperatur in groß, jeweils mit ihrem Zustand (7.1, 7.5) und ihren Grenzwerten (7.4) und, wenn etwas nicht stimmt, mit dem, was zu tun ist. Eine kleine Kurve der letzten 24 Stunden führt zum Verlauf. Profi: die Temperatur, mit der der EZO rechnet, und woher sie kommt, die Firmware des EZO, der Widerstand des PT-1000. Darunter der Zustand der Sonde (7.3), was er bedeutet und was zu tun ist, der Tag der letzten Kalibrierung und der der nächsten. Profi: Steilheit und Versatz, bei einem EZO EC die Zellkonstante, und die letzten Kalibrierungen mit ihren Lösungen und Steilheiten. Hier steht auch alles, was man für die Sonde einstellt: die Grenzwerte der Werte, die dieses Gerät hat (7.4), und in der Karte „Einstellungen“ (Abschnitt 8) das Wasser, die Temperatur vom Fühler oder eine feste und bei einem EZO pH die Erinnerung |
-| Kalibrieren | In einem Dialog über der Seite, ein Schritt nach dem anderen (7.2). **Beginn:** das Wasser, gespeichert als Einstellung, und was dafür gebraucht wird. **Jeder Punkt:** was mit der Sonde zu tun ist, ihr Messwert, wie ruhig er steht, der Wert auf der Flasche und ohne Fühler die Temperatur der Lösung. **Ende:** die Bewertung, bei einer zweifelhaften, alternden oder verbrauchten Sonde auch der Weg zurück zur alten Kalibrierung. Das Meter merkt sich den Stand: Wird der Dialog geschlossen oder die Seite neu geladen, läuft die Kalibrierung weiter, und die Seite führt dorthin zurück, auch in einem anderen Browser. Profi: eine bis drei Lösungen, die Zellkonstante eines EZO EC, eine andere Temperatur als die des Fühlers, Steilheit und Versatz, Kalibrierung löschen |
+| Kalibrieren | In einem Dialog über der Seite, ein Schritt nach dem anderen (7.2). **Beginn:** das Wasser, gespeichert als Einstellung, und was dafür gebraucht wird. **Jeder Punkt:** was mit der Sonde zu tun ist, ihr Messwert, wie ruhig er steht, der Wert auf der Flasche, bei pH auch die Temperatur, für die er gilt, und ohne Fühler die Temperatur der Lösung. **Ende:** die Bewertung, bei einer zweifelhaften, alternden oder verbrauchten Sonde auch der Weg zurück zur alten Kalibrierung. Das Meter merkt sich den Stand: Wird der Dialog geschlossen oder die Seite neu geladen, läuft die Kalibrierung weiter, und die Seite führt dorthin zurück, auch in einem anderen Browser. Profi: eine bis drei Lösungen, die Zellkonstante eines EZO EC, Steilheit und Versatz, Kalibrierung löschen |
 | Verlauf | Die Werte der letzten 24 Stunden, von 7 oder 30 Tagen oder eines Zeitraums aus ganzen Tagen (7.4): je Wert ein Diagramm mit dem Mittel, dem Bereich vom kleinsten bis zum größten Wert und den Grenzwerten, ein Punkt, wo die Sonde kalibriert wurde, und dasselbe als Tabelle. Auf ein Diagramm zeigen oder tippen zeigt die Werte dieses Zeitpunkts in allen. Profi: die Ereignisse, alle oder eine Art, und der Export als CSV |
-| Abgleichen | Dafür hat die Karte der Temperatur einen Dialog (7.5): was das Meter zeigt, und ein Feld für das, was das Referenzthermometer zeigt. Profi: ein zweiter Punkt, und um wie viel die Temperatur abgeglichen ist |
+| Abgleichen | Dafür hat die Karte der Temperatur einen Dialog (7.5): was das Meter zeigt, und ein Feld für das, was das Referenzthermometer zeigt. Profi: Die Karte sagt, um wie viel die Temperatur abgeglichen ist |
 | Einstellungen | Nur was zum ganzen Gerät gehört: die Karten des Core. Beim Doser ist es genauso, dort hat jeder Pumpenkopf seine Einstellungen auf seiner eigenen Seite |
 | LGAL Meter EC | Es zeigt die Salinität in PSU und darunter die Leitfähigkeit, im Süßwasser (`water`, Abschnitt 8) nur die Leitfähigkeit |
 | LGAL Meter Temp | Es zeigt nur die Temperatur mit ihren Grenzwerten, sonst gibt es nichts einzustellen |

@@ -215,9 +215,10 @@ nutzt sich nicht ab: Einmal reicht, bis die Sonde, ihr Kabel oder der EZO im Ger
 
 - **Frische Lösung** in einem sauberen Becher. Die Sonde nie in die Flasche stecken. Eine offene Flasche mit pH 10
   hält nur 1 bis 3 Monate, denn sie nimmt Kohlendioxid aus der Luft auf. Etwas andere Lösungen wie pH 9 gehen auch,
-  es zählt der Wert, den man eingibt.
+  es zählt der Wert, den man eingibt. Nur ein TRIS-Puffer muss so warm sein, wie es auf seiner Flasche steht.
 - **Destilliertes Wasser**, um die Sonde vor jeder Lösung abzuspülen, und ein weiches Papiertuch zum Abtupfen.
-- **Der Temperaturfühler** kommt zusammen mit der Sonde in die Lösung. Ohne ihn braucht man ein Thermometer.
+- **Der Temperaturfühler** kommt zusammen mit der Sonde in die Lösung. Ohne ihn braucht man ein Thermometer, und der
+  Dialog fragt nach der Temperatur der Lösung. Passt der Fühler nicht mit hinein, ihn für die Kalibrierung abstecken.
 
 ### 7.1 Schritt für Schritt
 
@@ -226,8 +227,9 @@ Seite **Sonde** → **Kalibrieren**:
 1. Das **Wasser** des Beckens wählen. Der Dialog sagt, welche Lösungen gebraucht werden. **Starten**. Bis zum Ende gibt
    es keine Werte aus dem Becken, und die LED pulsiert magenta.
 2. Tun, was der Dialog sagt: Sonde abspülen und in die Lösung stellen.
-3. Den **Wert auf der Flasche** vergleichen. Er hängt von der Temperatur ab: Eine Lösung mit pH 10,00 hat bei 20 °C oft
-   pH 10,06, dafür steht eine Tabelle auf der Flasche. Weicht er ab, den Wert ändern.
+3. Den **Wert auf der Flasche** vergleichen und bei pH die **Temperatur** daneben, 25 oder 20 °C. Ändern, was abweicht.
+   Gemeint ist der große Wert, keiner aus der Tabelle: Was die Lösung bei ihrer Temperatur hat, rechnet das Gerät selbst
+   aus.
 4. Warten, bis dort **„Der Wert steht ruhig.“** steht. Das dauert mindestens 30 Sekunden, mit einer alten Sonde länger.
    Dann **Speichern**.
 5. Dasselbe mit der nächsten Lösung.
@@ -252,24 +254,22 @@ Gut zu wissen:
 
 Eine Kalibrierung lässt sich auch am Display starten, ohne Handy oder Computer am Becken: **Menü**, mit **Weiter** die
 Lösungen wählen und **OK** 3 Sekunden halten. Das Display führt dann durch dieselben Schritte. Es nimmt die üblichen
-Werte der Lösungen, zum Beispiel pH 7,00 und pH 10,00. Steht auf der Flasche etwas anderes oder gibt es keinen
-Temperaturfühler, das in der Weboberfläche eingeben: Beide zeigen dieselbe Kalibrierung, und man kann jederzeit vom
-einen zum anderen wechseln.
+Werte der Lösungen, zum Beispiel pH 7,00 und pH 10,00 bei 25 °C, oder bei 20 °C, wenn das beim letzten Mal auf den
+Flaschen stand. Steht dort etwas anderes oder gibt es keinen Temperaturfühler, das in der Weboberfläche eingeben: Beide
+zeigen dieselbe Kalibrierung, und man kann jederzeit vom einen zum anderen wechseln.
 
 ### 7.3 Leitfähigkeit
 
 - Der erste Schritt ist die **trockene Sonde an der Luft**. Sonde trocken tupfen, auch innen, es dürfen keine Tropfen
   zurückbleiben.
 - In der Lösung die Sonde etwas schütteln, damit **keine Luftblasen** darin bleiben.
-- Den Wert für **25 °C** eingeben, nach dem eine Leitfähigkeitslösung benannt ist. Das Gerät rechnet ihn auf die
-  Temperatur der Lösung um.
+- Den Wert für **25 °C** eingeben, nach dem eine Leitfähigkeitslösung benannt ist.
 
 ### 7.4 In der Ansicht Profi
 
 - **Punkte:** eine bis drei Lösungen. Drei bei pH, wenn das Wasser mal über und mal unter pH 7 liegt. Zwei bei
   Leitfähigkeit, wenn der Bereich groß ist; die zweite braucht mindestens die doppelte Leitfähigkeit der ersten.
 - **Zellkonstante K** einer Leitfähigkeitssonde: Sie steht auf der Sonde oder in ihrem Datenblatt, meist 1.
-- **Temperatur der Lösung** von Hand, wenn der Fühler nicht mit hineinpasst.
 - **Steilheit und Versatz** der pH-Sonde am Ende.
 - **Kalibrierung löschen**, auf der Seite der Sonde. Danach ist ihr Wert nur ungefähr, bis sie neu kalibriert ist.
 
@@ -281,9 +281,8 @@ eingeben: Seite **Sonde** → Karte Temperatur → **Abgleichen**.
 
 <p align="center"><img src="../images/de/adjust.png" width="480" alt="Dialog zum Abgleichen der Temperatur: was das Gerät zeigt und ein Feld für den Wert des Referenzthermometers"></p>
 
-Ein Punkt reicht, am besten bei der Temperatur des Beckens. In der Ansicht Profi lässt sich ein zweiter ergänzen,
-mindestens 10 °C wärmer oder kälter. Mehr als 5 °C Unterschied lehnt das Gerät ab, dann stimmt etwas mit dem Fühler oder
-dem Thermometer nicht. An derselben Stelle lässt sich der Abgleich löschen.
+Am besten Wasser nehmen, das so warm ist wie das im Becken. Mehr als 5 °C Unterschied lehnt das Gerät ab, dann stimmt
+etwas mit dem Fühler oder dem Thermometer nicht. An derselben Stelle lässt sich der Abgleich löschen.
 
 ## 8. Die Sonde pflegen
 
