@@ -501,8 +501,9 @@ unbenutzten Öffnungen unterscheiden sich.
   USB, welches davon ein Gerät ist, zusammen mit seinem Geheimnis. Danach richten sich seine Namen (7.7) und welcher
   EZO zu ihm gehört (7.1). Updates und der Werksreset ändern daran nichts.
 - **Später ändern:** derselbe Befehl mit der anderen Variante, geflasht werden muss dafür nichts. Die Einstellungen
-  bleiben, mit demselben Hersteller-Master auch die Passwörter. Der Hostname ändert sich, und für Home Assistant ist
-  das Meter dann ein neues Gerät: Das alte kann dort gelöscht werden.
+  bleiben, mit demselben Hersteller-Master auch die Passwörter. Der Hostname ändert sich. Über MQTT ist das Meter für
+  Home Assistant dann ein neues Gerät, das alte kann dort gelöscht werden. Die Integration behält das Gerät und
+  übernimmt seinen neuen Namen.
 - Umbau von pH auf Leitfähigkeit: EZO und Sonde tauschen, die neue Variante hinterlegen, kalibrieren. Ein
   Temperaturgerät lässt sich zum pH- oder Leitfähigkeitsgerät erweitern: Teile nachlöten und die Abdeckung der
   Öffnung PROBE herausnehmen.
