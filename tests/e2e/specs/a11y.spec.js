@@ -41,9 +41,9 @@ for (const theme of ['light', 'dark']) {
       await expect(chip(page, 'Calibrated')).toBeVisible();
       found.push(...await accessibility(page, 'done'));
       await go.click();
-      // adjusting the temperature, with a point that is already there
+      // adjusting the temperature, when it already is
       await change(page, { temperature: 'ok' });
-      expect((await page.request.post('api/v1/meter/temp/cal', { data: { points: [{ measured: 25.4, actual: 25 }] } })).ok()).toBe(true);
+      expect((await page.request.post('api/v1/meter/temp/cal', { data: { offset: -0.4 } })).ok()).toBe(true);
       await page.reload();
       await card(page, 'Temperature').getByRole('button', { name: 'Adjust' }).click();
       await page.locator('#ad-actual').fill('25');

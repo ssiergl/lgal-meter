@@ -64,8 +64,6 @@ for kind, point, *values in re.findall(r"\{Kind::(\w+), Point::(\w+), (\d+), (\d
     POINTS.setdefault(kind.lower(), {})[point.lower()] = tuple(map(int, values))
 REFUSED = dict(re.findall(r'\{"(\w+)", "([^"]+)"\}', CAL))
 BUFFERS = [tuple(map(float, row)) for row in re.findall(r"\{([\d.]+)f, (-?[\d.]+)f, ([\d.]+)f\}", CAL)]
-# The same for adjusting the temperature
-ADJUST = dict(re.findall(r'\{"(\w+)", "([^"]+)"\}', (ROOT / "components/meter_app/src/adjust_core.cpp").read_text(encoding="utf-8")))
 
 # Slope in % and offset in mV that lead to a rating (condition_core.cpp)
 SLOPES = {"good": (97.3, -4.2), "aging": (88.1, -12.6), "worn": (79.4, -33.0), "doubtful": (106.8, 3.1)}
@@ -146,7 +144,7 @@ class Meter(server.Device):
                        "limits": {name: {"low": None, "high": None} for name in LIMITS}}
         self.temperature = env("TEMPERATURE") or "ok"
         self.had_sensor = self.temperature == "ok"
-        self.adjustment = {"adjusted_at": None, "points": []}
+        self.adjustment = {"adjusted_at": None, "offset": None}
         self.points, self.slope, self.k = 2, SLOPES["good"], 1.0
         self.set_probe(env("PROBE") or "ok")
         if self.probe == "no_ezo":  # it never answered, so nothing is known about it
@@ -186,11 +184,7 @@ class Meter(server.Device):
 
     def celsius(self):
         """The same as it is adjusted (adjust::Adjustment::apply)"""
-        t, points = self.measured(), [(p["measured"], p["actual"]) for p in self.adjustment["points"]]
-        if not points:
-            return t
-        (m, a), (m2, a2) = points[0], points[-1]
-        return round(a + (t - m) * ((a2 - a) / (m2 - m) if len(points) == 2 else 1), 2)
+        return round(self.measured() + (self.adjustment["offset"] or 0), 2)
 
     def water(self):
         """What the probe shows in the water of the tank"""
@@ -556,19 +550,11 @@ class Meter(server.Device):
 
     def adjust(self, h, body):
         """POST /api/v1/meter/temp/cal (adjust_core.cpp)"""
-        points = body.get("points")
-        if not isinstance(points, list) or len(points) > 2 or not all(
-                isinstance(p, dict) and number(p.get("measured"), -200, 200) and number(p.get("actual"), 0, 50) for p in points):
-            return err(h, 400, "invalid_param", "points")
-        wrong = "too_far" if any(abs(p["actual"] - p["measured"]) > 5.001 for p in points) else None
-        if len(points) == 2 and not wrong:
-            (m, a), (m2, a2) = ((p["measured"], p["actual"]) for p in points)
-            wrong = "too_close" if abs(m2 - m) < 9.999 else "points_differ" if abs((a2 - a) / (m2 - m) - 1) > 0.1 else None
-        if wrong:
-            return err(h, 409, wrong, ADJUST[wrong])
-        self.adjustment = {"adjusted_at": int(time.time()) if points and TIME["valid"] else None,
-                           "points": [{"measured": p["measured"], "actual": p["actual"]} for p in points]}
-        self.past.note("adjusted" if points else "unadjusted")
+        offset = body.get("offset", "")
+        if offset is not None and not number(offset, -5, 5):
+            return err(h, 400, "invalid_param", "offset")
+        self.adjustment = {"adjusted_at": None if offset is None or not TIME["valid"] else int(time.time()), "offset": offset}
+        self.past.note("unadjusted" if offset is None else "adjusted")
         return h.send(200, self.adjustment)
 
     def change(self, h, body):

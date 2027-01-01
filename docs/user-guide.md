@@ -277,9 +277,8 @@ of the thermometer: page **Probe** → card Temperature → **Adjust**.
 
 <p align="center"><img src="images/en/adjust.png" width="480" alt="Dialog to adjust the temperature: what the meter shows, and a field for the value of the reference thermometer"></p>
 
-One point is enough, best at the temperature of the tank. In the pro view a second one can be added, at least 10 °C
-warmer or colder. More than 5 °C of difference is refused, then something is wrong with the sensor or the thermometer.
-The adjustment can be deleted in the same place.
+Best take water as warm as that in the tank. More than 5 °C of difference is refused, then something is wrong with the
+sensor or the thermometer. The adjustment can be deleted in the same place.
 
 ## 8. Looking after the probe
 

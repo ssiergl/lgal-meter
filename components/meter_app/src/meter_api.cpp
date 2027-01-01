@@ -135,17 +135,15 @@ esp_err_t post_adjustment(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     std::string body;
     lgal::JsonReader doc;
-    lgal::JsonToken tok[24];
-    if (!http::read_json(req, 256, &body, &doc, tok, 24)) return ESP_OK;
+    lgal::JsonToken tok[8];
+    if (!http::read_json(req, 128, &body, &doc, tok, 8)) return ESP_OK;
     adjust::Adjustment a;
-    const char* field = nullptr;
-    if (!adjust::parse(doc.root(), &a, &field)) return http::send_error(req, "400 Bad Request", "invalid_param", field);
-    if (const adjust::ErrorText* e = adjust::refused(a)) return http::send_error(req, "409 Conflict", e->code, e->message);
+    if (!adjust::parse(doc.root(), &a)) return http::send_error(req, "400 Bad Request", "invalid_param", "offset");
     const auto time = lgal::timesync::status();
-    if (a.count && time.valid) a.utc = time.utc;
+    if (a.made && time.valid) a.utc = time.utc;
     if (const esp_err_t err = adjust::set(a); err != ESP_OK)
         return http::send_error(req, "500 Internal Server Error", "storage_failed", esp_err_to_name(err));
-    lgal::events::note(a.count ? "adjusted" : "unadjusted", req);
+    lgal::events::note(a.made ? "adjusted" : "unadjusted", req);
     return send_adjustment(req);
 }
 }  // namespace

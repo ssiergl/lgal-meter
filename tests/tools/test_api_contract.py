@@ -45,7 +45,6 @@ def test_pages_have_a_text_for_every_name(contract):
     wanted += [f"cf.{name}" for name in names("cal_core.cpp", "Failure")]
     wanted += [f"cs.{name}" for name in names("cal_core.cpp", "State") if name not in ("idle", "waiting", "done")]
     wanted += [f"ce.{name}" for name in ("value", "k", "celsius", "busy")]
-    wanted += [f"err.{code}" for code in re.findall(r'= \{"(\w+)", "', source("adjust_core.cpp"))]
     # the history: its events, those of the core as well, and what they are about
     wanted += [f"ev.{name}" for name in {*re.findall(r'\bnote\("(\w+)"', contract.firmware), "alarm", "warning", "over"}]
     wanted += [f"ew.{name}" for name in re.findall(r': return "(\w+)";', source("history.cpp"))]
@@ -159,32 +158,19 @@ def test_events(contract):
 
 
 def test_adjusting(contract):
-    def adjust(*points):
-        """-> 200, or why it is refused"""
-        status, answer = client.json("POST", ADJUST, {"points": [{"measured": m, "actual": a} for m, a in points]})
-        return status if status == 200 else answer["error"]["code"] if status == 409 else answer["error"]["message"]
-
     temperature = lambda: client.json("GET", STATE)[1]["temperature"]  # noqa: E731
     with contract.running(MOCK_DEMO="1") as client:
-        none = {"adjusted_at": None, "points": []}
+        none = {"adjusted_at": None, "offset": None}
         assert client.json("GET", ADJUST) == (200, none)
-        assert adjust((25.4, 25)) == 200
-        now = client.json("GET", ADJUST)[1]
-        assert contract.unknown_fields(now) == []
-        assert now["points"] == [{"measured": 25.4, "actual": 25}] and abs(now["adjusted_at"] - time.time()) < 5
+        status, now = client.json("POST", ADJUST, {"offset": -0.4})
+        assert status == 200 and client.json("GET", ADJUST) == (200, now) and contract.unknown_fields(now) == []
+        assert now["offset"] == -0.4 and abs(now["adjusted_at"] - time.time()) < 5
         assert (temperature()["celsius"], temperature()["measured"]) == (25, 25.4)
-        assert adjust((25.4, 25), (10, 10.6)) == 200
-        client.json("POST", "/mock/meter", {"bath": 17.7})
-        assert (temperature()["celsius"], temperature()["measured"]) == (17.8, 17.7)
-        refused = {"too_far": [(25, 30.01)], "too_close": [(25, 25), (34.99, 35)], "points_differ": [(20, 20), (30, 31.1)]}
-        assert set(refused) == set(re.findall(r'= \{"(\w+)", "', source("adjust_core.cpp")))
-        for code, points in refused.items():
-            assert adjust(*points) == code
-        for wrong in (None, {}, {"points": 1}, {"points": [1]}, {"points": [{"measured": 25}]}):
-            assert client.json("POST", ADJUST, wrong)[1]["error"]["code"] in ("invalid_param", "bad_json")
-        assert adjust((49, 50.01)) == "points" and adjust((1, 1), (20, 20), (40, 40)) == "points"
-        assert len(client.json("GET", ADJUST)[1]["points"]) == 2
-        assert adjust() == 200 and client.json("GET", ADJUST)[1] == none
+        for wrong in (None, {}, {"offset": "1"}, {"offset": 5.01}, {"offset": -5.01}, {"points": []}):
+            status, answer = client.json("POST", ADJUST, wrong)
+            assert status == 400 and answer["error"]["code"] in ("invalid_param", "bad_json")
+        assert client.json("GET", ADJUST) == (200, now)
+        assert client.json("POST", ADJUST, {"offset": None}) == (200, none) and temperature()["celsius"] == 25.4
         assert [e["code"] for e in client.json("GET", EVENTS + "?limit=2")[1]["events"]] == ["unadjusted", "adjusted"]
 
 

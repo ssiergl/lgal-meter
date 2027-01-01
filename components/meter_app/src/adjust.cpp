@@ -11,7 +11,7 @@ namespace meter::adjust {
 namespace {
 constexpr const char* kNs = "meter";
 constexpr const char* kKey = "temp_adjust";
-constexpr uint16_t kVersion = 1;
+constexpr uint16_t kVersion = 2;
 
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 Adjustment s_adjustment;

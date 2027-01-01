@@ -180,7 +180,7 @@ isolation** (circuit in 6.4). Compared in December 2026:
 The fine converter pays off because of the conductivity: it changes by about 2 % per °C.
 
 - **Large signal, low demands:** the PT-1000 changes by about 3.85 Ω per °C. ±0.5 °C is enough for the
-  pH compensation (≈ 0.002 pH at pH 8.2), ±0.1–0.2 °C after a one-point adjustment for showing the
+  pH compensation (≈ 0.002 pH at pH 8.2), ±0.1–0.2 °C after an adjustment (7.5) for showing the
   tank temperature.
 - **Two wires are enough:** the 3 m cable of the industrial probe has clearly less than 1 Ω in total,
   less than 0.1 °C of error, and the adjustment removes it too.
@@ -698,10 +698,9 @@ pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
   | `no_converter` | the ADS1115 does not answer |
   | `off` | not measured: no 12–24 V supply, or a fixed temperature is set (5.3) |
 
-- **Adjusting** to a reference thermometer, in the web UI: one point moves all values by its difference, a second one
-  that is at least 10 °C away turns them as well, so that both are right. One is enough, best at the temperature of the
-  tank: what is left of an error comes from the tolerances of sensor, cable and reference resistor and hardly depends
-  on the temperature. More than 5 °C of difference, or a slope that is off by more than 10 %, is refused as a mistake.
+- **Adjusting** to a reference thermometer, in the web UI: all values move by the difference between the two. One
+  comparison is enough, best at the temperature of the tank: what is left of an error comes from the tolerances of
+  sensor, cable and reference resistor and hardly depends on the temperature. More than 5 °C are refused as a mistake.
 - Everything that uses the temperature has the adjusted one: display, limits, history, Home Assistant and the EZO (5.3).
 
 ### 7.6 Display
@@ -946,16 +945,14 @@ What it cannot do is refused, with `400` and `invalid_param` (the message is the
 | `not_steady` | the reading is still moving |
 | `wrong_solution` | the reading does not fit the value |
 
-`GET /api/v1/meter/temp/cal` gives the adjustment of the temperature (7.5), `POST` replaces it. Each of its points, at
-most two, has the `measured` value of the sensor and the `actual` one of the reference thermometer. Without points the
-temperature is not adjusted, and `adjusted_at` is `null`:
+`GET /api/v1/meter/temp/cal` gives the adjustment of the temperature (7.5), `POST` replaces it:
 
 ```json
-{"adjusted_at": 1798470000, "points": [{"measured": 25.26, "actual": 25.43}]}
+{"adjusted_at": 1798470000, "offset": 0.17}
 ```
 
-A request only needs the points. It is refused with `409` and `too_far` (more than 5 °C of difference), `too_close`
-(two points less than 10 °C apart) or `points_differ` (they do not fit together).
+- `offset`: what is added to every value of the sensor, −5 to 5 °C. `null` = not adjusted. A request only needs this.
+- `adjusted_at`: when that was done, `null` if not known
 
 `GET /api/v1/meter/history?from=1798383600&to=1798470000&step=5` gives the values of the history (7.4) between two times
 (UTC in seconds), in steps of so many minutes (5 without `step`), at most 400:
@@ -1081,7 +1078,7 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 | Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and its limits (7.4) and, if something is wrong, with what to do about it. A small curve of the last 24 hours leads to the history. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes. All that is set for the probe is here as well: the limits of the values that this device has (7.4), and in the card "Settings" (section 8) the water, the temperature of the sensor or a fixed one and, with an EZO pH, the reminder |
 | Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle, for pH also the temperature that it is for, and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, slope and offset, deleting the calibration |
 | History | The values of the last 24 hours, of 7 or 30 days or of a period of whole days (7.4): one chart for each, with its mean, the range from the lowest to the highest value and its limits, a dot where the probe was calibrated, and the same as a table. Pointing at or tapping one chart shows the values of that moment in all of them. Pro: the events, all or one kind, and the export as CSV |
-| Adjusting | The card of the temperature has a dialog for it (7.5): what the meter shows, and a field for what the reference thermometer shows. Pro: a second point, and by how much the temperature is adjusted |
+| Adjusting | The card of the temperature has a dialog for it (7.5): what the meter shows, and a field for what the reference thermometer shows. Pro: the card says by how much the temperature is adjusted |
 | Settings | Only what belongs to the whole device: the cards of the core. In the Doser it is the same, there each pump head has its settings on its own page |
 | LGAL Meter EC | It shows the salinity in PSU and the conductivity below it, in fresh water (`water`, section 8) only the conductivity |
 | LGAL Meter Temp | It only shows the temperature with its limits, there is nothing else to set |

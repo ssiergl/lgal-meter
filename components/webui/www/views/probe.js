@@ -54,7 +54,7 @@ function Reading({ cls, title, state, text, unit, more, hint, limits, facts, val
 
 function Temperature({ s, pro, onAdjust }) {
   const { temperature } = s.meter, { state, celsius, ohms } = temperature;
-  const facts = pro ? [ohms !== null && [t('pb.ohms'), digits(ohms, 1) + ' Ω'], s.adjusted.points.length > 0 && [t('ad.adjusted'), adjustedBy(s.adjusted)]] : [];
+  const facts = pro ? [ohms !== null && [t('pb.ohms'), digits(ohms, 1) + ' Ω'], s.adjusted.offset !== null && [t('ad.adjusted'), adjustedBy(s.adjusted)]] : [];
   return html`<${Reading} cls="warmth" state=${state} title=${t('m.temperature')} text=${digits(celsius, 1)} unit=${celsius === null ? '' : '°C'}
     hint=${temperatureHint(temperature)} limits=${limitsOf(s, 'temperature')} value="celsius" facts=${facts}>
     ${state === 'ok' && html`<div class="row"><button type="button" class="sec" onClick=${onAdjust}>${t('ad.open')}</button></div>`}
@@ -133,5 +133,5 @@ export function Probe() {
       </div>
     </div>`}
     ${open === 'calibrate' && html`<${Calibration} s=${s} pro=${pro} onClose=${() => setOpen('')}/>`}
-    ${open === 'adjust' && html`<${Adjusting} s=${s} pro=${pro} onClose=${() => setOpen('')}/>`}`;
+    ${open === 'adjust' && html`<${Adjusting} s=${s} onClose=${() => setOpen('')}/>`}`;
 }

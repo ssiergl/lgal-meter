@@ -12,36 +12,20 @@
 
 namespace meter::adjust {
 
-struct Point {
-    float measured = 0;  // °C from the sensor, without an adjustment
-    float actual = 0;    // °C on the reference thermometer
-};
-
 struct Adjustment {
     int64_t utc = 0;  // when it was made, 0 = not known
-    uint8_t count = 0;
-    Point points[2] = {};
+    bool made = false;
+    float offset = 0;  // K, so much more than the sensor the reference thermometer shows
 
-    // One point moves all values by as much, two are a line. Without any the value stays
-    float apply(float measured) const;
+    float apply(float measured) const { return measured + offset; }
 };
 
-inline constexpr float kMaxOffset = 5;     // K, a sensor with its cable is never that far off
-inline constexpr float kMinDistance = 10;  // K between two points: closer together, a small error of one is a large one elsewhere
-inline constexpr float kMaxTurn = 0.1f;    // so much the slope of the line may differ from 1
-
-// Why the points of an adjustment are refused, for the API; nullptr = they are not
-struct ErrorText {
-    const char* code;
-    const char* message;
-};
-const ErrorText* refused(const Adjustment& a);
+inline constexpr float kMaxOffset = 5;  // K, a sensor with its cable is never that far off
 
 bool valid(const Adjustment& a);
-// {"points":[{"measured":25.26,"actual":25.43}]}, an empty list for none. On failure *out stays as it is and *field
-// names the member that is wrong
-bool parse(const lgal::JsonValue& v, Adjustment* out, const char** field);
-// Members into the open object: "adjusted_at":1798470000,"points":[…]
+// {"offset":0.17}, null for none. On failure *out stays as it is
+bool parse(const lgal::JsonValue& v, Adjustment* out);
+// Members into the open object: "adjusted_at":1798470000,"offset":0.17
 void write(lgal::Json& j, const Adjustment& a);
 
 }  // namespace meter::adjust

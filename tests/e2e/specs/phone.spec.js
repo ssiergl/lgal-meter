@@ -44,9 +44,9 @@ for (const lang of ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'tr', 'zh']) {
           }
           await expect(page.getByRole('dialog')).toHaveCount(0);
         }
-        // adjusting the temperature: a second point
-        await change(page, { temperature: 'ok', bath: 12 });
-        expect((await page.request.post('api/v1/meter/temp/cal', { data: { points: [{ measured: 25.4, actual: 25 }] } })).ok()).toBe(true);
+        // adjusting the temperature, when it already is
+        await change(page, { temperature: 'ok' });
+        expect((await page.request.post('api/v1/meter/temp/cal', { data: { offset: -0.4 } })).ok()).toBe(true);
         await open(page);
         await page.reload();
         await page.locator('main .warmth button').click();

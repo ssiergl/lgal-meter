@@ -212,7 +212,7 @@ static void test_task() {
     g_chip.input = rtd::read(1000);
     run(1500);
     CHECK(ok_near(0));
-    g_adjustment = {0, 1, {{25, 25.4f}}};
+    g_adjustment = {0, true, 0.4f};
     run(1500);
     CHECK(ok_near(0.4) && near(temperature::status().measured, 0, 0.02));
     g_adjustment = {};

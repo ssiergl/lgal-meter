@@ -29,7 +29,7 @@ not run on a device yet.
 - Condition of the pH probe after calibrating: good, aging or worn. The meter keeps the last 8 calibrations
   with their date (`GET /api/v1/meter/probe`) and tells when the next one is due, after 12 months or another
   time (`remind_months`).
-- Adjusting the temperature to a reference thermometer, with one point or in the pro view with two.
+- Adjusting the temperature to a reference thermometer.
 - Watchdog for measuring: if the task of the probe or of the temperature hangs for 10 seconds, the meter restarts
   instead of showing its last value for ever.
 

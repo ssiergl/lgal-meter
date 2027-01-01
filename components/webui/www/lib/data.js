@@ -31,8 +31,8 @@ export async function saveConfig(change) {
 }
 
 // Adjusts the temperature with these points instead of the ones before, [] = not at all; throws ApiError
-export async function adjust(points) {
-  state.adjusted = await api('POST', 'api/v1/meter/temp/cal', { points });
+export async function adjust(offset) {
+  state.adjusted = await api('POST', 'api/v1/meter/temp/cal', { offset });
   emit();
 }
 

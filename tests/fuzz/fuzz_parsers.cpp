@@ -115,24 +115,18 @@ std::vector<Bytes> config_seeds() {
 }
 
 void t_adjust(const Bytes& b) {
-    lgal::JsonToken tok[24];
+    lgal::JsonToken tok[8];
     lgal::JsonReader doc;
     adjust::Adjustment a;
-    const char* field = nullptr;
-    if (!doc.parse(reinterpret_cast<const char*>(b.data()), b.size(), tok, 24)) return;
-    if (adjust::parse(doc.root(), &a, &field) == (field != nullptr)) std::abort();
-    if (adjust::valid(a) == (adjust::refused(a) != nullptr)) std::abort();
-    if (adjust::refused(a)) return;
-    // whatever is taken over, no value of the water moves far
-    for (int i = 0; i < a.count; ++i)
-        if (!(std::fabs(a.apply(a.points[i].measured) - a.points[i].actual) < 0.01f)) std::abort();
-    for (const float t : {0.f, 25.f, 50.f})
-        if (!(std::fabs(a.apply(t) - t) <= adjust::kMaxOffset + adjust::kMaxTurn * 60)) std::abort();
+    if (!doc.parse(reinterpret_cast<const char*>(b.data()), b.size(), tok, 8)) return;
+    const bool taken = adjust::parse(doc.root(), &a);
+    // whatever it is, no value of the water moves far, and none at all without an adjustment
+    if (!adjust::valid(a) || !(std::fabs(a.apply(25) - 25) <= adjust::kMaxOffset)) std::abort();
+    if (!(taken && a.made) && a.apply(25) != 25) std::abort();
 }
 
 std::vector<Bytes> adjust_seeds() {
-    return {bytes(R"({"points":[]})"), bytes(R"({"points":[{"measured":25.26,"actual":25.43}]})"),
-            bytes(R"({"points":[{"measured":10.2,"actual":10},{"measured":30.5,"actual":30.1}]})")};
+    return {bytes(R"({"offset":0.17})"), bytes(R"({"adjusted_at":1798470000,"offset":-5.00})"), bytes(R"({"offset":null})")};
 }
 
 // A calibration with so many of its three points stored
