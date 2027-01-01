@@ -468,8 +468,8 @@ using CalState = cal::State;
 
 static cal::Error ask(Action a) { return cal::request({.action = a}); }
 static cal::Error start_cal(uint8_t points) { return cal::request({.action = Action::Start, .points = points}); }
-static cal::Error store(float value, bool force = false) {
-    return cal::request({.action = Action::Store, .has_value = true, .value = value, .force = force});
+static cal::Error store(float value) {
+    return cal::request({.action = Action::Store, .has_value = true, .value = value});
 }
 static bool is(CalState s, cal::Failure f = cal::Failure::None) { return cal::status().state() == s && cal::status().failure() == f; }
 static bool pending() {  // in the flash
@@ -820,14 +820,13 @@ static void test_calibrating() {
          }},
         {10, [&] {
              CHECK(!cal::status().has_reading() && status().state == State::NoEzo && is(CalState::Waiting));
-             CHECK(store(7, true) == Error::NotSteady);
+             CHECK(store(7) == Error::NotSteady);
              ph.plugged_in = true;
              ph.power_on();
              dip(7, 25);
          }},
-        {20, [&] {
-             CHECK(cal::status().has_reading() && status().state == State::Calibrating && store(7, true) == Error::None);
-         }},
+        {20, [&] { CHECK(cal::status().has_reading() && status().state == State::Calibrating && store(7) == Error::NotSteady); }},
+        {70, [&] { CHECK(store(7) == Error::None); }},
         {8, [&] {
              CHECK(is(CalState::Done) && ask(Action::Finish) == Error::None);
              dip(8.2, 25);
@@ -851,7 +850,7 @@ static void test_calibrating() {
                  CHECK(start_cal(mid) == Error::None);
              }},
             {30, [&] { dip(7, 25); }},
-            {90, [&] { store(7, true); }},
+            {90, [&] { store(7); }},
         };
         if (cancel) steps.push_back({15, [&] { ask(Action::Cancel); }});
         steps.push_back({60, [&] {

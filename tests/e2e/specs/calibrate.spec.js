@@ -44,7 +44,6 @@ test('a pH probe in two solutions', async ({ page }) => {
   await expect(dialog(page).locator('.big')).toHaveText('7.04 pH · 22.0 °C');
   await expect(page.getByLabel('Value on the bottle at 22 °C')).toHaveValue('7.00');
   await expect(page.getByLabel('Temperature of the solution')).toHaveCount(0);
-  await expect(button(page, 'Store without waiting')).toHaveCount(0);
   await store(page, 'Solution pH 7');
   await expect(says(page)).toHaveText('The EZO takes over the value …');
   await expect(button(page, 'Cancel')).toBeDisabled();
@@ -279,17 +278,13 @@ test('the pro view can use another temperature than that of the sensor', async (
 test.describe('while the value is still moving', () => {
   test.use({ state: { STEADY: '60' } });
 
-  test('only the pro view can store it', async ({ page }) => {
-    await choices(page);
+  test('it cannot be stored, not in the pro view either', async ({ page }) => {
+    await choices(page, { pro: true });
     await button(page, 'Start').click();
     await expect(chip(page, 'Solution pH 7')).toBeVisible();
     await expect(says(page)).toHaveText('Waiting until the value stands still …');
     await expect(button(page, 'Store')).toBeDisabled();
-    await page.keyboard.press('Escape');  // the switch is behind the dialog
-    await proMode(page);
-    await button(page, 'Continue').click();
-    await button(page, 'Store without waiting').click({ timeout: 15000 });
-    await expect(chip(page, 'Solution pH 10')).toBeVisible();
+    await expect(dialog(page).getByRole('button')).toHaveText(['Cancel', 'Store']);
   });
 
   test('it goes on after a reload', async ({ page }) => {

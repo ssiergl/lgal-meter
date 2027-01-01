@@ -166,7 +166,7 @@ Error Run::set(const Request& r) {
 Error Run::store(const Request& r) {
     if (const Error e = set(r); e != Error::None) return e;
     if (!has_celsius() && !dry()) return Error::NoTemperature;
-    if (!has_reading() || (!r.force && steady_percent() < 100)) return Error::NotSteady;
+    if (steady_percent() < 100) return Error::NotSteady;
     if (!fits()) return Error::WrongSolution;
     failure_ = Failure::None;
     changed_ = true;

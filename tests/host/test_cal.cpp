@@ -40,8 +40,8 @@ struct Bench {
     Error ask(Request r) { return run.request(r, kind, points, now); }
     Error ask(Action a) { return ask(Request{.action = a}); }
     Error start(uint8_t which = 0) { return ask({.action = Action::Start, .points = which}); }
-    Error store(float value, bool force = false) {
-        return ask({.action = Action::Store, .has_value = true, .value = value, .force = force});
+    Error store(float value) {
+        return ask({.action = Action::Store, .has_value = true, .value = value});
     }
     // Readings every 2 s
     void read(float value, int seconds) {
@@ -176,7 +176,7 @@ static void test_course() {
     CHECK(b.ask(Action::Finish) == Error::PointsMissing);
 
     b.read(7.12f, 6);
-    CHECK(!b.run.has_reading() && !b.run.fits() && b.store(7, true) == Error::NotSteady);
+    CHECK(!b.run.has_reading() && !b.run.fits() && b.store(7) == Error::NotSteady);
     b.read(7.12f, 2);
     CHECK(b.run.has_reading() && near(b.run.reading(), 7.12) && b.run.fits() && b.run.steady_percent() == 0);
     b.read(7.12f, 28);
@@ -194,7 +194,6 @@ static void test_course() {
     // still in the first solution
     b.read(7.02f, 60);
     CHECK(b.run.steady_percent() == 100 && !b.run.fits() && b.store(10) == Error::WrongSolution);
-    CHECK(b.store(10, true) == Error::WrongSolution);
     b.read(9.75f, 10);  // it only settles
     CHECK(b.run.steady_percent() < 100 && b.ask(Action::Store) == Error::NotSteady);
     b.read(9.75f, 60);
@@ -542,9 +541,9 @@ static std::string request(const char* body, Water water = Water::Sea) {
     }
     CHECK(!field);
     char text[96];
-    std::snprintf(text, sizeof(text), "%d points %02x %s value %s%.2f celsius %d %.2f%s", static_cast<int>(r.action), r.points,
+    std::snprintf(text, sizeof(text), "%d points %02x %s value %s%.2f celsius %d %.2f", static_cast<int>(r.action), r.points,
                   r.water == Water::Sea ? "sea" : "fresh", r.has_value ? "" : "none ", static_cast<double>(r.value),
-                  static_cast<int>(r.source), static_cast<double>(r.celsius), r.force ? " force" : "");
+                  static_cast<int>(r.source), static_cast<double>(r.celsius));
     return r.k > 0 ? text + std::string(" k ") + std::to_string(r.k).substr(0, 4) : text;
 }
 
@@ -560,8 +559,8 @@ static void test_requests() {
     CHECK(request(R"({"action":"start","k":0.1})") == "0 points 00 sea value none 0.00 celsius 0 0.00 k 0.10");
     CHECK(request(R"({"action":"start","k":10})") == "0 points 00 sea value none 0.00 celsius 0 0.00 k 10.0");
     CHECK(request(R"({"action":"set","value":10.055,"celsius":0})") == "1 points 00 sea value 10.06 celsius 2 0.00");
-    CHECK(request(R"({"action":"store","value":7,"celsius":21.5,"force":true})") == "2 points 00 sea value 7.00 celsius 2 21.50 force");
-    CHECK(request(R"({"action":"set","celsius":null,"force":false})") == "1 points 00 sea value none 0.00 celsius 1 0.00");
+    CHECK(request(R"({"action":"store","value":7,"celsius":21.5})") == "2 points 00 sea value 7.00 celsius 2 21.50");
+    CHECK(request(R"({"action":"set","celsius":null})") == "1 points 00 sea value none 0.00 celsius 1 0.00");
     CHECK(request(R"({"action":"cancel"})")[0] == '3' && request(R"({"action":"finish"})")[0] == '4');
     CHECK(request(R"({"action":"clear","other":[1,2]})")[0] == '5');
 
@@ -577,8 +576,6 @@ static void test_requests() {
         CHECK(request((std::string(R"({"action":"store","value":)") + v + "}").c_str()) == "value");
     for (const char* v : {"-0.01", "50.01", "\"21\"", "false"})
         CHECK(request((std::string(R"({"action":"set","celsius":)") + v + "}").c_str()) == "celsius");
-    for (const char* v : {"1", "null", "\"yes\""})
-        CHECK(request((std::string(R"({"action":"store","force":)") + v + "}").c_str()) == "force");
 }
 
 int main() {

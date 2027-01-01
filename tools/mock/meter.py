@@ -490,7 +490,7 @@ class Meter(server.Device):
         c = self.cal
         if self.solution_celsius() is None and c.step()["point"] != "dry":
             return "no_temperature"
-        if self.reading() is None or not body.get("force") and self.steady() < 100:
+        if self.reading() is None or self.steady() < 100:
             return "not_steady"
         if not self.fits():
             return "wrong_solution"
@@ -529,7 +529,7 @@ class Meter(server.Device):
         allowed = {"action": lambda v: v in ("start", "set", "store", "cancel", "finish", "clear"),
                    "points": lambda v: isinstance(v, list) and v and set(v) <= names, "water": lambda v: v in ("sea", "fresh"),
                    "k": lambda v: number(v, 0.1, 10), "value": lambda v: number(v, 0, 1e6),
-                   "celsius": lambda v: v is None or number(v, 0, 50), "force": lambda v: isinstance(v, bool)}
+                   "celsius": lambda v: v is None or number(v, 0, 50)}
         wrong = next((k for k, valid in allowed.items() if (k in body or k == "action") and not valid(body.get(k))), None)
         wrong = wrong or (self.start(body) if body["action"] in ("start", "clear") else self.go_on(body))
         if wrong in REFUSED:

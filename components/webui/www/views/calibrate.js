@@ -34,7 +34,7 @@ add({
     'cb.no_fit': 'This value does not fit the solution. Is the probe in the right one?',
     'cb.bottle': 'Value on the bottle', 'cb.bottle_at': 'Value on the bottle at {c} °C', 'cb.now': 'At {c} °C that is {v}.',
     'cb.celsius': 'Temperature of the solution',
-    'cb.store': 'Store', 'cb.force': 'Store without waiting',
+    'cb.store': 'Store',
     // The end
     'cb.done': 'Calibrated', 'cb.back': 'Rinse the probe and put it back into the tank.', 'cb.finish': 'Finish', 'cb.discard': 'Back to the old calibration',
     // What the EZO is doing
@@ -143,12 +143,12 @@ function Point({ s, pro, at }) {
   // the mouse is up could move the button away from under it (texts get longer)
   const pressed = useRef(false);
   const send = () => { if (!pressed.current) run(() => calibrate('set', typed()), true); };
-  const store = force => run(() => calibrate('store', { ...typed(), ...(force && { force }) }));
+  const store = () => run(() => calibrate('store', typed()));
 
   const [shown, of] = ph ? [digits(reading, 2), 'pH'] : reading === null ? ['–', ''] : conductivity(reading);
   const still = steady === 100;
   const says = storing ? 'cs.storing' : !still ? 'cb.wait' : fits ? 'cb.steady' : 'cb.no_fit';
-  return html`<${Step} title=${nameOf(kind, value)} chip=${{ cls: '', text: t('cb.step', { n: at + 1, m: steps.length }) }} onNext=${() => store(false)}>
+  return html`<${Step} title=${nameOf(kind, value)} chip=${{ cls: '', text: t('cb.step', { n: at + 1, m: steps.length }) }} onNext=${store}>
     <p>${t(dry ? 'cb.do.dry' : 'cb.do.' + kind)} ${source === 'sensor' && !dry && t('cb.too')}</p>
     ${!canRestore && at === 0 && html`<p class="small warn">${t('cb.keep')}</p>`}
     ${s.meter.probe.state === 'no_ezo' && html`<p class="small warn">${t('why.no_ezo')}</p>`}
@@ -165,7 +165,6 @@ function Point({ s, pro, at }) {
     ${note || failure && html`<p class="msg err" role="status">${t('cf.' + failure)}</p>`}
     <div class="row end" onPointerDown=${e => { pressed.current = e.target.matches('button:enabled'); }}>
       <button type="button" class="sec" disabled=${busy || storing} onClick=${() => run(() => calibrate('cancel'))}>${t('ui.cancel')}</button>
-      ${pro && html`<button type="button" class="sec" disabled=${busy || storing || reading === null} onClick=${() => store(true)}>${t('cb.force')}</button>`}
       <button type="submit" disabled=${busy || storing || !still}>${t('cb.store')}</button>
     </div>
   </${Step}>`;

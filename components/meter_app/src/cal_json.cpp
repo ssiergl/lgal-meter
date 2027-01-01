@@ -69,8 +69,6 @@ bool parse(const lgal::JsonValue& v, Request* out, const char** field) {
             return false;
         r.source = Request::Celsius::Typed;
     }
-    *field = "force";
-    if (const auto force = v["force"]; force.valid() && !force.get(&r.force)) return false;
     *field = nullptr;
     *out = r;
     return true;

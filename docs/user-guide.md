@@ -264,7 +264,6 @@ enter that in the web UI: both show the same calibration, and you can change fro
   conductivity if the range is wide; the second one needs at least twice the conductivity of the first.
 - **Cell constant K** of a conductivity probe: it is on the probe or in its data sheet, mostly 1.
 - **Temperature of the solution** by hand, when the sensor cannot go into it.
-- **Store without waiting**, when a value never stands quite still. It is less accurate.
 - **Slope and offset** of the pH probe at the end.
 - **Delete calibration**, on the page of the probe. After that its value is only a rough one until it is calibrated
   again.
@@ -472,7 +471,7 @@ offers firmware upload, restart and log.
 | Problem | Possible cause and remedy |
 |---|---|
 | The value does not fit the solution | Is the probe in the right solution, and is the value from the bottle right? Rinse it, there may be some of the last solution left. Try a fresh solution. A worn-out pH probe does not get near enough to the value any more. |
-| The value does not stand still | Wait a little longer, an old probe needs its time. The solution must not warm up or cool down: let it stand in the room for an hour. Do not hold the cup in your hand. |
+| The value does not stand still | Wait a little longer, an old probe needs its time. The solution must not warm up or cool down: let it stand in the room for an hour. Do not hold the cup in your hand. If that does not help, clean the probe or replace it. |
 | The EZO does not take over the value | Try again. If it happens every time, calibrate with three solutions (pro view). |
 | The old calibration is lost | Calibrate again. An old EZO (firmware before 2.10) cannot give its calibration back; the first step says so. |
 

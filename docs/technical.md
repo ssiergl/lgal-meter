@@ -565,7 +565,8 @@ pH 9. One point or three can be chosen as well, and a single one can be repeated
    the solution has to be typed in. A conductivity probe is dried and stays in the air for its first point. In a
    solution there must be no bubbles in it, shaking helps.
 3. The meter waits until the reading stands still: for 30 s the average (7.1) changes by less than 0.01 pH or 0.5 % of
-   the conductivity, and the temperature of the sensor by less than 0.1 °C.
+   the conductivity, and the temperature of the sensor by less than 0.1 °C. Nobody can skip that, not over REST either:
+   with a point that is stored too early the readings drift afterwards (data sheet of the EZO pH).
 4. Compare the value with the bottle and store the point.
 5. The same with the next solution. After the last one the meter rates the pH probe and keeps the date (7.3).
 6. Put the probe back into the water and finish. Until then there are no values of the tank: the state of the probe and
@@ -914,7 +915,7 @@ there:
 |---|---|
 | `{"action": "start"}` | starts with the points for the water of the settings, or for the one in `"water": "fresh"`, or with those in `"points": ["mid", "low", "high"]`. `"k": 10` with an EZO EC: cell constant of another probe, 0.1 to 10 |
 | `{"action": "set", "value": 10.06, "celsius": 20}` | value and temperature of the current solution, one of them is enough. `"celsius": null` goes back to the sensor |
-| `{"action": "store"}` | stores the current point. `value` and `celsius` are possible here too. `"force": true` does not wait until the reading stands still |
+| `{"action": "store"}` | stores the current point. `value` and `celsius` are possible here too |
 | `{"action": "finish"}` | the probe is back in the water |
 | `{"action": "cancel"}` | gives up |
 | `{"action": "clear"}` | deletes the calibration of the EZO |
@@ -1065,7 +1066,7 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 |---|---|
 | View | **Simple** or **Pro**, stored per browser. Pro adds the details, here and on the pages of the core |
 | Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and its limits (7.4) and, if something is wrong, with what to do about it. A small curve of the last 24 hours leads to the history. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes. All that is set for the probe is here as well: the limits of the values that this device has (7.4), and in the card "Settings" (section 8) the water, the temperature of the sensor or a fixed one and, with an EZO pH, the reminder |
-| Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, another temperature than that of the sensor, storing without waiting, slope and offset, deleting the calibration |
+| Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, another temperature than that of the sensor, slope and offset, deleting the calibration |
 | History | The values of the last 24 hours, of 7 or 30 days or of a period of whole days (7.4): one chart for each, with its mean, the range from the lowest to the highest value and its limits, a dot where the probe was calibrated, and the same as a table. Pointing at or tapping one chart shows the values of that moment in all of them. Pro: the events, all or one kind, and the export as CSV |
 | Adjusting | The card of the temperature has a dialog for it (7.5): what the meter shows, and a field for what the reference thermometer shows. Pro: a second point, and by how much the temperature is adjusted |
 | Settings | Only what belongs to the whole device: the cards of the core. In the Doser it is the same, there each pump head has its settings on its own page |

@@ -192,7 +192,7 @@ std::vector<Bytes> cal_seeds() {
             bytes(R"({"action":"start","water":"fresh","k":0.1})"),
             bytes(R"({"action":"store","value":80000,"celsius":21})"),
             bytes(R"({"action":"set","value":10.06,"celsius":21.5})"),
-            bytes(R"({"action":"store","value":7,"celsius":null,"force":true})"),
+            bytes(R"({"action":"store","value":7,"celsius":null})"),
             bytes(R"({"action":"cancel"})"),
             bytes(R"({"action":"finish"})")};
 }

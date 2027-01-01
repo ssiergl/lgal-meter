@@ -45,7 +45,6 @@ struct Request {
     float value = 0;
     Celsius source = Celsius::Unchanged;
     float celsius = 0;
-    bool force = false;  // Store: do not wait until the reading stands still
 };
 
 enum class Error : uint8_t {
