@@ -58,7 +58,7 @@ All notable changes to the LGAL Meter. The format follows
   fresh water) or two. The meter converts the value of the bottle to the temperature of the solution.
 - Calibrating pH step by step, for sea water with pH 7 and 10, for fresh water with 7 and 4. The meter
   waits until the reading stands still, refuses the wrong solution and gives the EZO its old calibration
-  back when it is given up or the power fails (`GET/POST /api/v1/meter/cal`).
+  back when it is given up or the power fails, also after a factory reset (`GET/POST /api/v1/meter/cal`).
 - pH, or conductivity and salinity, from an EZO pH or EZO EC, compensated with the temperature of the
   water. A state says when the EZO is missing or not calibrated or the probe not connected.
 - A fixed temperature for a device without a PT-1000 (`GET/PUT /api/v1/meter/config`).

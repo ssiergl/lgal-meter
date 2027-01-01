@@ -3,11 +3,14 @@
 
 #include "meter/cal.h"
 
+#include <atomic>
+
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lgal/nvs_blob.h"
 #include "lgal/ota.h"
+#include "lgal/settings.h"
 #include "lgal/timesync.h"
 #include "meter/condition.h"
 #include "meter/ezo.h"
@@ -39,6 +42,12 @@ Before s_before;  // these three only for the task
 int s_failed = 0;         // times it could not be given back
 bool s_recorded = false;  // this calibration is among those of condition.h
 
+std::atomic<bool> s_stepping{false};
+struct Stepping {  // in step()
+    Stepping() { s_stepping = true; }
+    ~Stepping() { s_stepping = false; }
+};
+
 uint32_t now_ms() { return xTaskGetTickCount() * portTICK_PERIOD_MS; }
 
 // Changes the run and gives back what it is then
@@ -51,11 +60,26 @@ Run change(F f) {
     return now;
 }
 
+void save_before() {
+    const esp_err_t err = lgal::nvs_blob::save(kNs, kKey, kVersion, s_before);
+    if (err != ESP_OK) ESP_LOGE(TAG, "flash: %s", esp_err_to_name(err));
+}
+
 void set_pending(bool pending) {
     if (s_before.pending == pending) return;
     s_before.pending = pending;
-    const esp_err_t err = lgal::nvs_blob::save(kNs, kKey, kVersion, s_before);
-    if (err != ESP_OK) ESP_LOGE(TAG, "flash: %s", esp_err_to_name(err));
+    save_before();
+}
+
+// A factory reset erases the settings, but the calibration is in the EZO. While that has only some of the new
+// points, the old calibration has to outlast the reset: the start afterwards gives it back. So the task first
+// finishes its step, it takes no other one,
+void before_reset() {
+    while (s_stepping) vTaskDelay(pdMS_TO_TICKS(50));
+}
+// and then the old calibration is stored once more
+void after_erasing() {
+    if (s_before.pending) save_before();
 }
 
 bool read(float celsius, float* value) {
@@ -152,6 +176,7 @@ void init() {
     condition::init();
     if (!lgal::nvs_blob::load(kNs, kKey, kVersion, &s_before)) s_before = {};
     if (s_before.pending) change([](Run& r) { r.resume(); });
+    lgal::settings::set_factory_reset_hook(before_reset, after_erasing);
 }
 
 Error request(const Request& r) {
@@ -178,6 +203,8 @@ bool running() { return status().state() != State::Idle; }
 bool busy() { return status().busy(); }
 
 bool step(Kind kind, float water) {
+    const Stepping stepping;  // first: a factory reset that begins now waits for it, or is seen here
+    if (lgal::settings::resetting()) return false;
     const uint32_t now = now_ms();
     const temperature::Status t = temperature::status();
     const Run run = change([&](Run& r) {

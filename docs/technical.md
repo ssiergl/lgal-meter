@@ -589,9 +589,9 @@ pH 9. One point or three can be chosen as well, and a single one can be repeated
 - **Stored:** afterwards the EZO has to show the value of the solution, within 0.1 pH or 5 %. Otherwise the point has to
   be stored once more.
 - **Giving up:** the EZO gets its old calibration back. The meter keeps it in flash until the new one is complete, so
-  this works after a power cut too. It gives up by itself when nobody goes on for 30 minutes. If all points are stored
-  by then, the new calibration counts. An EZO before firmware 2.10 (2017) does not give its calibration out: there the
-  old one is lost with the first point.
+  this works after a power cut too, and a factory reset does not erase it. It gives up by itself when nobody goes on for
+  30 minutes. If all points are stored by then, the new calibration counts. An EZO before firmware 2.10 (2017) does not
+  give its calibration out: there the old one is lost with the first point.
 
 **Commands of the EZO** (driver `meter/ezo.h`):
 

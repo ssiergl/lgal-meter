@@ -16,6 +16,7 @@
 #include "flash_sim.h"
 #include "freertos/task.h"
 #include "lgal/ota.h"
+#include "lgal/settings.h"
 #include "lgal/supply.h"
 #include "lgal/timesync.h"
 #include "meter/cal.h"
@@ -242,6 +243,9 @@ static meter::config::Config g_config;
 static Variant g_variant = Variant::Unknown;
 static lgal::timesync::Status g_time{};
 static bool g_updating = false;
+static bool g_resetting = false;  // to the factory state
+static void (*g_before_reset)() = nullptr;
+static void (*g_after_erasing)() = nullptr;
 static std::string g_history;  // "calibration:good restored: "
 
 namespace meter {
@@ -255,6 +259,11 @@ lgal::timesync::Status lgal::timesync::status() { return g_time; }
 const char* lgal::timesync::timezone() { return "CET-1CEST,M3.5.0,M10.5.0/3"; }
 lgal::supply::State lgal::supply::state() { return State::Low; }
 bool lgal::ota::in_progress() { return g_updating; }
+bool lgal::settings::resetting() { return g_resetting; }
+void lgal::settings::set_factory_reset_hook(void (*prepare)(), void (*keep)()) {
+    g_before_reset = prepare;
+    g_after_erasing = keep;
+}
 
 BaseType_t xTaskCreate(TaskFunction_t fn, const char*, uint32_t, void*, int, void*) {
     g_task = fn;
@@ -480,6 +489,13 @@ static void in_the_tank() {
     ph.power_on();
     sensor(25);
 }
+// As in the core, up to the restart
+static void factory_reset() {
+    g_resetting = true;
+    g_before_reset();
+    flashsim::g_flash.clear();
+    g_after_erasing();
+}
 // The probe and the sensor, into another solution
 static void dip(double solution, float celsius) {
     ezosim::g_ezo.probe.dip(solution, static_cast<double>(celsius));
@@ -666,6 +682,36 @@ static void test_calibrating() {
              CHECK(status().ezo.kind == Kind::Ec);
          }},
     });
+
+    // a factory reset erases the flash. With half a calibration in the EZO the old one outlasts it
+    in_the_tank();
+    play({
+        {20, [&] {
+             factory_reset();
+             CHECK(flashsim::g_flash.empty());
+             g_resetting = false;
+             CHECK(start_cal(0) == Error::None);
+         }},
+        {8, [&] { dip(7, 25); }},
+        {90, [&] { CHECK(store(7) == Error::None); }},
+        {8, [&] {
+             CHECK(is(CalState::Waiting) && ph.points == 1);
+             dip(10, 25);
+         }},
+        {90, [&] {
+             CHECK(store(10) == Error::None);
+             factory_reset();
+             CHECK(flashsim::g_flash.size() == 1 && pending());
+         }},
+        {8, [&] { CHECK(is(CalState::Storing) && ph.points == 1); }},  // nothing more happens until the restart
+    });
+    g_resetting = false;
+    dip(8.2, 25);
+    CHECK(start() && is(CalState::Restoring, Failure::Interrupted));
+    play({{45, [&] {
+               CHECK(is(CalState::Idle, Failure::Interrupted) && !pending());
+               CHECK(shows(State::Ok, 8.29) && status().points == 2);
+           }}});
 
     // old firmware: it cannot be given back. The circuit refuses the point above pH 7 alone, although
     // this probe is so good that it nearly shows 10. The temperature sensor fails.

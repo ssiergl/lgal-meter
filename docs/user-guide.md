@@ -240,7 +240,8 @@ Good to know:
 - **Going away is fine:** the device remembers how far it is. Open the page again later or on another device and press
   **Continue**. If nobody does for 30 minutes, the device gives up by itself and the old calibration counts again. When
   all solutions were already stored, the new one counts.
-- **Cancel** is always possible, the probe then gets its old calibration back. The same happens after a power cut.
+- **Cancel** is always possible, the probe then gets its old calibration back. The same happens after a power cut or a
+  restart.
 - **A wrong solution is refused:** a value that does not fit is not stored.
 
 ### 7.2 At the device
@@ -404,9 +405,9 @@ Settings → **Maintenance**:
 - **Upload a firmware file:** a `.bin` file matching the module of the device.
 - No update starts during a calibration, and no calibration during an update. If the new firmware does not start
   cleanly, the device **returns to the old version by itself**; the maintenance page then shows a hint.
-- **Restart** and **factory reset** (with the admin password entered again). A restart gives up a calibration that is
-  running. A factory reset also deletes the history. It leaves the probe calibrated, only the dates of the calibrations
-  are gone. Finish or cancel a calibration before it, otherwise the old one does not come back.
+- **Restart** and **factory reset** (with the admin password entered again). Both give up a calibration that is
+  running, the probe then gets its old one back. A factory reset also deletes the history. It leaves the probe
+  calibrated, only the dates of the calibrations are gone.
 - Licenses of the firmware and the included third-party software.
 
 ## 12. Setup button and status LED
