@@ -484,8 +484,9 @@ openings differ.
   one a device is, together with its secret. Its names follow from that (7.7), and which EZO belongs to it (7.1).
   Updates and the factory reset leave it alone.
 - **Changing it later:** the same command with the other variant, there is no need to flash anything. The settings
-  stay, with the same manufacturer master the passwords too. The host name changes, and Home Assistant takes the meter
-  for a new device: the old one can be deleted there.
+  stay, with the same manufacturer master the passwords too. The host name changes. Over MQTT, Home Assistant then takes
+  the meter for a new device, and the old one can be deleted there. The integration keeps the device and takes over its
+  new name.
 - From pH to conductivity: swap EZO and probe, store the new variant, calibrate. A temperature device can be
   extended to a pH or conductivity device by soldering in the parts and taking out the cover of the PROBE opening.
 
