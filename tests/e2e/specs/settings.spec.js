@@ -121,3 +121,11 @@ test('the settings page has only what belongs to the device', async ({ page }) =
   await expect(card(page, 'Limits')).toHaveCount(0);
   await expect(page.locator('main').getByText('Reminder to calibrate')).toHaveCount(0);
 });
+
+test('the colours of the light are those a meter shows', async ({ page }) => {
+  await open(page, '#/settings');
+  const c = card(page, 'Status LED');
+  await c.getByText('What the colours mean').click();
+  await expect(c.locator('.led-legend')).toContainText('Magenta pulsing – a calibration is running');
+  await expect(c.locator('.led-legend')).not.toContainText('Blue');
+});

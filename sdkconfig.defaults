@@ -14,6 +14,8 @@ CONFIG_IDF_TARGET="esp32s3"
 CONFIG_LGAL_DEVICE_TYPE="meter"
 CONFIG_LGAL_DEVICE_KINDS="ph=pH,ec=EC,temp=Temp"
 CONFIG_LGAL_PRODUCT_NAME="LG Aquatic Life Meter"
+# The light has no state for a meter at work, it measures all the time: the settings do not explain one
+CONFIG_LGAL_LED_ACTIVE_NAME=""
 # Folder of the pages the meter adds to the web UI of the core
 CONFIG_LGAL_WEB_UI_DIR="components/webui/www"
 
