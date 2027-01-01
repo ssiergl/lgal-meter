@@ -152,13 +152,11 @@ test.describe('LGAL Meter EC', () => {
     await expect(dialog(page).locator('.big')).toHaveText('0.0 µS/cm');
     await expect(dialog(page).locator('input')).toHaveCount(0);
     await store(page, 'Dry in the air');
-    // the bottle has the value for 25 °C, the solution has 22 °C
+    // the bottle has the value for 25 °C, the solution has 22 °C: the device converts it
     const bottle = page.getByLabel('Value on the bottle at 25 °C');
     await expect(bottle).toHaveValue('53.0');
-    await expect(page.getByText('At 22 °C that is 49.9 mS/cm.')).toBeVisible();
     await bottle.fill('50');
     await bottle.blur();
-    await expect(page.getByText('At 22 °C that is 47.1 mS/cm.')).toBeVisible();
     await store(page, 'Solution 50 mS/cm');
     await expect(chip(page, 'Calibrated')).toHaveText('calibrated');
     await button(page, 'Finish').click();

@@ -32,7 +32,7 @@ add({
     'cb.too': 'The temperature sensor belongs there as well.',
     'cb.wait': 'Waiting until the value stands still …', 'cb.steady': 'The value stands still.',
     'cb.no_fit': 'This value does not fit the solution. Is the probe in the right one?',
-    'cb.bottle': 'Value on the bottle', 'cb.bottle_at': 'Value on the bottle at {c} °C', 'cb.now': 'At {c} °C that is {v}.',
+    'cb.bottle': 'Value on the bottle', 'cb.bottle_at': 'Value on the bottle at {c} °C',
     'cb.celsius': 'Temperature of the solution',
     'cb.store': 'Store',
     // The end
@@ -124,7 +124,7 @@ function Point({ s, pro, at }) {
   const { state, failure } = s.cal, storing = state === 'storing';
   const last = useRef(s.cal);
   if (!storing) last.current = s.cal;  // the EZO takes over what stands there now
-  const { kind, steps, can_restore: canRestore, expected, reading, steady, fits, solution: { celsius, source } } = last.current;
+  const { kind, steps, can_restore: canRestore, reading, steady, fits, solution: { celsius, source } } = last.current;
   const { value } = steps[at], dry = value === null, ph = kind === 'ph';
   const [scale] = useState(value >= 10000 && !ph ? 1000 : 1);
   const unit = ph ? 'pH' : scale === 1 ? 'µS/cm' : 'mS/cm';
@@ -157,8 +157,7 @@ function Point({ s, pro, at }) {
       <p role="status" class=${'small ' + (still && !fits ? 'warn' : 'mut')}>${t(says)}</p></div>
     ${!dry && html`<div class="row typed" onInput=${() => { pressed.current = false; }} onChange=${send}>
       <div class="field"><label for="cal-value">${celsius === null && ph ? t('cb.bottle') : t('cb.bottle_at', { c: ph ? digits(celsius, 0) : 25 })}</label>
-        <${Amount} id="cal-value" value=${bottle} unit=${unit} onInput=${setBottle}/>
-        ${!ph && expected !== null && celsius !== null && html`<span class="small mut">${t('cb.now', { c: digits(celsius, 0, 1), v: conductivity(expected).join(' ') })}</span>`}</div>
+        <${Amount} id="cal-value" value=${bottle} unit=${unit} onInput=${setBottle}/></div>
       ${asks && html`<div class="field"><label for="cal-celsius">${t('cb.celsius')}</label>
         <${Amount} id="cal-celsius" value=${degrees} unit="°C" placeholder=${source === 'sensor' ? digits(celsius, 1) : ''} onInput=${setDegrees}/></div>`}
     </div>`}

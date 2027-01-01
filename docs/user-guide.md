@@ -256,7 +256,7 @@ enter that in the web UI: both show the same calibration, and you can change fro
 - The first step is the **dry probe in the air**. Dab it dry, also inside, there must be no drops left.
 - In the solution, shake the probe a little so that **no air bubbles** stay in it.
 - Enter the value for **25 °C**, the one that a conductivity solution is named after. The device converts it to the
-  temperature of the solution and shows what it has now.
+  temperature of the solution.
 
 ### 7.4 In the pro view
 
