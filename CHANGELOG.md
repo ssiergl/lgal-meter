@@ -11,6 +11,8 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- Watchdog for measuring: if the task of the probe or of the temperature hangs for 10 seconds, the meter restarts
+  instead of showing its last value for ever.
 - [User guide](docs/user-guide.md): setup, calibrating, looking after the probe, limits and history, the display,
   settings, and what to do when something does not work.
 - Display: pH, or salinity or conductivity, the temperature, a curve of the last 24 hours and the state of the meter,

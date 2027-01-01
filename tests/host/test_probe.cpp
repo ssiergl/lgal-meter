@@ -276,6 +276,7 @@ static void play(std::vector<Step> steps) {
     g_steps = std::move(steps);
     g_next = 0;
     g_next_at = ezosim::g_now + g_steps[0].seconds * 1000;
+    ezosim::g_alive = ezosim::g_now;
     try {
         g_task(nullptr);
     } catch (const ScriptIsOver&) {
@@ -945,6 +946,7 @@ int main() {
     test_task();
     test_calibrating();
     test_calibrating_ec();
+    CHECK(ezosim::g_watched && ezosim::g_silence < 6000);  // the watchdog waits for 10 s
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

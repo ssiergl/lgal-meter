@@ -4,6 +4,7 @@
 #include "meter/probe.h"
 
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "meter/cal.h"
@@ -60,7 +61,9 @@ void task(void*) {
     Compensation compensation;
     Status now;
     bool connected = false, calibrating = false;
+    esp_task_wdt_add(nullptr);  // if it hangs, a restart is better than a value that stays as it is
     for (;;) {
+        esp_task_wdt_reset();
         const TickType_t begin = xTaskGetTickCount();
         const bool before = calibrating;
         calibrating = cal::running();

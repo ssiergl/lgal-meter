@@ -753,6 +753,9 @@ In the meter:
 - **Start:** its steps are those of every LGAL device (`lgal/start.h` in the core), `main/main.cpp` puts those of the
   meter in between. A part that does not start is only missing and the meter measures without it: LAN or Wi-Fi, clock
   module, web server.
+- **Watchdog:** the tasks of the probe and of the temperature are under the task watchdog, like the idle tasks of both
+  cores. If one of them hangs for 10 s, the meter writes a crash report and restarts. Otherwise it would show its last
+  value for ever, and no alarm would come.
 - **Emergency mode:** a device that crashes again and again hardly measures. After three crashes in a row, each less
   than 10 minutes after the start, the meter starts without the network and all that belongs to it (LAN, Wi-Fi, web
   server, MQTT, updates) and goes on measuring. After an hour it restarts with the network, at once when the button is

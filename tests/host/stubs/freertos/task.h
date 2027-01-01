@@ -6,6 +6,7 @@
 // tick is 1 ms
 #include "freertos/FreeRTOS.h"
 typedef void (*TaskFunction_t)(void*);
+typedef struct tskTaskControlBlock* TaskHandle_t;
 BaseType_t xTaskCreate(TaskFunction_t fn, const char* name, uint32_t stack, void* arg, int priority, void* handle);
 void vTaskDelay(TickType_t ticks);
 TickType_t xTaskGetTickCount();

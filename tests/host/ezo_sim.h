@@ -5,7 +5,7 @@
 // Simulated EZO circuit on the UART, after the data sheets of the EZO pH (V 6.2, and that of the
 // first firmware) and the EZO EC (V 5.4), on calibrating also of the EZO Complete EC (V 1.3). It has
 // its own baud rate: with the wrong one both sides only hear noise. Its functions stand in for the
-// UART driver: to be included by one source file of a test program.
+// UART driver, and for those of the task watchdog: to be included by one source file of a test program.
 //
 // It shows `value` as it is, or with `probe.connected` what a probe with its errors gives in a
 // solution, through the calibration that was stored.
@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "driver/uart.h"
+#include "esp_task_wdt.h"
 
 namespace ezosim {
 
@@ -383,7 +384,22 @@ inline int g_disturbed = 0;              // one byte of so many is received wron
 inline uint32_t g_random = 1;
 inline int g_wrong_bit = -1;             // counted from here, this one is received wrong, -1 = none
 
+// The task watchdog
+inline bool g_watched = false;  // the task has asked for it
+inline double g_alive = 0;      // when it was told the last time that the task is alive
+inline double g_silence = 0;    // the longest time in between
+
 }  // namespace ezosim
+
+esp_err_t esp_task_wdt_add(TaskHandle_t) {
+    ezosim::g_watched = true;
+    return ESP_OK;
+}
+esp_err_t esp_task_wdt_reset() {
+    ezosim::g_silence = std::fmax(ezosim::g_silence, ezosim::g_now - ezosim::g_alive);
+    ezosim::g_alive = ezosim::g_now;
+    return ESP_OK;
+}
 
 esp_err_t uart_set_baudrate(uart_port_t, uint32_t baud) {
     ezosim::g_baud = baud;

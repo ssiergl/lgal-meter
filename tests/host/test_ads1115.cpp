@@ -4,9 +4,11 @@
 // Host test of the A/D converter driver (components/meter_hal/src/ads1115.cpp) and of the task that
 // measures the temperature (components/meter_app/src/temperature.cpp), against a simulated ADS1115
 // in the circuit of the board. Registers and times from the data sheet, SBAS444E.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
+#include "esp_task_wdt.h"
 #include "freertos/task.h"
 #include "lgal/i2c_bus.h"
 #include "meter/adjust.h"
@@ -68,6 +70,8 @@ static i2c_master_dev_t g_chip;
 static bool g_restart = false;  // the chip loses its supply for a moment during the next conversion
 static int g_refused = 0;       // transfers to a missing chip: ESP-IDF logs each of them
 static uint32_t g_now = 0, g_end = UINT32_MAX;
+static bool g_watched = false;                 // by the task watchdog
+static uint32_t g_alive = 0, g_silence = 0;    // when it was told the last time, and the longest time in between
 static TaskFunction_t g_task = nullptr;
 static config::Config g_config;
 static Variant g_variant = Variant::Unknown;
@@ -114,6 +118,16 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t dev, const uint8_t
 BaseType_t xTaskCreate(TaskFunction_t fn, const char*, uint32_t, void*, int, void*) {
     g_task = fn;
     return pdPASS;
+}
+
+esp_err_t esp_task_wdt_add(TaskHandle_t) {
+    g_watched = true;
+    return ESP_OK;
+}
+esp_err_t esp_task_wdt_reset() {
+    g_silence = std::max(g_silence, g_now - g_alive);
+    g_alive = g_now;
+    return ESP_OK;
 }
 
 void vTaskDelay(TickType_t ticks) {
@@ -169,6 +183,7 @@ static void test_driver() {
 // Lets the task run on for this time
 static void run(uint32_t ms) {
     g_end = g_now + ms;
+    g_alive = g_now;
     try {
         g_task(nullptr);
     } catch (const TimeIsUp&) {
@@ -225,6 +240,7 @@ static void test_task() {
     g_variant = Variant::Temp;  // there the sensor is all it has
     run(1500);
     CHECK(temperature::status().state == State::NoSensor);
+    CHECK(g_watched && g_silence < 3000);  // the watchdog waits for 10 s
 }
 
 int main() {

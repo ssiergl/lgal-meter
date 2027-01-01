@@ -4,6 +4,7 @@
 #include "meter/temperature.h"
 
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lgal/i2c_bus.h"
@@ -43,7 +44,9 @@ void publish(State state, float ohm) {
 void task(void*) {
     Filter filter;
     bool answers = false;
+    esp_task_wdt_add(nullptr);  // as in probe.cpp
     for (;;) {
+        esp_task_wdt_reset();
         if (!config::uses_sensor(config::get(), variant())) {
             filter = {};
             publish(State::Off, pt1000::kUnknown);

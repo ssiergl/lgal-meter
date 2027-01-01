@@ -10,6 +10,7 @@
 
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -32,6 +33,7 @@ LineReader s_lines;
 char s_answer[kMaxLine + 1];  // values of the last answer
 
 const char* next_line(TickType_t until) {
+    esp_task_wdt_reset();  // one wait is 3 s at most, but a calibration has many of them
     for (;;) {
         const auto left = static_cast<int32_t>(until - xTaskGetTickCount());
         uint8_t c = 0;

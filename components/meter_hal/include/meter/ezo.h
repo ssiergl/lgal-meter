@@ -3,7 +3,7 @@
 
 #pragma once
 // EZO pH or EZO EC of Atlas Scientific on a UART (docs/technical.md 6.2, 7.1). All calls from one
-// task only, they wait for the circuit. Errors:
+// task only, they wait for the circuit. That task is under the task watchdog. Errors:
 //   ESP_ERR_TIMEOUT           it does not answer
 //   ESP_ERR_NOT_SUPPORTED     it does not know the command or refuses it
 //   ESP_ERR_INVALID_STATE     it has restarted meanwhile
