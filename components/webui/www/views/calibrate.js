@@ -120,7 +120,7 @@ function Start({ s, pro, onClose }) {
 }
 
 // One point: the probe is in its solution, or dry in the air
-function Point({ s, pro, at }) {
+function Point({ s, at }) {
   const { state, failure } = s.cal, storing = state === 'storing';
   const last = useRef(s.cal);
   if (!storing) last.current = s.cal;  // the EZO takes over what stands there now
@@ -131,9 +131,9 @@ function Point({ s, pro, at }) {
   const [bottle, setBottle] = useState(ph ? digits(value, 2) : digits(value / scale, scale === 1 ? 0 : 1, 2));
   const [degrees, setDegrees] = useState(source === 'typed' ? digits(celsius, 0, 2) : '');
   const { busy, run, note } = useRequests();
-  const asks = !dry && (pro || source !== 'sensor');  // for the temperature: with a sensor in the solution there is no need to
+  const asks = !dry && source !== 'sensor';  // for the temperature
 
-  // What was typed in. Without a temperature the one of the sensor counts
+  // What was typed in
   const typed = () => {
     const c = degrees.trim() ? parseNum(degrees) : null;
     if (Number.isNaN(c)) throw new Error(t('ce.celsius'));
@@ -159,7 +159,7 @@ function Point({ s, pro, at }) {
       <div class="field"><label for="cal-value">${celsius === null && ph ? t('cb.bottle') : t('cb.bottle_at', { c: ph ? digits(celsius, 0) : 25 })}</label>
         <${Amount} id="cal-value" value=${bottle} unit=${unit} onInput=${setBottle}/></div>
       ${asks && html`<div class="field"><label for="cal-celsius">${t('cb.celsius')}</label>
-        <${Amount} id="cal-celsius" value=${degrees} unit="°C" placeholder=${source === 'sensor' ? digits(celsius, 1) : ''} onInput=${setDegrees}/></div>`}
+        <${Amount} id="cal-celsius" value=${degrees} unit="°C" onInput=${setDegrees}/></div>`}
     </div>`}
     ${note || failure && html`<p class="msg err" role="status">${t('cf.' + failure)}</p>`}
     <div class="row end" onPointerDown=${e => { pressed.current = e.target.matches('button:enabled'); }}>
@@ -205,7 +205,7 @@ function Now({ s, pro, onClose }) {
   if (state === 'done') return html`<${Done} s=${s} pro=${pro}/>`;
   if (state !== 'waiting' && state !== 'storing') return html`<${Working} s=${s}/>`;
   const at = steps.findIndex(step => !step.stored);
-  return html`<${Point} key=${at} s=${s} pro=${pro} at=${at}/>`;
+  return html`<${Point} key=${at} s=${s} at=${at}/>`;
 }
 
 // A calibration that is running goes on when the dialog is closed, and the page has a button that leads back to it

@@ -104,7 +104,7 @@ class Calibration:
         self.kind, self.k, self.failure = kind, k, None
         self.steps = [{"point": p, "value": None if p == "dry" else POINTS[kind][p][water == "fresh"], "stored": False} for p in points]
         self.at = 0
-        self.typed = None         # temperature of the solution, None: the sensor is in it
+        self.typed = None         # temperature of the solution, only counts without a sensor
         self.can_restore = False  # the EZO can get back what it had
         self.changed = False      # and it has to
         self.go(state)
@@ -317,10 +317,8 @@ class Meter(server.Device):
     # --- calibrating ---
 
     def solution_celsius(self):
-        """Temperature of the solution: typed in, from the sensor, or None"""
-        if self.cal.typed is not None:
-            return self.cal.typed
-        return self.celsius() if self.sensor_state() == "ok" else None
+        """Temperature of the solution: from the sensor, without one as it was typed in, or None"""
+        return self.celsius() if self.sensor_state() == "ok" else self.cal.typed
 
     def expected(self):
         """What the solution has at its temperature, None for the dry probe"""
@@ -365,7 +363,7 @@ class Meter(server.Device):
         return {**head, "kind": c.kind, "can_restore": c.can_restore, "steps": c.steps, "step": c.at if waiting else None,
                 "expected": self.expected() if waiting else None, "reading": reading, "steady": self.steady() if waiting else None,
                 "fits": self.fits() if waiting and reading is not None else None,
-                "solution": {"celsius": celsius, "source": None if celsius is None else "sensor" if c.typed is None else "typed"}}
+                "solution": {"celsius": celsius, "source": None if celsius is None else "sensor" if self.sensor_state() == "ok" else "typed"}}
 
     def to_tank(self, **news):
         """The probe is back in its water. Like the firmware the meter still has what was before, until it has asked

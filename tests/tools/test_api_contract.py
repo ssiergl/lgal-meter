@@ -242,7 +242,10 @@ def test_calibrating_ph(calibrating):
     assert [(s["point"], s["value"], s["stored"]) for s in first["steps"]] == [("mid", 7, False), ("low", 4, False)]
     assert (first["step"], first["expected"], first["solution"]) == (0, 7, {"celsius": 22, "source": "sensor"})
     assert (cal("store"), cal("finish"), cal("set", value=9)) == ("not_steady", "points_missing", "value")
-    assert (cal("set", value=7.02, celsius=20), cal.until("waiting", 100)["solution"]) == (200, {"celsius": 20, "source": "typed"})
+    assert (cal("set", value=7.02, celsius=20), cal.until("waiting", 100)["solution"]) == (200, {"celsius": 22, "source": "sensor"})
+    client.json("POST", "/mock/meter", {"temperature": "no_sensor"})
+    assert cal.until("waiting", 100)["solution"] == {"celsius": 20, "source": "typed"}
+    assert (cal("set", celsius=None), cal("store"), cal("set", celsius=20)) == (200, "no_temperature", 200)
     assert cal("store") == 200
     # still in the first solution
     client.json("POST", "/mock/meter", {"solution": 7.02})

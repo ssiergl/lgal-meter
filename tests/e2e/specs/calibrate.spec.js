@@ -155,6 +155,7 @@ test.describe('LGAL Meter EC', () => {
     // the bottle has the value for 25 °C, the solution has 22 °C: the device converts it
     const bottle = page.getByLabel('Value on the bottle at 25 °C');
     await expect(bottle).toHaveValue('53.0');
+    await expect(page.getByLabel('Temperature of the solution')).toHaveCount(0);  // it is that of the sensor
     await bottle.fill('50');
     await bottle.blur();
     await store(page, 'Solution 50 mS/cm');
@@ -228,6 +229,22 @@ test.describe('refused', () => {
       await store(page, 'Solution pH 10');
       await expect(card(page, 'Calibrated').locator('p').last()).toHaveText('Rinse the probe and put it back into the tank.');
     });
+
+    test('as soon as there is a sensor it counts', async ({ page }) => {
+      await choices(page, { pro: true });
+      await button(page, 'Start').click();
+      const celsius = page.getByLabel('Temperature of the solution');
+      await celsius.fill('19');
+      await celsius.blur();
+      await expect(dialog(page).locator('.big')).toHaveText(/ pH · 19\.0 °C$/);
+      // an empty field is no temperature any more
+      await celsius.fill('');
+      await celsius.blur();
+      await expect(dialog(page).locator('.big')).toHaveText(/ pH$/);
+      await change(page, { temperature: 'ok' });
+      await expect(dialog(page).locator('.big')).toHaveText(/ pH · 22\.0 °C$/);
+      await expect(celsius).toHaveCount(0);
+    });
   });
 });
 
@@ -257,20 +274,6 @@ test('Enter stores a value only after it has arrived', async ({ page }) => {
   await bottle.press('Enter');
   await expect(chip(page, 'Solution pH 10')).toBeVisible();
   await expect(error(page)).toHaveCount(0);
-});
-
-test('the pro view can use another temperature than that of the sensor', async ({ page }) => {
-  await choices(page, { pro: true });
-  await button(page, 'Start').click();
-  const celsius = page.getByLabel('Temperature of the solution');
-  await expect(celsius).toHaveAttribute('placeholder', '22.0');
-  await celsius.fill('19');
-  await celsius.blur();
-  await expect(page.getByLabel('Value on the bottle at 19 °C')).toBeVisible();
-  // an empty field goes back to the sensor
-  await celsius.fill('');
-  await celsius.blur();
-  await expect(page.getByLabel('Value on the bottle at 22 °C')).toBeVisible();
 });
 
 test.describe('while the value is still moving', () => {

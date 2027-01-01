@@ -254,7 +254,7 @@ float Run::band() const {
 
 int Run::steady_percent() const {
     uint32_t ms = steady_.ms();
-    if (!typed_ && !dry() && steady_celsius_.ms() < ms) ms = steady_celsius_.ms();
+    if (sensor_ && !dry() && steady_celsius_.ms() < ms) ms = steady_celsius_.ms();
     return ms >= kSteadyMs ? 100 : static_cast<int>(ms * 100 / kSteadyMs);
 }
 

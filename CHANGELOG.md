@@ -52,8 +52,7 @@ not run on a device yet.
   A simple and a pro view, for computer and phone. Settings and maintenance are those of every LGAL device.
 - Calibrating step by step in a dialog: which solutions are needed, how still the reading stands,
   when a value can be stored and how good the probe is afterwards. It goes on after a reload, and the old calibration
-  comes back when it is given up. In the pro view with one to three solutions, the cell constant and a temperature of
-  one's own.
+  comes back when it is given up. In the pro view with one to three solutions and the cell constant.
 - Condition of the probe, with what to do about it and when it was calibrated, in the pro view also
   slope, offset or cell constant and the last calibrations.
 - Settings of the probe on its page: water of the tank, temperature from the sensor or a fixed one,

@@ -214,7 +214,9 @@ once is enough, until the probe, its cable or the EZO circuit in the device is c
   months only, as it takes up carbon dioxide from the air. Slightly different solutions such as pH 9 work too, what
   counts is the value you enter.
 - **Distilled water** to rinse the probe before every solution, and a soft paper towel to dab it dry.
-- **The temperature sensor** goes into the solution together with the probe. Without one you need a thermometer.
+- **The temperature sensor** goes into the solution together with the probe. Without one you need a thermometer, and
+  the dialog asks for the temperature of the solution. If the sensor cannot go into the solution, unplug it for the
+  calibration.
 
 ### 7.1 Step by step
 
@@ -263,7 +265,6 @@ enter that in the web UI: both show the same calibration, and you can change fro
 - **Points:** one to three solutions. Three for pH if your water is sometimes above and sometimes below pH 7. Two for
   conductivity if the range is wide; the second one needs at least twice the conductivity of the first.
 - **Cell constant K** of a conductivity probe: it is on the probe or in its data sheet, mostly 1.
-- **Temperature of the solution** by hand, when the sensor cannot go into it.
 - **Slope and offset** of the pH probe at the end.
 - **Delete calibration**, on the page of the probe. After that its value is only a rough one until it is calibrated
   again.

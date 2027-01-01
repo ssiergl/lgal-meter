@@ -212,10 +212,13 @@ static void test_temperature() {
     Bench b = Bench::waiting();
     b.has_sensor = false;
     b.read(7.1f, 60);
-    CHECK(!b.run.has_celsius() && near(b.run.compensation(), 25) && b.store(7) == Error::NoTemperature);
+    // only the reading has to stand still, then the temperature has to be typed in
+    CHECK(!b.run.has_celsius() && near(b.run.compensation(), 25) && b.run.steady_percent() == 100);
+    CHECK(b.store(7) == Error::NoTemperature);
     CHECK(b.ask({.action = Action::Set, .source = Celsius::Typed, .celsius = 19.5f}) == Error::None);
     CHECK(b.run.has_celsius() && b.run.typed() && near(b.run.celsius(), 19.5) && near(b.run.compensation(), 19.5));
-    CHECK(b.store(7) == Error::None);  // only the reading has to stand still
+    CHECK(b.ask({.action = Action::Set, .source = Celsius::None}) == Error::None && !b.run.has_celsius());
+    CHECK(b.ask({.action = Action::Store, .source = Celsius::Typed, .celsius = 19.5f}) == Error::None);
     b.run.stored(true);
     CHECK(near(b.run.compensation(), 19.5));  // the next solution usually has the same
 
@@ -228,14 +231,15 @@ static void test_temperature() {
     CHECK(near(b.run.celsius(), 24.22) && !b.run.typed() && b.run.steady_percent() < 50 && b.store(7) == Error::NotSteady);
     b.read(7.1f, 32);
     CHECK(b.run.steady_percent() == 100);
-    // typed in all the same, because the sensor is somewhere else, and back
+    // as long as it is there nothing else counts
     CHECK(b.ask({.action = Action::Set, .source = Celsius::Typed, .celsius = 22}) == Error::None);
-    b.read(7.1f, 2);
-    CHECK(near(b.run.celsius(), 22));
-    CHECK(b.ask({.action = Action::Set, .source = Celsius::Sensor}) == Error::None && near(b.run.celsius(), 24.22));
+    CHECK(near(b.run.celsius(), 24.22) && !b.run.typed());
     b.has_sensor = false;  // it fails
     b.read(7.1f, 2);
-    CHECK(!b.run.has_celsius() && b.store(7) == Error::NoTemperature);
+    CHECK(near(b.run.celsius(), 22) && b.run.typed() && b.run.steady_percent() == 100);
+    b.has_sensor = true;
+    b.read(7.1f, 2);
+    CHECK(near(b.run.celsius(), 24.22) && !b.run.typed());
 }
 
 static void test_solutions() {

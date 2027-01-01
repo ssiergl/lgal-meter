@@ -39,8 +39,8 @@ struct Request {
     uint8_t points = 0;
     Water water = Water::Sea;
     float k = 0;  // cell constant of the conductivity probe, 0: as it is
-    // Set, Store: what the bottle says, and the temperature of the solution when no sensor is in it
-    enum class Celsius : uint8_t { Unchanged, Sensor, Typed };
+    // Set, Store: what the bottle says, and the temperature of the solution for when there is no sensor
+    enum class Celsius : uint8_t { Unchanged, None, Typed };
     bool has_value = false;
     float value = 0;
     Celsius source = Celsius::Unchanged;
@@ -124,7 +124,7 @@ public:
     void cleared(bool ok);
     void add(float reading, uint32_t now_ms);
     void no_reading();
-    // The temperature sensor. It only counts when the user has not typed in a temperature
+    // The temperature sensor. Only without it a temperature that the user has typed in counts
     void sensor(bool valid, float celsius, uint32_t now_ms);
     void tick(uint32_t now_ms);  // gives up when nobody goes on
 
@@ -149,9 +149,9 @@ public:
     bool fits() const { return has_reading() && fits(reading()); }
     bool fits(float reading) const;  // can it be one of the current solution?
     int steady_percent() const;      // 100: it stands still
-    bool has_celsius() const { return typed_ || sensor_; }
-    bool typed() const { return typed_; }
-    float celsius() const { return typed_ ? typed_celsius_ : sensor_celsius_; }
+    bool has_celsius() const { return sensor_ || typed_; }
+    bool typed() const { return typed_ && !sensor_; }
+    float celsius() const { return sensor_ ? sensor_celsius_ : typed_celsius_; }
 
     // The temperature that the EZO works with. An EZO EC has to calibrate without compensation.
     float compensation() const { return has_celsius() && kind_ != Kind::Ec ? celsius() : 25; }

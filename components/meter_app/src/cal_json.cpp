@@ -63,7 +63,7 @@ bool parse(const lgal::JsonValue& v, Request* out, const char** field) {
     }
     *field = "celsius";
     if (const auto celsius = v["celsius"]; celsius.is_null()) {
-        r.source = Request::Celsius::Sensor;
+        r.source = Request::Celsius::None;
     } else if (celsius.valid()) {
         if (!parse_number(celsius, &r.celsius) || r.celsius < config::kMinCelsius || r.celsius > config::kMaxCelsius)
             return false;
