@@ -20,8 +20,6 @@ reports to its web UI, to Home Assistant and later to the
 - **LGAL Meter EC:** conductivity / salinity and temperature, with an EZO EC
 - **LGAL Meter Temp:** temperature only, without an EZO and with fewer parts
 
-<p align="center"><img src="hardware/m1v1/enclosure/v1.0/enclosure_v1.0.png" width="70%" alt="Enclosure of the LGAL Meter with the lid off"></p>
-
 <h3 align="center">Dashboard – Desktop</h3>
 <p align="center">
   <picture>
@@ -32,9 +30,6 @@ reports to its web UI, to Home Assistant and later to the
 
 <h3 align="center">Dashboard – Mobile</h3>
 <p align="center"><img src="docs/images/en/probe-phone.png" width="300" alt="The same page on a phone"></p>
-
-<h3 align="center">Display – at the device</h3>
-<p align="center"><img src="docs/images/en/display-front.png" width="420" alt="Front of the device: display with pH, temperature and the curve of the last 24 hours, two buttons and the status light"></p>
 
 > **Important:** This is a design. Circuit board and enclosure are drawn but not built, and the
 > firmware has not run on a device yet. Read the [project status](#project-status) before you buy parts.
