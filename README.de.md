@@ -20,8 +20,6 @@ die Werte an seine Weboberfläche, an Home Assistant und später an den
 - **LGAL Meter EC:** Leitfähigkeit / Salinität und Temperatur, mit einem EZO EC
 - **LGAL Meter Temp:** nur Temperatur, ohne EZO und mit weniger Bauteilen
 
-<p align="center"><img src="hardware/m1v1/enclosure/v1.0/enclosure_v1.0.png" width="70%" alt="Gehäuse des LGAL Meter mit abgenommenem Deckel"></p>
-
 <h3 align="center">Dashboard – Desktop</h3>
 <p align="center">
   <picture>
@@ -32,9 +30,6 @@ die Werte an seine Weboberfläche, an Home Assistant und später an den
 
 <h3 align="center">Dashboard – Mobil</h3>
 <p align="center"><img src="docs/images/de/probe-phone.png" width="300" alt="Dieselbe Seite am Handy"></p>
-
-<h3 align="center">Display – am Gerät</h3>
-<p align="center"><img src="docs/images/de/display-front.png" width="420" alt="Front des Geräts: Display mit pH, Temperatur und der Kurve der letzten 24 Stunden, zwei Taster und das Statuslicht"></p>
 
 > **Wichtig:** Das ist ein Entwurf. Platine und Gehäuse sind gezeichnet, aber nicht gebaut, und die
 > Firmware lief noch auf keinem Gerät. Vor dem Kauf von Teilen den [Projektstand](#projektstand) lesen.
