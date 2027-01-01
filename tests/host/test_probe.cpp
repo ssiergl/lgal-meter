@@ -547,25 +547,25 @@ static void test_calibrating() {
              CHECK(is(CalState::Waiting) && cal::status().can_restore() && ph.written == written);
              CHECK(status().state == State::Calibrating && json(status()).find(R"("ph":null)") != std::string::npos);
              readings = ph.readings;
-             dip(7.02, 20);
+             dip(7.02, 20);  // what a solution with pH 7.00 at 25 °C has at 20 °C
          }},
         {90, [&] {
              CHECK(cal::status().fits() && cal::status().steady_percent() == 100 && near(ph.temperature, 20));
              CHECK(std::abs(ph.readings - readings - 45) <= 1);
-             CHECK(flashsim::g_commits == commits && store(7.02f) == Error::None && is(CalState::Storing));
+             CHECK(flashsim::g_commits == commits && store(7) == Error::None && is(CalState::Storing));
          }},
         {8, [&] {
              CHECK(is(CalState::Waiting) && cal::status().at() == 1 && pending() && ph.points == 1);
-             dip(10.06, 20);
+             dip(10.05, 20);
          }},
-        {90, [&] { CHECK(near(cal::status().reading(), 9.82, 0.01) && store(10.06f) == Error::None); }},
+        {90, [&] { CHECK(near(cal::status().reading(), 9.81, 0.01) && store(10) == Error::None); }},
         {8, [&] {
              CHECK(is(CalState::Done) && !pending() && ph.points == 2 && status().state == State::Calibrating);
-             CHECK(ph.points_stored == "mid 7.02 in 7.02, high 10.06 in 10.06, ");
+             CHECK(ph.points_stored == "mid 7.02 in 7.02, high 10.05 in 10.05, ");
              CHECK(flashsim::g_commits == commits + 3);  // the old calibration, that it is over, and the new one
              CHECK(condition::records().count == 1 && condition::calibrated_at(Kind::Ph, 2) == 1798500000);
              const condition::Record r = condition::records().record[0];
-             CHECK(r.kind == Kind::Ph && r.count == 2 && r.steps[1].point == ezo::Point::High && near(r.steps[1].value, 10.06));
+             CHECK(r.kind == Kind::Ph && r.count == 2 && r.steps[1].point == ezo::Point::High && near(r.steps[1].value, 10));
              CHECK(r.has_slope && near(r.slope.acid, 100) && near(r.slope.base, 92.1, 0.2) && near(r.slope.offset, -9.4, 0.1));
              g_time.utc += 1000;
              dip(8.2, 25);
@@ -595,13 +595,14 @@ static void test_calibrating() {
              reminds(1798500000);
          }},
 
-        // one point again
-        {1, [&] { CHECK(start_cal(high) == Error::None); }},
-        {8, [&] { dip(10, 25); }},
-        {90, [&] { CHECK(store(10) == Error::None); }},
+        // one point again, with a solution from another maker
+        {1, [&] { CHECK(start_cal(high) == Error::None && cal::status().step(0).bottle == 25); }},
+        {8, [&] { dip(9.95, 25); }},
+        {90, [&] { CHECK(cal::request({.action = Action::Store, .bottle = 20, .has_value = true, .value = 10}) == Error::None); }},
         {8, [&] {
              CHECK(is(CalState::Done) && status().state == State::Calibrating && condition::records().count == 2);
              CHECK(condition::records().record[0].utc == 1798501000 && condition::records().record[0].count == 1);
+             CHECK(ph.points_stored.ends_with("high 9.95 in 9.95, "));
              CHECK(ask(Action::Finish) == Error::None);
              g_time.valid = false;
          }},
@@ -618,6 +619,8 @@ static void test_calibrating() {
              CHECK(!status().has_slope && condition::calibrated_at(Kind::Ph, 0) == 0);
              CHECK(ph.refused == 0);  // it never got a command that it does not know
              CHECK(start_cal(high) == Error::InvalidPoints);
+             CHECK(start_cal(0) == Error::None && cal::status().step(1).bottle == 20);  // it is still on the shelf
+             CHECK(ask(Action::Cancel) == Error::None && is(CalState::Idle));
              CHECK(g_history == "calibration:good calibration:good cleared: ");  // nothing of the one that was given up
          }},
     });
@@ -889,7 +892,7 @@ static void test_calibrating_ec() {
     constexpr uint8_t dry = cal::bit(ezo::Point::Dry), low = cal::bit(ezo::Point::Low), high = cal::bit(ezo::Point::High);
     auto& ec = ezosim::g_ezo;
     // the actual conductivity of a solution that has this one at 25 °C
-    const auto solution = [](float us_cm, float celsius) { dip(static_cast<double>(cal::at_celsius(us_cm, celsius)), celsius); };
+    const auto solution = [](float us_cm, float celsius) { dip(static_cast<double>(cal::at_celsius(Kind::Ec, us_cm, 25, celsius)), celsius); };
 
     // dry, then one solution at 22 °C; back in the tank it has 26 °C. The cell constant stays the
     // same, also when the EZO forgets it with the old calibration.

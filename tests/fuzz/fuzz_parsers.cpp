@@ -166,6 +166,7 @@ void t_cal(const Bytes& b) {
         return;
     }
     if (field || !std::isfinite(r.value) || r.celsius < config::kMinCelsius || r.celsius > config::kMaxCelsius) std::abort();
+    if (r.bottle && !cal::is_bottle(r.bottle)) std::abort();
     // whatever it asks for, the calibration stays one that makes sense
     for (ezo::Kind kind : {ezo::Kind::Ph, ezo::Kind::Ec}) {
         const bool ec = kind == ezo::Kind::Ec;
@@ -175,7 +176,7 @@ void t_cal(const Bytes& b) {
             if (e == cal::Error::None && r.action == cal::Request::Action::Start) std::abort();
             for (int i = ec; i < run.count(); ++i) {
                 const float value = run.step(i).value;
-                if (!(value >= (ec ? 10 : 1) && value <= (ec ? 500000 : 13))) std::abort();
+                if (!(value >= (ec ? 10 : 1) && value <= (ec ? 500000 : 13)) || !cal::is_bottle(run.step(i).bottle)) std::abort();
             }
             if (run.count() && ec && run.step(0).value != 0) std::abort();
             lgal::Json j;
@@ -191,7 +192,7 @@ std::vector<Bytes> cal_seeds() {
     return {bytes(R"({"action":"start","water":"sea","points":["mid","low","high"]})"),
             bytes(R"({"action":"start","water":"fresh","k":0.1})"),
             bytes(R"({"action":"store","value":80000,"celsius":21})"),
-            bytes(R"({"action":"set","value":10.06,"celsius":21.5})"),
+            bytes(R"({"action":"set","value":10.06,"bottle_celsius":20,"celsius":21.5})"),
             bytes(R"({"action":"store","value":7,"celsius":null})"),
             bytes(R"({"action":"cancel"})"),
             bytes(R"({"action":"finish"})")};

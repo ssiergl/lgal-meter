@@ -49,6 +49,12 @@ int64_t Records::calibrated_at(Kind kind, int points) const {
     return 0;
 }
 
+uint8_t Records::bottle(Kind kind) const {
+    for (int i = 0; i < count; ++i)
+        if (record[i].kind == kind && record[i].count) return record[i].steps[record[i].count - 1].bottle;
+    return cal::kBottle;
+}
+
 bool valid(const Records& r) {
     if (r.count < 0 || r.count > Records::kMax) return false;
     for (int i = 0; i < r.count; ++i)

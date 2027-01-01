@@ -82,7 +82,7 @@ static Record record(int64_t utc, Kind kind = Kind::Ph) {
     r.kind = kind;
     r.count = 2;
     r.steps[0] = {Point::Mid, 7.02f, true};
-    r.steps[1] = {Point::High, 10.06f, true};
+    r.steps[1] = {Point::High, 10.06f, true, 20};
     r.has_slope = true;
     r.slope = slope(100, 92.1f, -9.4f);
     if (kind != Kind::Ec) return r;
@@ -108,8 +108,11 @@ static void test_records() {
     CHECK(times(r) == "3 2 1 ");
     r.drop_newest();
     CHECK(times(r) == "2 1 " && r.calibrated_at(Kind::Ph, 2) == 2);
+    // the bottles are mostly from the same maker the next time
+    CHECK(Records{}.bottle(Kind::Ph) == 25 && r.bottle(Kind::Ph) == 20 && r.bottle(Kind::Ec) == 25);
     // another EZO has its own, and one without points has none
     r.add(record(5, Kind::Ec));
+    CHECK(r.bottle(Kind::Ph) == 20 && r.bottle(Kind::Ec) == 25);
     CHECK(r.calibrated_at(Kind::Ph, 1) == 2 && r.calibrated_at(Kind::Ec, 1) == 5 && r.calibrated_at(Kind::Ec, 0) == 0);
     for (int i = 11; i <= 18; ++i) r.add(record(i));
     CHECK(times(r) == "18 17 16 15 14 13 12 11 " && valid(r) && r.calibrated_at(Kind::Ec, 1) == 0);
@@ -133,14 +136,14 @@ static void test_records() {
 static void test_flash() {
     std::printf("Condition: flash\n");
     init();  // nothing stored yet
-    CHECK(records().count == 0 && g_flash.empty() && calibrated_at(Kind::Ph, 2) == 0);
+    CHECK(records().count == 0 && g_flash.empty() && calibrated_at(Kind::Ph, 2) == 0 && bottle(Kind::Ph) == 25);
     add(record(1));
     add(record(2));
     add(record(3));
     drop_newest();
     CHECK(times(records()) == "2 1 " && calibrated_at(Kind::Ph, 2) == 2);
     init();  // after a restart
-    CHECK(times(records()) == "2 1 " && calibrated_at(Kind::Ph, 2) == 2);
+    CHECK(times(records()) == "2 1 " && calibrated_at(Kind::Ph, 2) == 2 && bottle(Kind::Ph) == 20);
     CHECK(records().record[1].steps[1].point == Point::High && records().record[1].slope.has_offset);
     std::string& blob = g_flash["cal_records"];
     const std::string good = blob;
@@ -173,9 +176,11 @@ static void test_json() {
     r.add(record(1798500000));
     CHECK(json(s, r) ==
           R"({"slope":{"acid":71.3,"base":89.5,"offset_mv":22.9},"k":null,"calibrations":[)"
-          R"({"calibrated_at":1798500000,"kind":"ph","steps":[{"point":"mid","value":7.02},{"point":"high","value":10.06}],)"
+          R"({"calibrated_at":1798500000,"kind":"ph","steps":[)"
+          R"({"point":"mid","value":7.02,"bottle_celsius":25},{"point":"high","value":10.06,"bottle_celsius":20}],)"
           R"("slope":{"acid":null,"base":92.1,"offset_mv":-9.4},"condition":"good"},)"
-          R"({"calibrated_at":null,"kind":"ec","steps":[{"point":"dry","value":null},{"point":"single","value":53000}],)"
+          R"({"calibrated_at":null,"kind":"ec","steps":[)"
+          R"({"point":"dry","value":null,"bottle_celsius":null},{"point":"single","value":53000,"bottle_celsius":25}],)"
           R"("slope":null,"condition":null}]})");
     s.has_slope = false;
     s.k = 0.1f;

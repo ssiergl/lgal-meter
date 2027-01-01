@@ -10,6 +10,7 @@ namespace meter::condition {
 
 Records records();                              // any task
 int64_t calibrated_at(Kind kind, int points);  // any task, as in Records
+uint8_t bottle(Kind kind);                     // any task, as in Records
 
 // For the task of probe.cpp
 void init();

@@ -179,8 +179,11 @@ void init() {
     lgal::settings::set_factory_reset_hook(before_reset, after_erasing);
 }
 
-Error request(const Request& r) {
+Error request(const Request& wanted) {
     const probe::Status p = probe::status();
+    const Kind kind = probe::has_ezo(p.state) ? p.ezo.kind : Kind::None;
+    Request r = wanted;
+    if (r.action == Request::Action::Start && !r.bottle) r.bottle = condition::bottle(kind);  // mostly from the same maker again
     Error e = Error::None;
     change([&](Run& run) {
         // The restart at the end of an update would cut off what begins now. An update says that it is running
@@ -189,7 +192,7 @@ Error request(const Request& r) {
         if (begins && lgal::ota::in_progress())
             e = Error::Updating;
         else
-            e = run.request(r, probe::has_ezo(p.state) ? p.ezo.kind : Kind::None, p.points, now_ms());
+            e = run.request(r, kind, p.points, now_ms());
     });
     return e;
 }

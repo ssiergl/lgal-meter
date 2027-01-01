@@ -102,7 +102,7 @@ export function calibratedChip(condition) {
 }
 export const rating = ({ calibration, condition }) => calibratedChip(calibration.points ? condition : 'uncalibrated');
 
-// What a probe is calibrated in, as it is on the bottle: "10.06", "53 mS/cm"; null is the dry probe in the air
+// What a probe is calibrated in, as it is on the bottle: "10", "53 mS/cm"; null is the dry probe in the air
 export function solution(kind, value) {
   if (value === null) return t('m.dry');
   if (kind === 'ph') return digits(value, 0, 2);

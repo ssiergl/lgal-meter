@@ -155,8 +155,8 @@ From the data sheet (V 5.3):
   25 °C). At pH 8.2 that is about 0.004 pH per °C, little in a stable tank.
 - **When calibrating** the sensor really counts:
   - The buffers often have room temperature, the tank 25–26 °C.
-  - The buffers themselves change with temperature, typically pH 10.00 → 10.06 at 20 °C. The right
-    value is printed on the bottle.
+  - The buffers themselves change with temperature, typically pH 10.00 → 10.05 at 20 °C. The firmware
+    works out what they have (7.2).
   - With the probe in the buffer, the PT-1000 measures its true temperature. The firmware hands it to
     the EZO before each calibration point.
 - **Tank temperature on the side:** without a second sensor in the tank.
@@ -567,18 +567,28 @@ pH 9. One point or three can be chosen as well, and a single one can be repeated
 3. The meter waits until the reading stands still: for 30 s the average (7.1) changes by less than 0.01 pH or 0.5 % of
    the conductivity, and the temperature of the sensor by less than 0.1 °C. Nobody can skip that, not over REST either:
    with a point that is stored too early the readings drift afterwards (data sheet of the EZO pH).
-4. Compare the value with the bottle and store the point.
+4. Compare the value with the bottle, for pH also the temperature that it is for, and store the point.
 5. The same with the next solution. After the last one the meter rates the pH probe and keeps the date (7.3).
 6. Put the probe back into the water and finish. Until then there are no values of the tank: the state of the probe and
    of the temperature is `calibrating`.
 
-**Temperature of the solution:**
+**Temperature of the solution:** the value on a bottle is for 25 °C, with some makers of pH solutions for 20 °C. The EZO
+needs the one that the solution has now, and the meter works it out.
 
-- **pH:** the value for this temperature counts, it is on the bottle: pH 10.00 typically has 10.06 at 20 °C.
-- **Conductivity:** the value for 25 °C counts, the meter converts it: 53 mS/cm are only 49.9 mS/cm at 22 °C. Without
-  that the salinity would be about 2 PSU wrong. It uses the formula for sea water (practical salinity scale, PSS-78).
-  Solutions of potassium chloride differ from it by less than 1 % between 15 and 35 °C. The EZO itself must not
-  compensate while calibrating (data sheet), so it gets 25 °C.
+- **pH:** 10.00 becomes 10.05 at 20 °C. Solutions with the same pH are mostly made of the same, so one curve does for
+  all makers: at pH 4, 7, 9 and 10 the tables of
+  [Reagecon](https://knowledge.reagecon.com/wp-content/uploads/2025/01/pH-Value-versus-Temperature-Tables-for-Reagecon-DIN-Buffer-Standards-v2.pdf),
+  [Yokogawa](https://yokogawa.com/us/library/documents-downloads/technical-information/a-word-about-buffers) and
+  AppliChem ([7](https://www.analytics-shop.com/media/pdfs/AP272170.1211.pdf),
+  [9](https://www.analytics-shop.com/media/pdfs/AP272172.1211.pdf),
+  [10](https://www.analytics-shop.com/media/pdfs/AP272586.1211.pdf)) are at most 0.015 beside it between 15 and 30 °C. A
+  TRIS buffer is different, its pH changes several times as much: it has to be as warm as it says on its bottle.
+- **25 or 20 °C** is chosen in the web UI. The next solution and the next calibration begin with the same, as the
+  bottles are mostly from the same maker. So it is right at the display as well, where nothing can be typed in.
+- **Conductivity:** 53 mS/cm are only 49.9 mS/cm at 22 °C. Without converting them the salinity would be about 2 PSU
+  wrong. The meter uses the formula for sea water (practical salinity scale, PSS-78). Solutions of potassium chloride
+  differ from it by less than 1 % between 15 and 35 °C. The EZO itself must not compensate while calibrating (data
+  sheet), so it gets 25 °C.
 
 **Checks:**
 
@@ -836,7 +846,9 @@ Every API key may read (`GET`). `PUT` and `POST` need one with "Control", as in 
   "calibrations": [
     {
       "calibrated_at": 1798470000, "kind": "ph",
-      "steps": [{"point": "mid", "value": 7.00}, {"point": "high", "value": 10.00}],
+      "steps": [
+        {"point": "mid", "value": 7.00, "bottle_celsius": 25}, {"point": "high", "value": 10.00, "bottle_celsius": 25}
+      ],
       "slope": {"acid": null, "base": 92.1, "offset_mv": -9.4}, "condition": "good"
     }
   ]
@@ -876,10 +888,10 @@ there:
 {
   "state": "waiting", "failure": null, "kind": "ph", "can_restore": true,
   "steps": [
-    {"point": "mid", "value": 7.00, "stored": true},
-    {"point": "high", "value": 10.00, "stored": false}
+    {"point": "mid", "value": 7.00, "bottle_celsius": 25, "stored": true},
+    {"point": "high", "value": 10.00, "bottle_celsius": 25, "stored": false}
   ],
-  "step": 1, "expected": 10.00, "reading": 9.713, "steady": 60, "fits": true,
+  "step": 1, "expected": 10.04, "reading": 9.713, "steady": 60, "fits": true,
   "solution": {"celsius": 21.50, "source": "sensor"}
 }
 ```
@@ -900,9 +912,10 @@ there:
   `forgotten` (nobody went on for 30 minutes), `interrupted` (restart in the middle), `not_restored` (the old one is
   lost), `not_cleared`. Otherwise `null`.
 - `can_restore`: `false` when the EZO cannot get its old calibration back
-- `steps`: the points in their order, each with the value of its solution. `step` is the index of the current one.
+- `steps`: the points in their order, each with the value on the bottle of its solution and the temperature that it is
+  for, 25 or 20 °C (`bottle_celsius`). `step` is the index of the current one.
   - pH: `mid` (pH 7), `low` (below) and `high` (above)
-  - conductivity in µS/cm at 25 °C: `dry` (its value is `null`), then `single` or `low` and `high`
+  - conductivity in µS/cm: `dry` (without a bottle, both are `null`), then `single` or `low` and `high`
 - `expected`: what the current solution has at its temperature
 - `reading`: what the EZO shows in it
 - `steady`: 0 to 100 %. With 100 the reading stands still and the point can be stored.
@@ -913,9 +926,9 @@ there:
 
 | Body | |
 |---|---|
-| `{"action": "start"}` | starts with the points for the water of the settings, or for the one in `"water": "fresh"`, or with those in `"points": ["mid", "low", "high"]`. `"k": 10` with an EZO EC: cell constant of another probe, 0.1 to 10 |
-| `{"action": "set", "value": 10.06, "celsius": 20}` | value and temperature of the current solution, one of them is enough. The temperature only counts while there is no sensor, `"celsius": null` deletes it |
-| `{"action": "store"}` | stores the current point. `value` and `celsius` are possible here too |
+| `{"action": "start"}` | starts with the points for the water of the settings, or for the one in `"water": "fresh"`, or with those in `"points": ["mid", "low", "high"]`. `"k": 10` with an EZO EC: cell constant of another probe, 0.1 to 10. `"bottle_celsius": 20`: for all solutions, otherwise it is that of the last calibration |
+| `{"action": "set", "value": 9.00, "bottle_celsius": 20, "celsius": 21.5}` | what is on the bottle of the current solution, and its temperature; one of them is enough. `bottle_celsius` is for the solutions after it as well. `celsius` only counts while there is no sensor, `null` deletes it |
+| `{"action": "store"}` | stores the current point. What `set` changes is possible here too |
 | `{"action": "finish"}` | the probe is back in the water |
 | `{"action": "cancel"}` | gives up |
 | `{"action": "clear"}` | deletes the calibration of the EZO |
@@ -1066,7 +1079,7 @@ look comes from `brand/web/`, and `style.css` only has what is the meter's own.
 |---|---|
 | View | **Simple** or **Pro**, stored per browser. Pro adds the details, here and on the pages of the core |
 | Probe | The page of the meter: pH and temperature in large, each with its state (7.1, 7.5) and its limits (7.4) and, if something is wrong, with what to do about it. A small curve of the last 24 hours leads to the history. Pro: the temperature that the EZO works with and where it comes from, the firmware of the EZO, the resistance of the PT-1000. Below them the condition of the probe (7.3) with what that means and what to do, the date of its last calibration and of the next one. Pro: slope and offset, with an EZO EC the cell constant, and the last calibrations with their solutions and slopes. All that is set for the probe is here as well: the limits of the values that this device has (7.4), and in the card "Settings" (section 8) the water, the temperature of the sensor or a fixed one and, with an EZO pH, the reminder |
-| Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, slope and offset, deleting the calibration |
+| Calibrating | In a dialog over the page, one step after the other (7.2). **Start:** the water, stored as the setting, and what is needed for it. **Each point:** what to do with the probe, its reading, how still it stands, the value on the bottle, for pH also the temperature that it is for, and, without a sensor, the temperature of the solution. **End:** the rating, with a doubtful, aging or worn probe also the way back to the old calibration. The meter keeps count: when the dialog is closed or the page is loaded again, the calibration goes on, and the page leads back to it, in another browser as well. Pro: one to three solutions, the cell constant of an EZO EC, slope and offset, deleting the calibration |
 | History | The values of the last 24 hours, of 7 or 30 days or of a period of whole days (7.4): one chart for each, with its mean, the range from the lowest to the highest value and its limits, a dot where the probe was calibrated, and the same as a table. Pointing at or tapping one chart shows the values of that moment in all of them. Pro: the events, all or one kind, and the export as CSV |
 | Adjusting | The card of the temperature has a dialog for it (7.5): what the meter shows, and a field for what the reference thermometer shows. Pro: a second point, and by how much the temperature is adjusted |
 | Settings | Only what belongs to the whole device: the cards of the core. In the Doser it is the same, there each pump head has its settings on its own page |

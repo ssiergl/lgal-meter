@@ -41,8 +41,9 @@ test('a pH probe in two solutions', async ({ page }) => {
   await expect(chip(page, 'Solution pH 7')).toHaveText('Step 1 of 2');
   await expect(dialog(page).locator('p').first()).toHaveText('Rinse the probe and put it into the solution. The temperature sensor belongs there as well.');
   await expect(says(page)).toHaveText('The value stands still.');
-  await expect(dialog(page).locator('.big')).toHaveText('7.04 pH · 22.0 °C');
-  await expect(page.getByLabel('Value on the bottle at 22 °C')).toHaveValue('7.00');
+  await expect(dialog(page).locator('.big')).toHaveText('7.05 pH · 22.0 °C');
+  await expect(page.getByLabel('Value on the bottle')).toHaveValue('7.00');
+  await expect(radio(page, '25 °C')).toBeChecked();
   await expect(page.getByLabel('Temperature of the solution')).toHaveCount(0);
   await store(page, 'Solution pH 7');
   await expect(says(page)).toHaveText('The EZO takes over the value …');
@@ -55,6 +56,32 @@ test('a pH probe in two solutions', async ({ page }) => {
   await button(page, 'Finish').click();
   await expect(fact(card(page, 'Condition'), 'Calibrated on')).toHaveText(new Date().toLocaleDateString('en'));
   await expect(fact(card(page, 'Condition'), 'Due again on')).not.toHaveText(/due now/);
+});
+
+test('the value on a bottle is for 25 or for 20 °C', async ({ page }) => {
+  const sent = [];
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/meter/cal')) sent.push(r.postDataJSON()); });
+  await choices(page);
+  await button(page, 'Start').click();
+  await expect(radio(page, '25 °C')).toBeChecked();
+  expect((await get(page, 'meter/cal')).expected).toBe(7.01);  // the solution has 22 °C
+  await page.getByLabel('Value on the bottle').fill('7.02');
+  await radio(page, '20 °C').click();
+  await expect(chip(page, 'Solution pH 7.02')).toHaveText('Step 1 of 2');
+  await expect(radio(page, '20 °C')).toBeChecked();
+  expect(sent.slice(1)).toEqual([{ action: 'set', value: 7.02, bottle_celsius: 20 }]);  // the button takes the value along
+  expect((await get(page, 'meter/cal')).expected).toBe(7.01);
+  await store(page, 'Solution pH 7.02');
+  // the next bottle is mostly from the same maker, and the ones of the next calibration as well
+  await expect(chip(page, 'Solution pH 10')).toBeVisible();
+  await expect(radio(page, '20 °C')).toBeChecked();
+  await store(page, 'Solution pH 10');
+  await button(page, 'Finish').click();
+  expect((await get(page, 'meter/probe')).calibrations[0].steps.map(s => s.bottle_celsius)).toEqual([20, 20]);
+  await button(page, 'Calibrate').click();
+  await button(page, 'Start').click();
+  await expect(chip(page, 'Solution pH 7')).toBeVisible();
+  await expect(radio(page, '20 °C')).toBeChecked();
 });
 
 test.describe('a new probe', () => {
@@ -156,6 +183,7 @@ test.describe('LGAL Meter EC', () => {
     const bottle = page.getByLabel('Value on the bottle at 25 °C');
     await expect(bottle).toHaveValue('53.0');
     await expect(page.getByLabel('Temperature of the solution')).toHaveCount(0);  // it is that of the sensor
+    await expect(dialog(page).getByRole('radio')).toHaveCount(0);
     await bottle.fill('50');
     await bottle.blur();
     await store(page, 'Solution 50 mS/cm');
@@ -180,7 +208,7 @@ test.describe('refused', () => {
     await expect(error(page)).toHaveText('Not stored: the value does not fit the solution');
     // with pH 9 there is another value on the bottle, and Enter stores it together with that value
     await change(page, { solution: 9 });
-    const bottle = page.getByLabel(/^Value on the bottle/);
+    const bottle = page.getByLabel('Value on the bottle');
     await bottle.fill('5');
     await bottle.press('Enter');
     await expect(error(page)).toHaveText('This solution cannot have such a value');
@@ -211,7 +239,7 @@ test.describe('refused', () => {
       await expect(card(page, 'Calibrate')).toContainText('Without a temperature sensor you need a thermometer for the solution.');
       await button(page, 'Start').click();
       await expect(dialog(page).locator('p').first()).toHaveText('Rinse the probe and put it into the solution.');
-      await expect(page.getByLabel('Value on the bottle', { exact: true })).toHaveValue('7.00');
+      await expect(page.getByLabel('Value on the bottle')).toHaveValue('7.00');
       await store(page, 'Solution pH 7');
       await expect(error(page)).toHaveText('Type in the temperature of the solution');
       const celsius = page.getByLabel('Temperature of the solution');
@@ -254,7 +282,7 @@ test('a button takes along what was typed in', async ({ page }) => {
   await choices(page);
   await button(page, 'Start').click();
   await expect(says(page)).toHaveText('The value stands still.');
-  await page.getByLabel(/^Value on the bottle/).fill('7.02');
+  await page.getByLabel('Value on the bottle').fill('7.02');
   await button(page, 'Store').click();
   await expect(chip(page, 'Solution pH 10')).toBeVisible();
   // nothing before that: the answer could move the button away while the mouse is down
@@ -269,7 +297,7 @@ test('Enter stores a value only after it has arrived', async ({ page }) => {
   await choices(page);
   await button(page, 'Start').click();
   await expect(says(page)).toHaveText('The value stands still.');
-  const bottle = page.getByLabel(/^Value on the bottle/);
+  const bottle = page.getByLabel('Value on the bottle');
   await bottle.fill('7.02');
   await bottle.press('Enter');
   await expect(chip(page, 'Solution pH 10')).toBeVisible();
@@ -291,7 +319,7 @@ test.describe('while the value is still moving', () => {
   test('it goes on after a reload', async ({ page }) => {
     await choices(page);
     await button(page, 'Start').click();
-    const bottle = page.getByLabel(/^Value on the bottle/);
+    const bottle = page.getByLabel('Value on the bottle');
     await bottle.fill('7.02');
     await bottle.blur();
     await expect(chip(page, 'Solution pH 7.02')).toBeVisible();

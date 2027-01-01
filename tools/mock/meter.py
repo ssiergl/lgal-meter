@@ -63,6 +63,7 @@ POINTS = {}
 for kind, point, *values in re.findall(r"\{Kind::(\w+), Point::(\w+), (\d+), (\d+), (\d+), (\d+)\}", CAL):
     POINTS.setdefault(kind.lower(), {})[point.lower()] = tuple(map(int, values))
 REFUSED = dict(re.findall(r'\{"(\w+)", "([^"]+)"\}', CAL))
+BUFFERS = [tuple(map(float, row)) for row in re.findall(r"\{([\d.]+)f, (-?[\d.]+)f, ([\d.]+)f\}", CAL)]
 # The same for adjusting the temperature
 ADJUST = dict(re.findall(r'\{"(\w+)", "([^"]+)"\}', (ROOT / "components/meter_app/src/adjust_core.cpp").read_text(encoding="utf-8")))
 
@@ -74,11 +75,21 @@ SLOPES = {"good": (97.3, -4.2), "aging": (88.1, -12.6), "worn": (79.4, -33.0), "
 LIMITS = {"ph": 14, "psu": 50, "us_cm": 500000, "celsius": 50}
 
 
-def at_celsius(us_cm, celsius):
-    """Conductivity at this temperature, from the one at 25 °C (cal::at_celsius)"""
+def change(ph, celsius):
+    """How much the pH of a solution differs from that at 25 °C (change() in cal_core.cpp)"""
+    at = next((i for i, row in enumerate(BUFFERS[1:-1]) if ph <= row[0]), len(BUFFERS) - 2)
+    (ph1, a1, b1), (ph2, a2, b2) = BUFFERS[at:at + 2]
+    part, d = max(0, min(1, (ph - ph1) / (ph2 - ph1))), celsius - 25
+    return d * (a1 + part * (a2 - a1) + d * (b1 + part * (b2 - b1)))
+
+
+def at_celsius(kind, value, bottle, celsius):
+    """What a solution has at this temperature, from the value on its bottle and the °C that it is for (cal::at_celsius)"""
     def to_15(t):
         return 0.6766097 + t * (2.00564e-2 + t * (1.104259e-4 + t * (-6.9698e-7 + t * 1.0031e-9)))
-    return us_cm * to_15(celsius) / to_15(25)
+    if kind == "ph":
+        return value + change(value, celsius) - change(value, bottle)
+    return value * to_15(celsius) / to_15(bottle)
 
 
 def digits(us_cm):
@@ -100,9 +111,11 @@ def months_later(at, months):
 class Calibration:
     """One that is running, or why the last one was not completed (cal::Run)"""
 
-    def __init__(self, state="idle", kind=None, points=(), water="sea", k=None):
+    def __init__(self, state="idle", kind=None, points=(), water="sea", k=None, bottle=25):
         self.kind, self.k, self.failure = kind, k, None
-        self.steps = [{"point": p, "value": None if p == "dry" else POINTS[kind][p][water == "fresh"], "stored": False} for p in points]
+        solution = lambda p: {"value": POINTS[kind][p][water == "fresh"], "bottle_celsius": bottle}  # noqa: E731
+        dry = {"value": None, "bottle_celsius": None}
+        self.steps = [{"point": p, **(dry if p == "dry" else solution(p)), "stored": False} for p in points]
         self.at = 0
         self.typed = None         # temperature of the solution, only counts without a sensor
         self.can_restore = False  # the EZO can get back what it had
@@ -304,7 +317,7 @@ class Meter(server.Device):
         """A calibration that was completed"""
         ph = self.ezo == "ph"
         steps = steps or Calibration(kind=self.ezo, points=("mid", "high") if ph else ("dry", "single")).steps
-        return {"calibrated_at": int(at), "kind": self.ezo, "steps": [{"point": s["point"], "value": s["value"]} for s in steps],
+        return {"calibrated_at": int(at), "kind": self.ezo, "steps": [{k: v for k, v in s.items() if k != "stored"} for s in steps],
                 "slope": self.slope_json([s["point"] for s in steps], slope) if ph else None, "condition": condition if ph else None}
 
     def details_json(self):
@@ -322,8 +335,11 @@ class Meter(server.Device):
 
     def expected(self):
         """What the solution has at its temperature, None for the dry probe"""
-        value, celsius = self.cal.step()["value"], self.solution_celsius()
-        return digits(at_celsius(value, celsius)) if self.cal.kind == "ec" and value and celsius is not None else value
+        kind, step, celsius = self.cal.kind, self.cal.step(), self.solution_celsius()
+        if step["value"] is None or celsius is None:
+            return step["value"]
+        value = at_celsius(kind, step["value"], step["bottle_celsius"], celsius)
+        return round(value, 2) if kind == "ph" else digits(value)
 
     def reading(self):
         """What the EZO shows. In a solution it comes closer to its value, but not quite there, as the probe
@@ -338,7 +354,7 @@ class Meter(server.Device):
             return 0.0
         if c.kind == "ec":
             return digits(there * 0.92 * (1 - 0.5 * math.exp(-8 * t)))
-        return round(there + (0.04 if there <= 7 else -0.06) + 0.6 * math.exp(-8 * t), 3)
+        return round(there + (0.04 if there < 8 else -0.06) + 0.6 * math.exp(-8 * t), 3)
 
     def steady(self):
         """How far the reading stands still, in %"""
@@ -444,7 +460,8 @@ class Meter(server.Device):
             return "points"
         if "k" in body and (kind != "ec" or first not in points):
             return "k"
-        self.cal = Calibration("preparing", kind, [p for p in POINTS[kind] if p in points], water, body.get("k"))
+        last = next((r["steps"][-1]["bottle_celsius"] for r in self.records if r["kind"] == kind), 25)  # mostly the same maker again
+        self.cal = Calibration("preparing", kind, [p for p in POINTS[kind] if p in points], water, body.get("k"), body.get("bottle_celsius", last))
         return None
 
     def go_on(self, body):
@@ -480,6 +497,9 @@ class Meter(server.Device):
             return "value"
         if value is not None and step["point"] != "dry":
             step["value"] = value
+        if "bottle_celsius" in body:
+            for s in self.cal.steps[self.cal.at:]:
+                s["bottle_celsius"] = None if s["point"] == "dry" else body["bottle_celsius"]
         if "celsius" in body:
             self.cal.typed = body["celsius"]
         return None
@@ -526,7 +546,7 @@ class Meter(server.Device):
         names = {p for points in POINTS.values() for p in points}
         allowed = {"action": lambda v: v in ("start", "set", "store", "cancel", "finish", "clear"),
                    "points": lambda v: isinstance(v, list) and v and set(v) <= names, "water": lambda v: v in ("sea", "fresh"),
-                   "k": lambda v: number(v, 0.1, 10), "value": lambda v: number(v, 0, 1e6),
+                   "k": lambda v: number(v, 0.1, 10), "value": lambda v: number(v, 0, 1e6), "bottle_celsius": lambda v: v in (20, 25),
                    "celsius": lambda v: v is None or number(v, 0, 50)}
         wrong = next((k for k, valid in allowed.items() if (k in body or k == "action") and not valid(body.get(k))), None)
         wrong = wrong or (self.start(body) if body["action"] in ("start", "clear") else self.go_on(body))

@@ -32,6 +32,10 @@ const char* state_name(State s);
 
 constexpr uint8_t bit(Point p) { return static_cast<uint8_t>(1u << static_cast<unsigned>(p)); }
 
+// The value on a bottle is what its solution has at this temperature, with some makers at 20 °C
+inline constexpr uint8_t kBottle = 25;
+constexpr bool is_bottle(int64_t celsius) { return celsius == kBottle || celsius == 20; }
+
 struct Request {
     enum class Action : uint8_t { Start, Set, Store, Cancel, Finish, Clear };
     Action action = Action::Start;
@@ -39,6 +43,7 @@ struct Request {
     uint8_t points = 0;
     Water water = Water::Sea;
     float k = 0;  // cell constant of the conductivity probe, 0: as it is
+    uint8_t bottle = 0;  // also Set, Store: °C that the bottles are for (is_bottle), 0: as it is
     // Set, Store: what the bottle says, and the temperature of the solution for when there is no sensor
     enum class Celsius : uint8_t { Unchanged, None, Typed };
     bool has_value = false;
@@ -82,13 +87,14 @@ enum class Failure : uint8_t {
 // "not_stored", "not_restored", "not_cleared", "forgotten", "interrupted"; nullptr for None
 const char* failure_name(Failure f);
 
-// Conductivity of a solution at this temperature, from the one at 25 °C that is on its bottle
-float at_celsius(float us_cm, float celsius);
+// What a solution has at this temperature, from the value on its bottle and the °C that it is for: pH or µS/cm
+float at_celsius(Kind kind, float value, float bottle, float celsius);
 
 struct Step {
     Point point = Point::Mid;
-    float value = 0;  // of the solution: pH at its temperature, or conductivity at 25 °C in µS/cm
+    float value = 0;  // on the bottle of the solution: pH, or conductivity in µS/cm
     bool stored = false;
+    uint8_t bottle = kBottle;  // °C that this value is for
 };
 
 // For how long has a value been within a narrow band?

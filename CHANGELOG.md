@@ -23,7 +23,9 @@ not run on a device yet.
   waits until the reading stands still, refuses the wrong solution and gives the EZO its old calibration
   back when it is given up or the power fails, also after a factory reset (`GET/POST /api/v1/meter/cal`).
 - Calibrating conductivity, with the dry probe and one solution (53 mS/cm for sea water, 1413 µS/cm for
-  fresh water) or two. The meter converts the value of the bottle to the temperature of the solution.
+  fresh water) or two.
+- Both take the value from the bottle, which is for 25 °C, for pH also 20 °C: the meter works out what the
+  solution has at its temperature.
 - Condition of the pH probe after calibrating: good, aging or worn. The meter keeps the last 8 calibrations
   with their date (`GET /api/v1/meter/probe`) and tells when the next one is due, after 12 months or another
   time (`remind_months`).

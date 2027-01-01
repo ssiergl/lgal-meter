@@ -92,6 +92,7 @@
 .steady p { margin: 6px 0 0; }
 .typed { align-items: start; }
 .typed .field { margin: 0; }
+.typed .seg button { padding-block: 6.5px; }  /* as high as the field next to it */
 
 /* ---- limits ---- */
 /* the two limits of a value side by side, in a narrow card below each other */

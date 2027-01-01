@@ -61,6 +61,12 @@ bool parse(const lgal::JsonValue& v, Request* out, const char** field) {
         if (!parse_number(value, &r.value)) return false;
         r.has_value = true;
     }
+    *field = "bottle_celsius";
+    if (const auto bottle = v["bottle_celsius"]; bottle.valid()) {
+        int64_t celsius = 0;
+        if (!bottle.get(&celsius) || !is_bottle(celsius)) return false;
+        r.bottle = static_cast<uint8_t>(celsius);
+    }
     *field = "celsius";
     if (const auto celsius = v["celsius"]; celsius.is_null()) {
         r.source = Request::Celsius::None;
@@ -76,8 +82,8 @@ bool parse(const lgal::JsonValue& v, Request* out, const char** field) {
 
 void write_step(lgal::Json& j, Kind kind, const Step& s) {
     j.kv("point", ezo::point_name(s.point));
-    if (s.point == Point::Dry) j.null("value");
-    else j.kv("value", static_cast<double>(s.value), kind == Kind::Ec ? ezo::decimals(s.value) : 2);
+    if (s.point == Point::Dry) j.null("value").null("bottle_celsius");
+    else j.kv("value", static_cast<double>(s.value), kind == Kind::Ec ? ezo::decimals(s.value) : 2).kv("bottle_celsius", int{s.bottle});
 }
 
 void write(lgal::Json& j, const Run& r) {

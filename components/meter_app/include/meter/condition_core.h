@@ -46,6 +46,7 @@ struct Records {
     void drop_newest();
     // When was the calibration done that an EZO with so many points has now? 0: not known
     int64_t calibrated_at(Kind kind, int points) const;
+    uint8_t bottle(Kind kind) const;  // °C that the last solution of the last calibration was for (cal::Step)
 };
 bool valid(const Records& r);
 

@@ -242,6 +242,55 @@ static void test_temperature() {
     CHECK(near(b.run.celsius(), 24.22) && !b.run.typed());
 }
 
+static void test_bottles() {
+    std::printf("Calibrating: what is on the bottles\n");
+    // pH at 10, 15, 20, 25, 30 and 35 °C, from the tables of Reagecon, Yokogawa and AppliChem
+    const struct {
+        int bottle;
+        double ph[6];
+    } kTables[] = {
+        {25, {1.670, 1.672, 1.675, 1.679, 1.682, 1.688}},       {25, {3.997, 3.998, 4.001, 4.005, 4.011, 4.018}},
+        {25, {6.923, 6.900, 6.881, 6.865, 6.853, 6.844}},       {25, {7.059, 7.036, 7.016, 7.000, 6.987, 6.977}},
+        {25, {9.332, 9.276, 9.225, 9.180, 9.139, 9.102}},       {25, {10.179, 10.118, 10.062, 10.012, 9.966, 9.925}},
+        {25, {13.003, 12.810, 12.627, 12.454, 12.289, 12.133}}, {25, {7.07, 7.05, 7.02, 7.00, 6.99, 6.98}},
+        {25, {10.19, 10.12, 10.06, 10.00, 9.94, 9.90}},         {20, {7.05, 7.02, 7.00, 6.98, 6.98, 6.96}},
+        {20, {9.11, 9.05, 9.00, 8.95, 8.91, 8.88}},             {20, {10.11, 10.05, 10.00, 9.94, 9.89, 9.84}},
+    };
+    for (const auto& t : kTables) {
+        const auto value = static_cast<float>(t.ph[t.bottle / 5 - 2]), bottle = static_cast<float>(t.bottle);
+        for (int i = 0; i < 6; ++i) {
+            const int celsius = 10 + 5 * i;
+            CHECK(near(at_celsius(Kind::Ph, value, bottle, static_cast<float>(celsius)), t.ph[i], celsius < 15 || celsius > 30 ? 0.02 : 0.015));
+        }
+        CHECK(at_celsius(Kind::Ph, value, bottle, bottle) == value);
+    }
+    // conductivity: the tables on bottles of 1413 and 12,880 µS/cm (Atlas Scientific), and sea water with 35 PSU,
+    // for which 42.914 mS/cm at 15 °C are part of the definition of its salinity
+    const float kConductivity[][3] = {{15, 1147, 10480}, {20, 1278, 11670}, {25, 1413, 12880}, {30, 1548, 14120}, {35, 1711, 15550}};
+    for (const auto& b : kConductivity) {
+        CHECK(near(at_celsius(Kind::Ec, 1413, 25, b[0]) / b[1], 1, 0.01) && near(at_celsius(Kind::Ec, 12880, 25, b[0]) / b[2], 1, 0.01));
+    }
+    CHECK(near(at_celsius(Kind::Ec, 53065, 25, 15), 42914, 5) && near(at_celsius(Kind::Ec, 42914, 15, 25), 53065, 5));
+    CHECK(near(at_celsius(Kind::Ec, 53000, 25, 22), 49896, 5));
+
+    // the EZO gets what the solution has now, and the value of the bottle stays as it is
+    Bench b = Bench::waiting();
+    b.celsius = 20;
+    CHECK(near(b.run.expected(), 7));  // no temperature yet
+    b.read(7.1f, 60);
+    CHECK(near(b.run.expected(), 7.016) && near(b.run.current().value, 7) && b.run.current().bottle == 25);
+    // the next bottle is from the same maker, unless it is said again
+    CHECK(b.ask({.action = Action::Store, .bottle = 20}) == Error::None && near(b.run.expected(), 7));
+    b.run.stored(true);
+    b.read(9.8f, 60);
+    CHECK(b.run.current().bottle == 20 && near(b.run.expected(), 10));
+    CHECK(b.ask({.action = Action::Set, .bottle = 25}) == Error::None && near(b.run.expected(), 10.054));
+    CHECK(b.run.step(0).bottle == 20 && b.run.step(1).bottle == 25);
+    CHECK(b.ask({.action = Action::Set, .has_value = true, .value = 9}) == Error::None && near(b.run.expected(), 9.046));
+    b = {};
+    CHECK(b.ask({.action = Action::Start, .bottle = 20}) == Error::None && b.run.step(0).bottle == 20 && b.run.step(1).bottle == 20);
+}
+
 static void test_solutions() {
     std::printf("Calibrating: right and wrong solutions\n");
     // the reading in a solution, and whether it can be the one that is expected
@@ -261,6 +310,7 @@ static void test_solutions() {
     };
     for (const auto& c : kCases) {
         Bench b = Bench::waiting(c.point);
+        b.celsius = 25;
         CHECK(b.ask({.action = Action::Set, .has_value = true, .value = c.value}) == Error::None);
         b.read(c.reading, 60);
         CHECK(b.run.fits() == c.fits);
@@ -274,19 +324,12 @@ static void test_solutions() {
     CHECK(b.run.confirms(10.09f) && b.run.confirms(9.91f) && !b.run.confirms(10.11f) && !b.run.confirms(9.7f));
     b.celsius = 5;
     b.read(9.7f, 2);
-    CHECK(b.run.confirms(10.25f) && b.run.confirms(9.75f) && !b.run.confirms(10.35f) && !b.run.confirms(NAN));
+    CHECK(near(b.run.expected(), 10.238));
+    CHECK(b.run.confirms(10.50f) && b.run.confirms(9.98f) && !b.run.confirms(10.58f) && !b.run.confirms(9.90f) && !b.run.confirms(NAN));
 }
 
 static void test_conductivity() {
     std::printf("Calibrating: conductivity\n");
-    // with the temperature: the tables on bottles of 1413 and 12,880 µS/cm (Atlas Scientific), and sea
-    // water with 35 PSU, for which 42.914 mS/cm at 15 °C are part of the definition of its salinity
-    const float kBottles[][3] = {{15, 1147, 10480}, {20, 1278, 11670}, {25, 1413, 12880}, {30, 1548, 14120}, {35, 1711, 15550}};
-    for (const auto& b : kBottles) {
-        CHECK(near(at_celsius(1413, b[0]) / b[1], 1, 0.01) && near(at_celsius(12880, b[0]) / b[2], 1, 0.01));
-    }
-    CHECK(near(at_celsius(53065, 15), 42914, 5) && near(at_celsius(53000, 22), 49896, 5));
-
     // dry: the temperature does not matter, and there is none
     Bench b = Bench::waiting(0, true, Kind::Ec);
     b.has_sensor = false;
@@ -493,12 +536,12 @@ static void test_json() {
     b.has_sensor = false;
     b.run.prepared(false);
     CHECK(json(b.run) ==
-          R"({"state":"waiting","failure":null,"kind":"ph","can_restore":false,"steps":[{"point":"mid","value":7.00,"stored":false},)"
-          R"({"point":"high","value":10.00,"stored":false}],"step":0,"expected":7.00,"reading":null,"steady":0,"fits":null,)"
+          R"({"state":"waiting","failure":null,"kind":"ph","can_restore":false,"steps":[)"
+          R"({"point":"mid","value":7.00,"bottle_celsius":25,"stored":false},{"point":"high","value":10.00,"bottle_celsius":25,"stored":false}],"step":0,"expected":7.00,"reading":null,"steady":0,"fits":null,)"
           R"("solution":{"celsius":null,"source":null}})");
     CHECK(b.ask({.action = Action::Set, .source = Celsius::Typed, .celsius = 21.5f}) == Error::None);
     b.read(7.1234f, 26);
-    CHECK(json(b.run).find(R"("reading":7.123,"steady":60,"fits":true,"solution":{"celsius":21.50,"source":"typed"}})") !=
+    CHECK(json(b.run).find(R"("expected":7.01,"reading":7.123,"steady":60,"fits":true,"solution":{"celsius":21.50,"source":"typed"}})") !=
           std::string::npos);
     b.read(7.1234f, 12);
     CHECK(b.ask(Action::Store) == Error::None);
@@ -511,7 +554,7 @@ static void test_json() {
     b.run.stored(true);
     b.read(8.2f, 20);
     CHECK(json(b.run) ==
-          R"({"state":"done","failure":null,"kind":"ph","can_restore":true,"steps":[{"point":"mid","value":7.00,"stored":true}],)"
+          R"({"state":"done","failure":null,"kind":"ph","can_restore":true,"steps":[{"point":"mid","value":7.00,"bottle_celsius":25,"stored":true}],)"
           R"("step":null,"expected":null,"reading":8.200,"steady":null,"fits":null,"solution":{"celsius":21.00,"source":"sensor"}})");
     b.run.resume();
     CHECK(json(b.run).find(R"({"state":"restoring","failure":"interrupted","kind":null,"can_restore":true,"steps":[],"step":null,)") == 0);
@@ -525,8 +568,8 @@ static void test_json() {
     b.run.stored(true);
     b.read(58012.3f, 20);
     CHECK(json(b.run) ==
-          R"({"state":"waiting","failure":null,"kind":"ec","can_restore":true,"steps":[{"point":"dry","value":null,"stored":true},)"
-          R"({"point":"single","value":53000,"stored":false}],"step":1,"expected":49896,"reading":58012,"steady":40,"fits":true,)"
+          R"({"state":"waiting","failure":null,"kind":"ec","can_restore":true,"steps":[)"
+          R"({"point":"dry","value":null,"bottle_celsius":null,"stored":true},{"point":"single","value":53000,"bottle_celsius":25,"stored":false}],"step":1,"expected":49896,"reading":58012,"steady":40,"fits":true,)"
           R"("solution":{"celsius":22.00,"source":"sensor"}})");
 }
 
@@ -548,7 +591,7 @@ static std::string request(const char* body, Water water = Water::Sea) {
     std::snprintf(text, sizeof(text), "%d points %02x %s value %s%.2f celsius %d %.2f", static_cast<int>(r.action), r.points,
                   r.water == Water::Sea ? "sea" : "fresh", r.has_value ? "" : "none ", static_cast<double>(r.value),
                   static_cast<int>(r.source), static_cast<double>(r.celsius));
-    return r.k > 0 ? text + std::string(" k ") + std::to_string(r.k).substr(0, 4) : text;
+    return text + (r.k > 0 ? " k " + std::to_string(r.k).substr(0, 4) : "") + (r.bottle ? " bottle " + std::to_string(r.bottle) : "");
 }
 
 static void test_requests() {
@@ -565,6 +608,8 @@ static void test_requests() {
     CHECK(request(R"({"action":"set","value":10.055,"celsius":0})") == "1 points 00 sea value 10.06 celsius 2 0.00");
     CHECK(request(R"({"action":"store","value":7,"celsius":21.5})") == "2 points 00 sea value 7.00 celsius 2 21.50");
     CHECK(request(R"({"action":"set","celsius":null})") == "1 points 00 sea value none 0.00 celsius 1 0.00");
+    CHECK(request(R"({"action":"store","value":10,"bottle_celsius":20})") == "2 points 00 sea value 10.00 celsius 0 0.00 bottle 20");
+    CHECK(request(R"({"action":"start","bottle_celsius":25})") == "0 points 00 sea value none 0.00 celsius 0 0.00 bottle 25");
     CHECK(request(R"({"action":"cancel"})")[0] == '3' && request(R"({"action":"finish"})")[0] == '4');
     CHECK(request(R"({"action":"clear","other":[1,2]})")[0] == '5');
 
@@ -578,6 +623,8 @@ static void test_requests() {
         CHECK(request((std::string(R"({"action":"start","k":)") + v + "}").c_str()) == "k");
     for (const char* v : {"\"7\"", "null", "1e1", "true"})
         CHECK(request((std::string(R"({"action":"store","value":)") + v + "}").c_str()) == "value");
+    for (const char* v : {"0", "21", "20.5", "276", "-25", "\"25\"", "null"})
+        CHECK(request((std::string(R"({"action":"set","bottle_celsius":)") + v + "}").c_str()) == "bottle_celsius");
     for (const char* v : {"-0.01", "50.01", "\"21\"", "false"})
         CHECK(request((std::string(R"({"action":"set","celsius":)") + v + "}").c_str()) == "celsius");
 }
@@ -588,6 +635,7 @@ int main() {
     test_start();
     test_course();
     test_temperature();
+    test_bottles();
     test_solutions();
     test_conductivity();
     test_giving_up();

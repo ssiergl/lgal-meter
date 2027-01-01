@@ -212,7 +212,7 @@ once is enough, until the probe, its cable or the EZO circuit in the device is c
 
 - **Fresh solution**, in a clean cup. Never put the probe into the bottle. An open bottle of pH 10 keeps for 1 to 3
   months only, as it takes up carbon dioxide from the air. Slightly different solutions such as pH 9 work too, what
-  counts is the value you enter.
+  counts is the value you enter. Only a TRIS buffer has to be as warm as it says on its bottle.
 - **Distilled water** to rinse the probe before every solution, and a soft paper towel to dab it dry.
 - **The temperature sensor** goes into the solution together with the probe. Without one you need a thermometer, and
   the dialog asks for the temperature of the solution. If the sensor cannot go into the solution, unplug it for the
@@ -225,8 +225,8 @@ Page **Probe** → **Calibrate**:
 1. Choose the **water** of your tank. The dialog says which solutions are needed. **Start**. While it is running there
    are no values of the tank, and the LED pulses magenta.
 2. Do what the dialog says: rinse the probe and put it into the solution.
-3. Compare the **value on the bottle**. It depends on the temperature: a solution with pH 10.00 often has pH 10.06 at
-   20 °C, there is a table on the bottle. If it differs, change the value.
+3. Compare the **value on the bottle** and, for pH, the **temperature** next to it, 25 or 20 °C. Change what differs. Take
+   the large value, not one from the table: the device works out itself what the solution has at its temperature.
 4. Wait until **"The value stands still."** That takes at least 30 seconds, with an old probe longer. Then **Store**.
 5. The same with the next solution.
 6. The device says how good the probe is. Rinse it, put it back into the tank and only then press **Finish**.
@@ -250,15 +250,15 @@ Good to know:
 
 A calibration can also be started at the display, without phone or computer at the tank: **Menu**, choose the solutions
 with **Next** and hold **OK** for 3 seconds. The display then leads through the same steps. It takes the usual values of
-the solutions, such as pH 7.00 and pH 10.00. If your bottle says something else, or if there is no temperature sensor,
-enter that in the web UI: both show the same calibration, and you can change from one to the other at any time.
+the solutions, such as pH 7.00 and pH 10.00 at 25 °C, or at 20 °C if that was on the bottles the last time. If your bottle
+says something else, or if there is no temperature sensor, enter that in the web UI: both show the same calibration, and
+you can change from one to the other at any time.
 
 ### 7.3 Conductivity
 
 - The first step is the **dry probe in the air**. Dab it dry, also inside, there must be no drops left.
 - In the solution, shake the probe a little so that **no air bubbles** stay in it.
-- Enter the value for **25 °C**, the one that a conductivity solution is named after. The device converts it to the
-  temperature of the solution.
+- Enter the value for **25 °C**, the one that a conductivity solution is named after.
 
 ### 7.4 In the pro view
 

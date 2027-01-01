@@ -3,7 +3,9 @@
 
 #include "meter/cal_core.h"
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace meter::cal {
 
@@ -35,15 +37,34 @@ bool possible(Kind kind, uint8_t wanted, bool calibrated) {
 
 constexpr float kBandCelsius = 0.1f;
 constexpr float kDry = 100;  // µS/cm, what a dry probe shows at most before it is calibrated
+
+// How the pH of a solution changes with the temperature: with d °C more than 25 by a * d + b * d². Solutions with the
+// same pH are mostly made of the same, so one curve does for all makers: at pH 4, 7, 9 and 10 the tables of Reagecon,
+// Yokogawa and AppliChem are at most 0.015 beside it between 15 and 30 °C.
+struct Buffer {
+    float ph, a, b;
+};
+constexpr Buffer kBuffers[] = {
+    {4.0f, 0.0010f, 0.00003f},   {7.0f, -0.0028f, 0.00010f},  {9.0f, -0.0085f, 0.00013f},
+    {10.0f, -0.0105f, 0.00007f}, {12.5f, -0.0342f, 0.00017f},
+};
+
+float change(float ph, float celsius) {
+    const Buffer* next = kBuffers + 1;
+    while (next + 1 < std::end(kBuffers) && ph > next->ph) ++next;
+    const Buffer& last = next[-1];
+    const float part = std::clamp((ph - last.ph) / (next->ph - last.ph), 0.0f, 1.0f), d = celsius - 25;
+    return d * (std::lerp(last.a, next->a, part) + d * std::lerp(last.b, next->b, part));
+}
+
+// Conductivity of sea water in relation to that at 15 °C, from the practical salinity scale (PSS-78). Solutions of
+// potassium chloride differ from it by less than 1 % between 15 and 35 °C.
+float to_15(float t) { return 0.6766097f + t * (2.00564e-2f + t * (1.104259e-4f + t * (-6.9698e-7f + t * 1.0031e-9f))); }
 }  // namespace
 
-// The practical salinity scale (PSS-78) for sea water. Solutions of potassium chloride differ from it
-// by less than 1 % between 15 and 35 °C.
-float at_celsius(float us_cm, float celsius) {
-    const auto to_15 = [](float t) {  // conductivity of sea water in relation to that at 15 °C
-        return 0.6766097f + t * (2.00564e-2f + t * (1.104259e-4f + t * (-6.9698e-7f + t * 1.0031e-9f)));
-    };
-    return us_cm * to_15(celsius) / to_15(25);
+float at_celsius(Kind kind, float value, float bottle, float celsius) {
+    if (kind == Kind::Ph) return value + change(value, celsius) - change(value, bottle);
+    return value * to_15(celsius) / to_15(bottle);
 }
 
 const char* state_name(State s) {
@@ -140,7 +161,8 @@ Error Run::start(const Request& r, Kind kind, int points) {
     if (r.k > 0 && !(wanted & bit(Point::Dry))) return Error::InvalidK;
     Run next;
     for (const auto& s : kSolutions)
-        if (s.kind == kind && wanted & bit(s.point)) next.steps_[next.count_++] = {s.point, sea ? s.sea : s.fresh, false};
+        if (s.kind == kind && wanted & bit(s.point))
+            next.steps_[next.count_++] = {s.point, sea ? s.sea : s.fresh, false, r.bottle ? r.bottle : kBottle};
     next.state_ = State::Preparing;
     next.kind_ = kind;
     next.k_ = r.k;
@@ -158,6 +180,7 @@ Error Run::set(const Request& r) {
     // two conductivities close to each other make a bad line, and the probe could still be in the first one
     if (kind_ == Kind::Ec && current().point == Point::High && value < 2 * steps_[at_ - 1].value) return Error::InvalidValue;
     steps_[at_].value = value;
+    for (int i = at_; r.bottle && i < count_; ++i) steps_[i].bottle = r.bottle;  // the next one is mostly from the same maker
     if (r.source != Request::Celsius::Unchanged) typed_ = r.source == Request::Celsius::Typed;
     if (r.source == Request::Celsius::Typed) typed_celsius_ = r.celsius;
     return Error::None;
@@ -259,8 +282,8 @@ int Run::steady_percent() const {
 }
 
 float Run::expected() const {
-    const float value = current().value;
-    return kind_ == Kind::Ec && has_celsius() ? at_celsius(value, celsius()) : value;
+    const Step& s = current();
+    return has_celsius() ? at_celsius(kind_, s.value, s.bottle, celsius()) : s.value;
 }
 
 bool Run::fits(float reading) const {

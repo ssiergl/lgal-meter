@@ -240,8 +240,9 @@ def test_calibrating_ph(calibrating):
     assert client.code("POST", "/api/v1/ota/release/install") == "calibration_running"
     first = cal.until("waiting")
     assert [(s["point"], s["value"], s["stored"]) for s in first["steps"]] == [("mid", 7, False), ("low", 4, False)]
-    assert (first["step"], first["expected"], first["solution"]) == (0, 7, {"celsius": 22, "source": "sensor"})
-    assert (cal("store"), cal("finish"), cal("set", value=9)) == ("not_steady", "points_missing", "value")
+    assert (first["step"], first["expected"], first["solution"]) == (0, 7.01, {"celsius": 22, "source": "sensor"})
+    assert (cal("store"), cal("finish"), cal("set", value=9), cal("set", bottle_celsius=21)) == ("not_steady", "points_missing", "value", "bottle_celsius")
+    assert (cal("set", bottle_celsius=20), cal.until("waiting")["expected"]) == (200, 6.99)
     assert (cal("set", value=7.02, celsius=20), cal.until("waiting", 100)["solution"]) == (200, {"celsius": 22, "source": "sensor"})
     client.json("POST", "/mock/meter", {"temperature": "no_sensor"})
     assert cal.until("waiting", 100)["solution"] == {"celsius": 20, "source": "typed"}
@@ -262,7 +263,12 @@ def test_calibrating_ph(calibrating):
     assert cal.until("idle") == {"state": "idle", "failure": None}
     done = client.json("GET", "/api/v1/meter/probe")[1]
     assert done["slope"]["acid"] and done["slope"]["base"] is None
-    assert [s["value"] for s in done["calibrations"][0]["steps"]] == [7.02, 4]
+    assert done["calibrations"][0]["steps"] == [{"point": "mid", "value": 7.02, "bottle_celsius": 20}, {"point": "low", "value": 4, "bottle_celsius": 20}]
+    # the next bottles are mostly from the same maker, unless it is said again
+    cal.probe()
+    assert (cal("start"), {s["bottle_celsius"] for s in cal.until("waiting")["steps"]}, cal("cancel")) == (200, {20}, 200)
+    cal.probe()
+    assert (cal("start", bottle_celsius=25), {s["bottle_celsius"] for s in cal.until("waiting")["steps"]}) == (200, {25})
 
 
 @pytest.mark.parametrize("calibrating", ["ec"], indirect=True)
@@ -273,7 +279,7 @@ def test_calibrating_conductivity(calibrating):
     dry = cal.until("waiting", 100)
     assert (dry["expected"], dry["reading"], dry["fits"], cal("store")) == (None, 0, True, 200)
     low = cal.until("waiting", 100)
-    assert [s["value"] for s in low["steps"]] == [None, 12880, 80000]
+    assert [(s["value"], s["bottle_celsius"]) for s in low["steps"]] == [(None, None), (12880, 25), (80000, 25)]
     assert low["expected"] == pytest.approx(12120, abs=30)  # at 22 °C
     assert cal("store") == 200
     cal.until("waiting", 100)

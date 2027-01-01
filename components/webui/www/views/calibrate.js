@@ -32,7 +32,7 @@ add({
     'cb.too': 'The temperature sensor belongs there as well.',
     'cb.wait': 'Waiting until the value stands still …', 'cb.steady': 'The value stands still.',
     'cb.no_fit': 'This value does not fit the solution. Is the probe in the right one?',
-    'cb.bottle': 'Value on the bottle', 'cb.bottle_at': 'Value on the bottle at {c} °C',
+    'cb.bottle': 'Value on the bottle', 'cb.bottle_at': 'Value on the bottle at {c} °C', 'cb.bottle_celsius': 'Temperature on the bottle',
     'cb.celsius': 'Temperature of the solution',
     'cb.store': 'Store',
     // The end
@@ -125,7 +125,7 @@ function Point({ s, at }) {
   const last = useRef(s.cal);
   if (!storing) last.current = s.cal;  // the EZO takes over what stands there now
   const { kind, steps, can_restore: canRestore, reading, steady, fits, solution: { celsius, source } } = last.current;
-  const { value } = steps[at], dry = value === null, ph = kind === 'ph';
+  const { value, bottle_celsius: given } = steps[at], dry = value === null, ph = kind === 'ph';
   const [scale] = useState(value >= 10000 && !ph ? 1000 : 1);
   const unit = ph ? 'pH' : scale === 1 ? 'µS/cm' : 'mS/cm';
   const [bottle, setBottle] = useState(ph ? digits(value, 2) : digits(value / scale, scale === 1 ? 0 : 1, 2));
@@ -142,7 +142,8 @@ function Point({ s, at }) {
   // It goes to the device when a field is left, unless a button does that: this one takes it along, and an answer before
   // the mouse is up could move the button away from under it (texts get longer)
   const pressed = useRef(false);
-  const send = () => { if (!pressed.current) run(() => calibrate('set', typed()), true); };
+  const press = e => { pressed.current = e.target.matches('button:enabled'); };
+  const set = more => run(() => calibrate('set', { ...typed(), ...more }), true);
   const store = () => run(() => calibrate('store', typed()));
 
   const [shown, of] = ph ? [digits(reading, 2), 'pH'] : reading === null ? ['–', ''] : conductivity(reading);
@@ -155,14 +156,16 @@ function Point({ s, at }) {
     <p class="big num">${shown}<span class="unit"> ${of}${!dry && celsius !== null && ` · ${digits(celsius, 1)} °C`}</span></p>
     <div class="steady"><div class=${'bar' + (storing ? ' indet' : '')}><i style=${{ width: (steady ?? 0) + '%' }}></i></div>
       <p role="status" class=${'small ' + (still && !fits ? 'warn' : 'mut')}>${t(says)}</p></div>
-    ${!dry && html`<div class="row typed" onInput=${() => { pressed.current = false; }} onChange=${send}>
-      <div class="field"><label for="cal-value">${celsius === null && ph ? t('cb.bottle') : t('cb.bottle_at', { c: ph ? digits(celsius, 0) : 25 })}</label>
+    ${!dry && html`<div class="row typed" onInput=${() => { pressed.current = false; }} onPointerDown=${press} onChange=${() => pressed.current || set()}>
+      <div class="field"><label for="cal-value">${ph ? t('cb.bottle') : t('cb.bottle_at', { c: given })}</label>
         <${Amount} id="cal-value" value=${bottle} unit=${unit} onInput=${setBottle}/></div>
+      ${ph && html`<div class="field"><span class="lbl">${t('cb.bottle_celsius')}</span>
+        <${Seg} value=${given} options=${[[25, '25 °C'], [20, '20 °C']]} disabled=${storing} onChange=${c => set({ bottle_celsius: c })}/></div>`}
       ${asks && html`<div class="field"><label for="cal-celsius">${t('cb.celsius')}</label>
         <${Amount} id="cal-celsius" value=${degrees} unit="°C" onInput=${setDegrees}/></div>`}
     </div>`}
     ${note || failure && html`<p class="msg err" role="status">${t('cf.' + failure)}</p>`}
-    <div class="row end" onPointerDown=${e => { pressed.current = e.target.matches('button:enabled'); }}>
+    <div class="row end" onPointerDown=${press}>
       <button type="button" class="sec" disabled=${busy || storing} onClick=${() => run(() => calibrate('cancel'))}>${t('ui.cancel')}</button>
       <button type="submit" disabled=${busy || storing || !still}>${t('cb.store')}</button>
     </div>
