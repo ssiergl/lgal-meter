@@ -586,7 +586,8 @@ Punkt oder drei sind möglich, und ein einzelner lässt sich wiederholen, sobald
    eingegeben werden. Eine Leitfähigkeitssonde wird für ihren ersten Punkt abgetrocknet und bleibt an der Luft. In
    einer Lösung dürfen keine Luftblasen in ihr sein, Schütteln hilft.
 3. Das Meter wartet, bis der Messwert steht: 30 s lang ändert sich das Mittel (7.1) um weniger als 0,01 pH oder 0,5 %
-   der Leitfähigkeit, und die Temperatur des Fühlers um weniger als 0,1 °C.
+   der Leitfähigkeit, und die Temperatur des Fühlers um weniger als 0,1 °C. Das kann niemand überspringen, auch nicht
+   über REST: Nach einem zu früh gespeicherten Punkt wandern die Messwerte weiter (Datenblatt des EZO pH).
 4. Den Wert mit der Flasche vergleichen und den Punkt speichern.
 5. Dasselbe mit der nächsten Lösung. Nach der letzten bewertet das Meter die pH-Sonde und merkt sich das Datum (7.3).
 6. Die Sonde zurück ins Wasser stecken und abschließen. Bis dahin gibt es keine Werte vom Becken: Der Zustand der Sonde
@@ -942,7 +943,7 @@ mit `key_not_allowed`.
 |---|---|
 | `{"action": "start"}` | startet mit den Punkten für das Wasser aus den Einstellungen, für das in `"water": "fresh"` oder mit denen in `"points": ["mid", "low", "high"]`. `"k": 10` bei einem EZO EC: Zellkonstante einer anderen Sonde, 0,1 bis 10 |
 | `{"action": "set", "value": 10.06, "celsius": 20}` | Wert und Temperatur der aktuellen Lösung, eins davon reicht. `"celsius": null` geht zurück zum Fühler |
-| `{"action": "store"}` | speichert den aktuellen Punkt. `value` und `celsius` sind auch hier möglich. `"force": true` wartet nicht, bis der Messwert steht |
+| `{"action": "store"}` | speichert den aktuellen Punkt. `value` und `celsius` sind auch hier möglich |
 | `{"action": "finish"}` | die Sonde ist wieder im Wasser |
 | `{"action": "cancel"}` | bricht ab |
 | `{"action": "clear"}` | löscht die Kalibrierung des EZO |
@@ -1094,7 +1095,7 @@ Beide sind in die Firmware gepackt, deshalb passen Oberfläche und API immer zus
 |---|---|
 | Ansicht | **Einfach** oder **Profi**, pro Browser gespeichert. Profi ergänzt die Einzelheiten, hier und auf den Seiten des Core |
 | Sonde | Die Seite des Meters: pH und Temperatur in groß, jeweils mit ihrem Zustand (7.1, 7.5) und ihren Grenzwerten (7.4) und, wenn etwas nicht stimmt, mit dem, was zu tun ist. Eine kleine Kurve der letzten 24 Stunden führt zum Verlauf. Profi: die Temperatur, mit der der EZO rechnet, und woher sie kommt, die Firmware des EZO, der Widerstand des PT-1000. Darunter der Zustand der Sonde (7.3), was er bedeutet und was zu tun ist, der Tag der letzten Kalibrierung und der der nächsten. Profi: Steilheit und Versatz, bei einem EZO EC die Zellkonstante, und die letzten Kalibrierungen mit ihren Lösungen und Steilheiten. Hier steht auch alles, was man für die Sonde einstellt: die Grenzwerte der Werte, die dieses Gerät hat (7.4), und in der Karte „Einstellungen“ (Abschnitt 8) das Wasser, die Temperatur vom Fühler oder eine feste und bei einem EZO pH die Erinnerung |
-| Kalibrieren | In einem Dialog über der Seite, ein Schritt nach dem anderen (7.2). **Beginn:** das Wasser, gespeichert als Einstellung, und was dafür gebraucht wird. **Jeder Punkt:** was mit der Sonde zu tun ist, ihr Messwert, wie ruhig er steht, der Wert auf der Flasche und ohne Fühler die Temperatur der Lösung. **Ende:** die Bewertung, bei einer zweifelhaften, alternden oder verbrauchten Sonde auch der Weg zurück zur alten Kalibrierung. Das Meter merkt sich den Stand: Wird der Dialog geschlossen oder die Seite neu geladen, läuft die Kalibrierung weiter, und die Seite führt dorthin zurück, auch in einem anderen Browser. Profi: eine bis drei Lösungen, die Zellkonstante eines EZO EC, eine andere Temperatur als die des Fühlers, Speichern ohne Warten, Steilheit und Versatz, Kalibrierung löschen |
+| Kalibrieren | In einem Dialog über der Seite, ein Schritt nach dem anderen (7.2). **Beginn:** das Wasser, gespeichert als Einstellung, und was dafür gebraucht wird. **Jeder Punkt:** was mit der Sonde zu tun ist, ihr Messwert, wie ruhig er steht, der Wert auf der Flasche und ohne Fühler die Temperatur der Lösung. **Ende:** die Bewertung, bei einer zweifelhaften, alternden oder verbrauchten Sonde auch der Weg zurück zur alten Kalibrierung. Das Meter merkt sich den Stand: Wird der Dialog geschlossen oder die Seite neu geladen, läuft die Kalibrierung weiter, und die Seite führt dorthin zurück, auch in einem anderen Browser. Profi: eine bis drei Lösungen, die Zellkonstante eines EZO EC, eine andere Temperatur als die des Fühlers, Steilheit und Versatz, Kalibrierung löschen |
 | Verlauf | Die Werte der letzten 24 Stunden, von 7 oder 30 Tagen oder eines Zeitraums aus ganzen Tagen (7.4): je Wert ein Diagramm mit dem Mittel, dem Bereich vom kleinsten bis zum größten Wert und den Grenzwerten, ein Punkt, wo die Sonde kalibriert wurde, und dasselbe als Tabelle. Auf ein Diagramm zeigen oder tippen zeigt die Werte dieses Zeitpunkts in allen. Profi: die Ereignisse, alle oder eine Art, und der Export als CSV |
 | Abgleichen | Dafür hat die Karte der Temperatur einen Dialog (7.5): was das Meter zeigt, und ein Feld für das, was das Referenzthermometer zeigt. Profi: ein zweiter Punkt, und um wie viel die Temperatur abgeglichen ist |
 | Einstellungen | Nur was zum ganzen Gerät gehört: die Karten des Core. Beim Doser ist es genauso, dort hat jeder Pumpenkopf seine Einstellungen auf seiner eigenen Seite |

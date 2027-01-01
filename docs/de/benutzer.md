@@ -262,7 +262,7 @@ einen zum anderen wechseln.
   zurückbleiben.
 - In der Lösung die Sonde etwas schütteln, damit **keine Luftblasen** darin bleiben.
 - Den Wert für **25 °C** eingeben, nach dem eine Leitfähigkeitslösung benannt ist. Das Gerät rechnet ihn auf die
-  Temperatur der Lösung um und zeigt, was sie gerade hat.
+  Temperatur der Lösung um.
 
 ### 7.4 In der Ansicht Profi
 
@@ -270,7 +270,6 @@ einen zum anderen wechseln.
   Leitfähigkeit, wenn der Bereich groß ist; die zweite braucht mindestens die doppelte Leitfähigkeit der ersten.
 - **Zellkonstante K** einer Leitfähigkeitssonde: Sie steht auf der Sonde oder in ihrem Datenblatt, meist 1.
 - **Temperatur der Lösung** von Hand, wenn der Fühler nicht mit hineinpasst.
-- **Ohne Warten speichern**, wenn ein Wert nie ganz ruhig steht. Das ist ungenauer.
 - **Steilheit und Versatz** der pH-Sonde am Ende.
 - **Kalibrierung löschen**, auf der Seite der Sonde. Danach ist ihr Wert nur ungefähr, bis sie neu kalibriert ist.
 
@@ -483,7 +482,7 @@ bietet Firmware-Upload, Neustart und Log.
 | Problem | Mögliche Ursache und Abhilfe |
 |---|---|
 | Der Wert passt nicht zur Lösung | Steckt die Sonde in der richtigen Lösung, und stimmt der Wert von der Flasche? Sonde abspülen, vielleicht ist noch ein Rest der letzten Lösung daran. Eine frische Lösung versuchen. Eine verbrauchte pH-Sonde kommt nicht mehr nah genug an den Wert heran. |
-| Der Wert steht nicht ruhig | Etwas länger warten, eine alte Sonde braucht ihre Zeit. Die Lösung darf nicht wärmer oder kälter werden: eine Stunde im Raum stehen lassen. Den Becher nicht in der Hand halten. |
+| Der Wert steht nicht ruhig | Etwas länger warten, eine alte Sonde braucht ihre Zeit. Die Lösung darf nicht wärmer oder kälter werden: eine Stunde im Raum stehen lassen. Den Becher nicht in der Hand halten. Hilft das nicht, die Sonde reinigen oder ersetzen. |
 | Der EZO übernimmt den Wert nicht | Noch einmal versuchen. Passiert es jedes Mal, mit drei Lösungen kalibrieren (Ansicht Profi). |
 | Die alte Kalibrierung ist verloren | Neu kalibrieren. Ein alter EZO (Firmware vor 2.10) kann seine Kalibrierung nicht herausgeben; der erste Schritt sagt das. |
 
