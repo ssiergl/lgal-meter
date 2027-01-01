@@ -5,8 +5,8 @@
 
 ## Supported versions
 
-There is no firmware release yet. Once there are releases, security fixes are made for the latest
-released firmware version, as for the [LGAL Doser](https://github.com/ssiergl/lgal-doser/blob/main/SECURITY.md).
+Security fixes are made for the latest released firmware version. Devices with an update
+source offer it on the maintenance page and in Home Assistant.
 
 ## Reporting a vulnerability
 
@@ -16,7 +16,8 @@ in English or German are welcome.
 
 Helpful details:
 
-- what is affected (circuit, firmware, shared firmware base),
+- what is affected (circuit, firmware, shared firmware base), for the firmware its version and the
+  module variant (maintenance page),
 - what an attacker needs (e.g. access to the home network, a sign-in, physical access),
 - steps to reproduce and the impact.
 
@@ -24,7 +25,44 @@ Please do not send real passwords, API keys or engineering keys.
 
 ## Security model
 
-The meter uses the firmware base [lgal-core](https://github.com/ssiergl/lgal-core) and with it
-the security model of the LGAL Doser: made for the **home network**, own admin password, a secret
-per device, no TLS on the web UI. **Do not expose the device to the internet**; use a VPN for remote
-access. The model is described here in detail with the first firmware release.
+The device is made for the **home network**. It uses the firmware base
+[lgal-core](https://github.com/ssiergl/lgal-core) and with it the security model of the
+[LGAL Doser](https://github.com/ssiergl/lgal-doser/blob/main/SECURITY.md). What the firmware does:
+
+- **Access:** own admin password (PBKDF2 hash), sessions in RAM ("stay signed in" ones stored
+  only as SHA-256), cookie with `SameSite=Lax`, changing browser requests only from the device's own pages, throttling of
+  password guessing, API keys stored only as SHA-256 and limited to reading, control or everything.
+- **Device secret per device** in the `fctry` partition; the device password (rating plate,
+  setup Wi-Fi) and the engineering key are derived from it. Firmware images contain no secret
+  and may be public.
+- **Updates:** images are checked before writing (chip, project, flash size, board) and verified
+  by hash after writing; from the update source only with a matching SHA-256 from the manifest and
+  only over https with a verified certificate (http only after explicit permission in the
+  engineering menu). A failed start leads to a rollback.
+- **External input** (API, MQTT, answers of the EZO, manifest, DNS in the setup Wi-Fi) is fully
+  validated; the parsers run regularly under fuzzers and sanitizers.
+- **Web pages:** the browser runs only the scripts that come with the firmware (Content Security
+  Policy), so text from outside, e.g. the name of a Wi-Fi network, cannot bring one along.
+
+Known limits, deliberately accepted:
+
+- **Web UI and API use plain http** (no TLS). Someone listening in the home network can see the
+  password and session. **Do not expose the device to the internet** (no port forwarding); use
+  a VPN for remote access.
+- **No secure boot, no flash encryption.** Anyone holding the device can read out the flash
+  (including the device secret) and install their own firmware.
+- **Firmware images are not signed.** Whoever is signed in as admin or holds an API key that may do
+  everything can install any firmware – protect password and keys accordingly.
+- **The two front buttons need no password.** Whoever stands at the device can calibrate it and switch
+  on the setup Wi-Fi, which still asks for the device password.
+- **MQTT without TLS** sends credentials and readings in clear text. "Allow control via MQTT"
+  lets anyone with write access to the topics install the update that the device offers – only
+  enable it with a protected broker.
+
+## Advice for owners
+
+- Choose an admin password that is not used anywhere else.
+- Give an API key only the access it needs ("Read only" is enough to fetch the values) and delete unused
+  ones.
+- Keep the firmware up to date.
+- Never publish passwords, API keys or engineering keys in issues or logs.
