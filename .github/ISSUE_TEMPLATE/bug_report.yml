@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 name: Bug report
-description: Something does not work as described (circuit board, enclosure, build, documentation).
+description: Something does not work as described (firmware, web UI, circuit board, enclosure, build, documentation).
 title: "[Bug] "
 labels: ["bug"]
 body:
@@ -24,9 +24,9 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Fit the board without modules
-        2. Apply 12 V
-        3. Measure …
+        1. Open the page of the probe
+        2. Calibrate with pH 7 and 10
+        3. …
     validations:
       required: true
   - type: textarea
@@ -37,6 +37,14 @@ body:
       required: true
   - type: input
     id: version
+    attributes:
+      label: Firmware version
+      description: shown in the footer of the web UI and on the maintenance page; "none" for a problem with the board or the enclosure
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: board
     attributes:
       label: Board version
       description: the folder of the files you used
@@ -59,15 +67,33 @@ body:
     attributes:
       label: Area
       options:
-        - Circuit board, parts list
-        - Enclosure
         - pH or conductivity measurement
         - Temperature measurement
+        - Calibration
+        - Limits, history
         - Display, buttons, status light
+        - Web UI
+        - Network, Wi-Fi, setup
+        - MQTT, Home Assistant
+        - Update
+        - Circuit board, parts list
+        - Enclosure
         - Documentation
         - Other
     validations:
       required: true
+  - type: input
+    id: client
+    attributes:
+      label: Browser and device
+      description: only for problems with the web UI
+      placeholder: "e.g. Safari on iPhone, Chrome on Windows"
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Maintenance → Log (pro view). Check it for passwords and keys first.
+      render: text
   - type: checkboxes
     id: checks
     attributes:
