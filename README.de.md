@@ -8,6 +8,7 @@
 *[English](README.md) · Deutsch*
 
 [![CI](https://github.com/ssiergl/lgal-meter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ssiergl/lgal-meter/actions/workflows/ci.yml)
+[![Beta](https://img.shields.io/github/v/release/ssiergl/lgal-meter?include_prereleases&sort=semver&label=beta)](https://github.com/ssiergl/lgal-meter/releases)
 [![Lizenz](https://img.shields.io/badge/Lizenz-GPL--3.0%20%7C%20CC%20BY--NC--SA%204.0-blue)](#lizenz)
 [![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v6.1.1-E7352C)](https://github.com/espressif/esp-idf/releases/tag/v6.1.1)
 
@@ -96,7 +97,8 @@ Anmeldung, Wartungsseite, Updates über das Netz, Uhrzeit per NTP mit Uhrenmodul
 Versorgung, Statuslicht und Taster. Sie misst pH oder Leitfähigkeit und die Temperatur, führt durch das
 Kalibrieren, zeigt die Messwerte auf ihrem Display, in ihrer Weboberfläche und über MQTT in Home Assistant, speichert
 sie im Verlauf und gibt Alarm, wenn ein Wert jenseits seiner Grenzwerte liegt. Sie lässt sich bauen und besteht ihre
-Tests, lief aber noch auf keinem Gerät.
+Tests, lief aber noch auf keinem Gerät. Die [Release Candidates](https://github.com/ssiergl/lgal-meter/releases) sind
+zum Ausprobieren auf der Platine da, danach kommt 0.1.0.
 
 Ohne Gerät lassen sich Weboberfläche und Display im Browser ausprobieren:
 

@@ -255,14 +255,19 @@ es zwei Wege:
    aufbewahren. Ein Master, den es für andere LGAL-Geräte schon gibt, passt auch hier: die Datei kopieren.
 
    ```bash
-   python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret
+   (umask 077; python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret)
    ```
 
-2. Firmware bauen und aufspielen:
+   Durch `umask 077` kann nur das eigene Benutzerkonto sie lesen.
+
+2. Firmware aufspielen – aus einem [Release](https://github.com/ssiergl/lgal-meter/releases) die Gesamtdatei passend
+   zum ESP-Board (N16R8):
 
    ```bash
-   idf.py -p /dev/cu.usbmodem* flash
+   python -m esptool --chip esp32s3 write-flash 0x0 lgal_meter-0.1.0-m1v1-N16R8-full.bin
    ```
+
+   oder selbst gebaut mit `idf.py -p /dev/cu.usbmodem* flash`.
 
 3. Provisionieren. Das schreibt das Geräte-Geheimnis, hinterlegt, welches der drei Geräte es ist, und zeigt die Werte
    fürs Typenschild. `--kind` ist `ph`, `ec` oder `temp`:
@@ -279,12 +284,20 @@ Passwörter. Nur der Hostname ändert sich.
 
 **B – ohne Master (Einzelstück):** Beim ersten Start erzeugt das Gerät selbst ein zufälliges Geheimnis und zeigt
 **Gerätepasswort und Engineering-Schlüssel ein einziges Mal** auf der seriellen Konsole. Damit diese Ausgabe nicht
-verloren geht, darf das Board nach dem Flashen nicht sofort starten, sondern erst, wenn der Monitor offen ist. Bauen,
-dann ohne Neustart flashen:
+verloren geht, darf das Board nach dem Flashen nicht sofort starten, sondern erst, wenn der Monitor offen ist. Ohne
+Neustart flashen, aus einem Release:
+
+```bash
+python -m esptool --chip esp32s3 --after no-reset write-flash 0x0 lgal_meter-0.1.0-m1v1-N16R8-full.bin
+```
+
+oder selbst gebaut:
 
 ```bash
 idf.py build && (cd build && python -m esptool --chip esp32s3 --after no-reset write-flash "@flash_args")
 ```
+
+Dann den Monitor öffnen:
 
 ```bash
 idf.py -p /dev/cu.usbmodem* monitor
