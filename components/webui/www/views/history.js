@@ -27,7 +27,7 @@ add({
     'hk.alarm': 'Alarms', 'hk.calibration': 'Calibration', 'hk.settings': 'Settings', 'hk.system': 'Device',
     // what has happened
     'ev.alarm': 'Alarm', 'ev.warning': 'Warning', 'ev.over': 'Over', 'ev.calibration': 'Calibrated', 'ev.cleared': 'Calibration deleted',
-    'ev.restored': 'Old calibration given back', 'ev.adjusted': 'Temperature adjusted', 'ev.unadjusted': 'Adjustment of the temperature deleted', 'ev.start': 'Started', 'ev.settings': 'Settings changed', 'ev.network': 'Network changed',
+    'ev.restored': 'Old calibration given back', 'ev.adjusted': 'Temperature adjusted', 'ev.unadjusted': 'Adjustment of the temperature deleted', 'ev.start': 'Started', 'ev.updated': 'Firmware updated', 'ev.settings': 'Settings changed', 'ev.network': 'Network changed',
     'ev.mqtt': 'MQTT changed', 'ev.time_set': 'Time set', 'ev.password': 'Password changed', 'ev.key_added': 'API key added', 'ev.key_removed': 'API key deleted',
     // and more about it
     'ew.supply_low': 'Supply voltage too low', 'ew.supply_missing': 'No supply voltage', 'ew.rtc_fault': 'Clock module does not answer', 'ew.time_invalid': 'No valid time',
@@ -103,8 +103,9 @@ function condition(code) {
   const [, name, state] = /^(ph|salinity|conductivity|temperature|probe)_(.+)$/.exec(code) || [];
   return name ? `${t('m.' + name)}: ${t((['low', 'high'].includes(state) ? 'lm.' : 'st.') + state)}` : t('ew.' + code);
 }
-function more({ kind, what }) {
+function more({ kind, code, what }) {
   if (!what) return '';
+  if (code === 'updated') return what.replace('/', ' → ');
   return kind === 'alarm' ? condition(what) : t((kind === 'calibration' ? 'pr.' : 'ew.') + what);
 }
 const colour = { alarm: 'err', warning: 'warn', over: 'ok' };

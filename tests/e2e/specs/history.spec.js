@@ -98,6 +98,7 @@ test('what has happened', async ({ page }) => {
   await expect(list.first()).toContainText('good');
   await expect(list.filter({ hasText: 'Alarm' })).toContainText('Temperature: Too high');
   await expect(list.filter({ hasText: 'Warning' })).toContainText('Temperature: No sensor');
+  await expect(list.filter({ hasText: 'Firmware updated' })).toContainText(/0\.0\.9 → \d+\.\d+\.\d+/);
   const all = await list.count();
   await events.getByRole('combobox').selectOption('Calibration');
   await expect(list).toHaveCount(1);

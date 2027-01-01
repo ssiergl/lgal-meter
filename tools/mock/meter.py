@@ -142,7 +142,7 @@ class Meter(server.Device):
         if self.ezo in POINTS and self.points:
             self.records = [self.record(time.time() - 2 * DAY), self.record(time.time() - 374 * DAY, slope=(98.9, -3.0))]
         self.past = Past(time.time(), env("PAST") != "none")
-        self.past.begin(self.ezo, self.records)
+        self.past.begin(self.ezo, self.records, sys_mock.SYS["version"])
         self.cal = Calibration()
         self.solution, self.refuse, self.result, self.restorable = None, False, "good", True
         self.bath = 25.4  # °C, what the PT-1000 is in

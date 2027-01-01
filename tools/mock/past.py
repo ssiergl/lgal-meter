@@ -3,8 +3,8 @@
 
 """The history of the mock (components/meter_app/src/history_core.cpp). What was before the mock started is made up:
 the values go up and down with the light of the day, the probe drifted until it was calibrated two days ago, five days
-ago the water became too warm, and twelve days ago the device was without power for some hours. From then on it is what
-the mock has measured."""
+ago the water became too warm, six days ago the firmware was updated, and twelve days ago the device was without power
+for some hours. From then on it is what the mock has measured."""
 import math
 import pathlib
 import re
@@ -41,16 +41,17 @@ class Past:
         """How far a value was from the one of now, for these sizes of shape()"""
         return sum(size * (then - now) for size, then, now in zip((day, week, noise), shape(t), shape(self.start)))
 
-    def begin(self, kind, calibrated):
+    def begin(self, kind, calibrated, firmware):
         """What has happened before the start"""
         if not self.made_up:
             return
         power = [(self.off[1], "start", "power_on", "device"), (self.off[1] + 420, "settings", "language", "browser"),
                  (self.off[1] + 1300, "settings", "limits", "browser")]
+        update = [(self.start - 6 * DAY, "start", "restart", "device"), (self.start - 6 * DAY, "updated", "0.0.9/" + firmware, "device")]
         heat = [(self.hot - 5400, "alarm", "temperature_high", "device"), (self.hot + 7200, "over", "temperature_high", "device")]
         cable = [(self.start - 3 * DAY - 9000, "warning", "temperature_no_sensor", "device"), (self.start - 3 * DAY - 8820, "over", "temperature_no_sensor", "device")]
         probe = [(self.calibrated, "calibration", "good" if kind == "ph" else "", "device")] if calibrated else []
-        for utc, code, what, by in sorted(power + heat + cable + probe):
+        for utc, code, what, by in sorted(power + update + heat + cable + probe):
             self.note(code, what, by, utc)
 
     def note(self, code, what="", by="browser", utc=None):

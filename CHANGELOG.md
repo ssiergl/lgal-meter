@@ -11,6 +11,7 @@ All notable changes to the LGAL Meter. The format follows
 
 ### Added
 
+- The history also has the updates of the firmware, with the version before and the new one.
 - Watchdog for measuring: if the task of the probe or of the temperature hangs for 10 seconds, the meter restarts
   instead of showing its last value for ever.
 - [User guide](docs/user-guide.md): setup, calibrating, looking after the probe, limits and history, the display,

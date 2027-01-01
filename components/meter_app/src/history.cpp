@@ -5,6 +5,10 @@
 
 #include <sys/stat.h>
 
+#include <cstdio>
+#include <cstring>
+#include <string>
+
 #include "esp_littlefs.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -13,6 +17,8 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lgal/events.h"
+#include "lgal/nvs_blob.h"
+#include "lgal/ota.h"
 #include "lgal/settings.h"
 #include "lgal/timesync.h"
 
@@ -82,6 +88,19 @@ const char* start_reason() {
     }
 }
 
+// After an update, or the way back from one
+void note_update() {
+    struct Firmware {
+        char version[32];
+    } last = {}, now = {};
+    copy(now.version, sizeof(now.version), lgal::ota::running_version());
+    const bool known = lgal::nvs_blob::load("meter", "firmware", 1, &last);  // not on the very first start
+    if (known && !std::strcmp(last.version, now.version)) return;
+    if (known) note("updated", (std::string(last.version) + "/" + now.version).c_str());
+    const esp_err_t err = lgal::nvs_blob::save("meter", "firmware", 1, now);
+    if (err != ESP_OK) ESP_LOGE(TAG, "flash: %s", esp_err_to_name(err));
+}
+
 // What an event of the core is about
 const char* area_name(int32_t area) {
     switch (area) {
@@ -129,7 +148,10 @@ void watch(const Readings& r, const alarms::Output& a) {
     static bool started = false;
     const auto time = lgal::timesync::status();
     if (!time.valid) return;
-    if (!started) note("start", start_reason());
+    if (!started) {
+        note("start", start_reason());
+        note_update();
+    }
     started = true;
     for (const Event& e : recorder.changes(a.conditions, a.alarms)) note(e.code.c_str(), e.what.c_str());
     if (!recorder.minute(time.utc)) return;

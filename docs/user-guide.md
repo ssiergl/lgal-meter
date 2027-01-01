@@ -329,8 +329,8 @@ The page **History** shows the readings of the last 24 hours, 7 or 30 days, or o
 - The line is the mean, the area around it goes from the lowest to the highest value. Point at a chart or tap it to see
   the values of a moment. **Show as table** lists them by day, within a single day by hour.
 - Dashed line: a limit. Violet dot under the axis: the probe was calibrated.
-- **Pro view:** the **events** – alarms and warnings, calibrations, changed settings, starts – and the export of the
-  readings as a **CSV file** for a spreadsheet program.
+- **Pro view:** the **events** – alarms and warnings, calibrations, changed settings, starts, updates – and the export
+  of the readings as a **CSV file** for a spreadsheet program.
 - There is a gap where there was no value to rely on, for example during a calibration. Without a valid time nothing is
   kept at all.
 - An update keeps the history, a factory reset deletes it.

@@ -48,9 +48,11 @@ const char* by_name(By b);  // "device", "browser", "api_key"
 
 struct Event {
     int64_t utc = 0;
-    // "alarm", "warning", "over"; "calibration", "cleared", "restored"; "start"; and those of the core: "settings"
+    // "alarm", "warning", "over"; "calibration", "cleared", "restored"; "start", "updated"; and those of the core: "settings"
     std::string code;
-    std::string what = {};  // more about it: the condition "ph_low", the rating "good", the settings "limits"; may be empty
+    // more about it: the condition "ph_low", the rating "good", the settings "limits", the firmware before and now
+    // "0.1.0/0.2.0"; may be empty
+    std::string what = {};
     By by = By::Device;
 };
 // One line of the file, "1798470000 alarm ph_low 0"

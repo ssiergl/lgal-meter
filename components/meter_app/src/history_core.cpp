@@ -121,7 +121,7 @@ Topic topic_of(const std::string& code) {
     } kTopics[] = {
         {"alarm", Topic::Alarm},          {"warning", Topic::Alarm},    {"over", Topic::Alarm},   {"calibration", Topic::Calibration},
         {"cleared", Topic::Calibration}, {"restored", Topic::Calibration}, {"adjusted", Topic::Calibration}, {"unadjusted", Topic::Calibration},
-        {"start", Topic::System},
+        {"start", Topic::System},         {"updated", Topic::System},
     };
     for (const auto& t : kTopics)
         if (code == t.code) return t.topic;

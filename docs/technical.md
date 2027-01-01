@@ -654,8 +654,9 @@ pH 7 in %, and its offset in pH 7 in mV. The meter makes a rating of it:
 - Without a value that can be relied on (calibration, a fault, a probe that is not calibrated) there is no such alarm.
   Those states report themselves. A fixed temperature has no limits either.
 - **History:** every minute the meter keeps its values, and as an **event** whatever happens: an alarm or a warning
-  and its end, a calibration, a change of the settings with where it came from (web UI or API key), and every start
-  with its reason. All of it stays for 90 days. The web UI (9) shows it, the values can be exported as CSV (section 8).
+  and its end, a calibration, a change of the settings with where it came from (web UI or API key), every start with
+  its reason and every update of the firmware. All of it stays for 90 days. The web UI (9) shows it, the values can be
+  exported as CSV (section 8).
 - Only values that can be relied on are kept, as for the limits. A probe that is not calibrated leaves a gap, and
   without a valid time nothing is kept at all.
 - It lies on the partition `storage` (LittleFS), with one file per day (UTC) for the values, 8 bytes per minute, and one
@@ -976,7 +977,7 @@ the device.
 | `alarm` | `alarm`, `warning`, `over` | the condition, as over MQTT |
 | `calibration` | `calibration`, `cleared`, `restored`, for the temperature `adjusted` and `unadjusted` | for `calibration` the rating of a pH probe (7.3) |
 | `settings` | `settings`, `network`, `mqtt`, `time_set`, `password`, `key_added`, `key_removed` | for `settings`: `measuring`, `limits`, `language`, `time`, `led` or `name` |
-| `system` | `start` | `power_on`, `restart`, `power_low` or `crash` |
+| `system` | `start`, `updated` | for `start`: `power_on`, `restart`, `power_low` or `crash`, for `updated` the firmware before and now: `0.1.0/0.2.0` |
 
 `by` is `device`, `browser` or `api_key`.
 
